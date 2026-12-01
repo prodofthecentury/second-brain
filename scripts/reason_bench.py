@@ -1950,9 +1950,15 @@ def _sandbox_worker(stage: Path, items: list[dict], *, mode: str) -> list[dict]:
         python = "/usr/bin/python3"
         bin_path = "/usr/bin"
     else:
-        venv_link = _neutral_link(Path(sys.prefix))
+        venv = Path(sys.prefix).resolve()
+        venv_link = _neutral_link(venv)
         links.append(venv_link.parent)
         command += ["--ro-bind", str(venv_link), "/venv"]
+        # uv's interpreter often lives outside /usr. The venv symlink needs that path.
+        target = Path(sys.executable).resolve()
+        if not str(target).startswith("/usr/") and not str(target).startswith(str(venv)):
+            prefix = target.parent.parent
+            command += ["--ro-bind", str(prefix), str(prefix)]
         python = "/venv/bin/python"
         bin_path = "/venv/bin:/usr/bin"
     command += [
