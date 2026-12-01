@@ -200,6 +200,8 @@ jobs:
 
       - name: Install Python 3.12 with the math extra
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
           uv python install 3.12
           uv sync --locked --extra math --python 3.12
 
@@ -232,6 +234,9 @@ jobs:
             echo "fingerprint check requires a pull request base ref" >&2
             exit 2
           fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          export GIT_NO_REPLACE_OBJECTS=1
           git fetch origin "${{ github.base_ref }}"
           base="origin/${{ github.base_ref }}"
           # Repository variable first. The file on the base is the fallback.

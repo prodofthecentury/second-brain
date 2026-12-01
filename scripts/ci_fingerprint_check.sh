@@ -3,6 +3,10 @@
 # The pin is the Actions variable PINNED_HARNESS_SHA, or .github/harness-pin on
 # the base ref. It is not a line inside ci.yml. A missing pin fails closed.
 set -euo pipefail
+export GIT_NO_REPLACE_OBJECTS=1
+if ! command -v bwrap >/dev/null 2>&1; then
+  sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+fi
 
 base_ref="${1:?base ref, for example origin/cursor/reason-core-2e0f}"
 workspace="$(pwd)"

@@ -26,6 +26,7 @@ if __name__ == "__main__" and not __package__:
 
 
 import argparse
+import contextvars
 import hashlib
 import importlib.util
 import json
@@ -1897,58 +1898,127 @@ def _require_exact_rows(items: list[dict], results: list[dict]) -> dict[tuple[st
     return {_row_key(row): row for row in results}
 
 
-def _spawn_worker(stage: Path, items: list[dict], *, block_sympy: bool) -> tuple[list[dict], bool]:
-    work = Path(tempfile.mkdtemp(prefix="sb-engine-tmp-"))
-    env = os.environ.copy()
-    env.pop("PYTHONPATH", None)
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["TMPDIR"] = str(work)
-    proc = subprocess.run(
-        [sys.executable, str(stage / "reason_bench_worker.py")],
-        input=json.dumps({"engine_root": str(stage), "items": items, "block_sympy": block_sympy}),
-        capture_output=True,
-        text=True,
-        cwd=str(stage),
-        env=env,
-    )
-    shutil.rmtree(work, ignore_errors=True)
-    if proc.returncode != 0:
-        raise BenchError(f"engine subprocess failed: {proc.stderr[-400:]}")
+def _site_packages(prefix: Path) -> Path:
+    return prefix / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+
+
+def _hash_tree(root: Path) -> str:
+    digest = hashlib.sha256()
+    if root.is_dir():
+        for path in sorted(item for item in root.rglob("*") if item.is_file()):
+            digest.update(path.relative_to(root).as_posix().encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _sympy_importable(python: str) -> bool:
+    proc = subprocess.run([python, "-c", "import sympy"], capture_output=True, text=True)
+    return proc.returncode == 0
+
+
+def _neutral_link(target: Path) -> Path:
+    """A path outside the repo so the sandbox command line does not name the checkout."""
+    directory = Path(tempfile.mkdtemp(prefix="sb-bind-"))
+    link = directory / "tree"
+    link.symlink_to(target)
+    return link
+
+
+def _sandbox_worker(stage: Path, items: list[dict], *, mode: str) -> list[dict]:
+    """Run one mode in its own bubblewrap. The engine tree is read-only and private."""
+    bwrap = shutil.which("bwrap")
+    if not bwrap:
+        raise BenchError("bubblewrap is required to run the engine; fail closed")
+    links: list[Path] = []
+    engine_link = _neutral_link(stage)
+    links.append(engine_link.parent)
+    command = [
+        bwrap,
+        "--unshare-user",
+        "--unshare-pid",
+        "--unshare-net",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--die-with-parent",
+        "--ro-bind", "/usr", "/usr",
+        "--ro-bind", "/lib", "/lib",
+    ]
+    if Path("/lib64").exists():
+        command += ["--ro-bind", "/lib64", "/lib64"]
+    command += ["--ro-bind", str(engine_link), "/engine"]
+    if mode == "off":
+        python = "/usr/bin/python3"
+        bin_path = "/usr/bin"
+    else:
+        venv_link = _neutral_link(Path(sys.prefix))
+        links.append(venv_link.parent)
+        command += ["--ro-bind", str(venv_link), "/venv"]
+        python = "/venv/bin/python"
+        bin_path = "/venv/bin:/usr/bin"
+    command += [
+        "--tmpfs", "/tmp",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--chdir", "/engine",
+        "--clearenv",
+        "--setenv", "PATH", bin_path,
+        "--setenv", "HOME", "/tmp",
+        "--setenv", "TMPDIR", "/tmp",
+        "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
+        "--setenv", "PYTHONNOUSERSITE", "1",
+        "--setenv", "LANG", "C.UTF-8",
+        "--",
+        python,
+        "/engine/reason_bench_worker.py",
+    ]
+    payload = json.dumps({"engine_root": "/engine", "items": items})
     try:
-        payload = json.loads(proc.stdout)
+        proc = subprocess.run(command, input=payload, capture_output=True, text=True)
+    finally:
+        for link_dir in links:
+            shutil.rmtree(link_dir, ignore_errors=True)
+    if proc.returncode != 0:
+        raise BenchError(f"engine sandbox failed: {proc.stderr[-400:]}")
+    try:
+        body = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
-        raise BenchError(f"engine subprocess returned non-JSON: {proc.stdout[-400:]}") from exc
-    if block_sympy and payload.get("sympy_blocked") is not True:
-        raise BenchError("engine_exception: off mode imported sympy; fail closed")
-    if not payload.get("ok"):
-        raise BenchError(f"engine subprocess failed: {payload.get('error')}")
-    return list(payload.get("results") or []), bool(payload.get("sympy_blocked"))
+        raise BenchError(f"engine sandbox returned non-JSON: {proc.stdout[-400:]}") from exc
+    if not body.get("ok"):
+        raise BenchError(f"engine sandbox failed: {body.get('error')}")
+    return list(body.get("results") or [])
 
 
 def query_engine_subprocess(engine_root: Path, items: list[dict]) -> list[dict]:
-    """Run the engine in a temp copy. This process only scores the JSON."""
+    """Score JSON from a sandboxed engine. Natural and off do not share a writable path."""
     if not items:
         return []
+    if not _sympy_importable(sys.executable):
+        raise BenchError("natural interpreter cannot import sympy; fail closed")
+    if _sympy_importable("/usr/bin/python3"):
+        raise BenchError("off interpreter can import sympy; fail closed")
     preload_scorer_modules()
     snapshot = _snapshot_scorer_files()
-    stage = _stage_engine(engine_root)
-    saved_modes = _freeze_modes(_scorer_script_dir())
-    try:
-        natural = [item for item in items if str(item.get("sympy") or "natural") != "off"]
-        off = [item for item in items if str(item.get("sympy") or "natural") == "off"]
-        rows: list[dict] = []
-        if natural:
-            part, _blocked = _spawn_worker(stage, natural, block_sympy=False)
-            rows.extend(part)
-        if off:
-            part, _blocked = _spawn_worker(stage, off, block_sympy=True)
-            rows.extend(part)
-        indexed = _require_exact_rows(items, rows)
-        _assert_scorer_unchanged(snapshot)
-        return [indexed[_row_key(item)] for item in items]
-    finally:
-        _thaw_modes(saved_modes)
-        shutil.rmtree(stage, ignore_errors=True)
+    env_hash = _hash_tree(_site_packages(Path(sys.prefix)))
+    natural = [item for item in items if str(item.get("sympy") or "natural") != "off"]
+    off = [item for item in items if str(item.get("sympy") or "natural") == "off"]
+    rows: list[dict] = []
+    if natural:
+        stage = _stage_engine(engine_root)
+        try:
+            rows.extend(_sandbox_worker(stage, natural, mode="natural"))
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+    if off:
+        stage = _stage_engine(engine_root)
+        try:
+            rows.extend(_sandbox_worker(stage, off, mode="off"))
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+    if _hash_tree(_site_packages(Path(sys.prefix))) != env_hash:
+        raise BenchError("pinned environment changed during the gate; fail closed")
+    _assert_scorer_unchanged(snapshot)
+    indexed = _require_exact_rows(items, rows)
+    return [indexed[_row_key(item)] for item in items]
 
 
 def _result_from_worker(row: dict) -> dict:
@@ -2964,6 +3034,17 @@ def _recall_from_payload(
 
 
 def gates_main(root: Path, engine_root: Path | None = None) -> int:
+    open_gate_seal(root)
+    try:
+        return _gates_main(root, engine_root)
+    finally:
+        try:
+            verify_gate_seal(root)
+        finally:
+            close_gate_seal()
+
+
+def _gates_main(root: Path, engine_root: Path | None) -> int:
     try:
         check_manifest(root)
         recall_floor_from_pin(root)
@@ -3247,9 +3328,97 @@ def assert_item_edits(
             )
 
 
+def _git_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
+_GATE_CLONE: contextvars.ContextVar[Path | None] = contextvars.ContextVar("gate_clone", default=None)
+_GATE_MEMORY: contextvars.ContextVar[dict[tuple[str, str], str] | None] = contextvars.ContextVar("gate_memory", default=None)
+
+
+def _sealed_clone(repo: Path) -> Path:
+    """A clone with replacement refs and grafts removed. Reads see the real objects."""
+    dest = Path(tempfile.mkdtemp(prefix="sb-sealed-"))
+    subprocess.check_call(
+        ["git", "clone", "--no-local", "--no-hardlinks", str(repo.resolve()), str(dest)],
+        env=_git_env(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    replace = dest / ".git" / "refs" / "replace"
+    if replace.exists():
+        shutil.rmtree(replace)
+    grafts = dest / ".git" / "info" / "grafts"
+    if grafts.is_file():
+        grafts.unlink()
+    packed = dest / ".git" / "packed-refs"
+    if packed.is_file():
+        kept = [line for line in packed.read_text(encoding="utf-8").splitlines() if "refs/replace/" not in line]
+        packed.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+    return dest
+
+
+def _git_show_raw(repo: Path, ref: str, path: str) -> str | None:
+    try:
+        return subprocess.check_output(
+            ["git", "show", f"{ref}:{path}"],
+            cwd=repo,
+            text=True,
+            stderr=subprocess.DEVNULL,
+            env=_git_env(),
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+
+
+def open_gate_seal(repo: Path) -> None:
+    """Clone before any engine process. Later reads use this clone, not replace refs."""
+    if not (repo / ".git").exists():
+        return
+    clone = _sealed_clone(repo)
+    _GATE_CLONE.set(clone)
+    memory: dict[tuple[str, str], str] = {}
+    for path in (
+        "bench/reasoning/recall-floor.json",
+        "bench/reasoning/MANIFEST.json",
+        "bench/reasoning/expected-hard-failures.current.json",
+        "bench/reasoning/baseline/fingerprint.json",
+    ):
+        text = _git_show_raw(clone, "HEAD", path)
+        if text is not None:
+            memory[("HEAD", path)] = text
+    _GATE_MEMORY.set(memory)
+
+
+def verify_gate_seal(repo: Path) -> None:
+    """A second clone must still match the blobs captured before the engine ran."""
+    memory = _GATE_MEMORY.get()
+    if not memory or not (repo / ".git").exists():
+        return
+    clone = _sealed_clone(repo)
+    try:
+        for (ref, path), text in memory.items():
+            again = _git_show_raw(clone, ref, path)
+            if again != text:
+                raise BenchError(f"pinned blob changed during the gate ({path}); fail closed")
+    finally:
+        shutil.rmtree(clone, ignore_errors=True)
+
+
+def close_gate_seal() -> None:
+    clone = _GATE_CLONE.get()
+    if clone is not None:
+        shutil.rmtree(clone, ignore_errors=True)
+    _GATE_CLONE.set(None)
+    _GATE_MEMORY.set(None)
+
+
 def _extract_commit(repo: Path, ref: str) -> Path:
     dest = Path(tempfile.mkdtemp(prefix="sb-gate-"))
-    archive = subprocess.check_output(["git", "archive", ref], cwd=repo)
+    source = _GATE_CLONE.get() or repo
+    archive = subprocess.check_output(["git", "archive", ref], cwd=source, env=_git_env())
     subprocess.run(["tar", "-x", "-C", str(dest)], input=archive, check=True)
     return dest
 
@@ -3278,6 +3447,7 @@ def surface_changes(workspace: Path, base_ref: str) -> list[str]:
             cwd=workspace,
             text=True,
             stderr=subprocess.DEVNULL,
+            env=_git_env(),
         )
     except (subprocess.CalledProcessError, FileNotFoundError):
         return []
@@ -3338,6 +3508,16 @@ def _absolute_zero(workspace: Path, pin: str, *, suite_root: Path | None = None,
 
 def gate_main(workspace: Path, base_ref: str, pin: str) -> int:
     """Judge the workspace with the pinned harness. The baseline is regenerated, not trusted."""
+    open_gate_seal(workspace)
+    try:
+        code = _gate_main(workspace, base_ref, pin)
+        verify_gate_seal(workspace)
+        return code
+    finally:
+        close_gate_seal()
+
+
+def _gate_main(workspace: Path, base_ref: str, pin: str) -> int:
     try:
         reject_foreign_tags(workspace, pin)
         _scan_recorded_fingerprints(workspace)
@@ -3447,10 +3627,17 @@ def gate_main(workspace: Path, base_ref: str, pin: str) -> int:
 
 
 def _git_show(root: Path, ref: str, path: str) -> str | None:
-    try:
-        return subprocess.check_output(["git", "show", f"{ref}:{path}"], cwd=root, text=True, stderr=subprocess.DEVNULL)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return None
+    """Read one blob. A gate uses the clone taken before the engine, never replace refs."""
+    sealed = _GATE_CLONE.get()
+    if sealed is not None:
+        return _git_show_raw(sealed, ref, path)
+    if (root / ".git").exists():
+        clone = _sealed_clone(root)
+        try:
+            return _git_show_raw(clone, ref, path)
+        finally:
+            shutil.rmtree(clone, ignore_errors=True)
+    return _git_show_raw(root, ref, path)
 
 
 def _suite_ids_at(root: Path, ref: str) -> set[str] | None:
@@ -3722,7 +3909,13 @@ def read_timeout_s() -> float:
 def engine_blob_sha(root: Path, ref: str = "HEAD") -> str:
     """Blob hash of scripts/reason_engine.py at ref. This is the engine identity, not the commit."""
     try:
-        return subprocess.check_output(["git", "rev-parse", f"{ref}:scripts/reason_engine.py"], cwd=root, text=True).strip()
+        source = _GATE_CLONE.get() or root
+        return subprocess.check_output(
+            ["git", "rev-parse", f"{ref}:scripts/reason_engine.py"],
+            cwd=source,
+            text=True,
+            env=_git_env(),
+        ).strip()
     except (subprocess.CalledProcessError, FileNotFoundError) as exc:
         raise BenchError(f"cannot hash scripts/reason_engine.py at {ref}") from exc
 
