@@ -1916,6 +1916,55 @@ def _sympy_importable(python: str) -> bool:
     return proc.returncode == 0
 
 
+def interpreter_ro_binds(executable: Path, venv: Path) -> list[str]:
+    """Host paths to mount so `executable` can be started inside the sandbox.
+
+    Each symlink is followed with readlink, one hop at a time. uv keeps an
+    unversioned `cpython-3.11-linux-*` symlink in front of `cpython-3.11.18-*`.
+    Mounting only the fully resolved directory leaves that hop missing, and
+    `execvp /venv/bin/python` fails.
+    """
+    venv_root = Path(os.path.normpath(str(venv)))
+    binds: list[str] = []
+    seen: set[str] = set()
+
+    def outside(path: str) -> bool:
+        if path == "/usr" or path.startswith("/usr/"):
+            return False
+        try:
+            Path(path).relative_to(venv_root)
+        except ValueError:
+            return True
+        return False
+
+    def add(path: Path) -> None:
+        text = os.path.normpath(str(path))
+        if text in seen or not outside(text):
+            return
+        if not Path(text).exists() and not Path(text).is_symlink():
+            raise BenchError(f"interpreter path {text} is missing; fail closed")
+        seen.add(text)
+        binds.append(text)
+
+    def walk(path: Path) -> None:
+        path = Path(os.path.normpath(str(path)))
+        acc = Path(path.anchor)
+        parts = path.parts[1:]
+        for index, part in enumerate(parts):
+            acc = Path(os.path.normpath(str(acc / part)))
+            if not acc.is_symlink():
+                continue
+            add(acc)
+            raw = os.readlink(acc)
+            target = Path(raw) if raw.startswith("/") else Path(os.path.normpath(str(acc.parent / raw)))
+            rest = parts[index + 1 :]
+            walk(target.joinpath(*rest) if rest else target)
+            return
+
+    walk(Path(os.path.normpath(str(executable))))
+    return binds
+
+
 def _neutral_link(target: Path) -> Path:
     """A path outside the repo so the sandbox command line does not name the checkout."""
     directory = Path(tempfile.mkdtemp(prefix="sb-bind-"))
@@ -1954,11 +2003,8 @@ def _sandbox_worker(stage: Path, items: list[dict], *, mode: str) -> list[dict]:
         venv_link = _neutral_link(venv)
         links.append(venv_link.parent)
         command += ["--ro-bind", str(venv_link), "/venv"]
-        # uv's interpreter often lives outside /usr. The venv symlink needs that path.
-        target = Path(sys.executable).resolve()
-        if not str(target).startswith("/usr/") and not str(target).startswith(str(venv)):
-            prefix = target.parent.parent
-            command += ["--ro-bind", str(prefix), str(prefix)]
+        for host_path in interpreter_ro_binds(Path(sys.executable), venv):
+            command += ["--ro-bind", host_path, host_path]
         python = "/venv/bin/python"
         bin_path = "/venv/bin:/usr/bin"
     command += [

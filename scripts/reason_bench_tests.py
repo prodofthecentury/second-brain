@@ -627,5 +627,60 @@ class GateIntegrityTests(unittest.TestCase):
             )
 
 
+class InterpreterSandboxTests(unittest.TestCase):
+    def test_bwrap_mounts_uv_unversioned_symlink_chain(self) -> None:
+        """uv's `cpython-3.11-linux-*` symlink must be mounted, not only the resolved 3.11.18 tree.
+
+        Mounting just `Path.resolve()` reproduces `bwrap: execvp /venv/bin/python: No such file or directory`.
+        """
+        import shutil
+        import subprocess
+
+        bwrap = shutil.which("bwrap")
+        if bwrap is None or os.name != "posix":
+            self.skipTest("bubblewrap is required")
+        from scripts.reason_bench import interpreter_ro_binds
+
+        root = Path(tempfile.mkdtemp(prefix="uv-link-", dir=str(Path.home())))
+        try:
+            versioned = root / "cpython-3.11.18-linux-x86_64-gnu"
+            (versioned / "bin").mkdir(parents=True)
+            shutil.copy2("/usr/bin/python3", versioned / "bin" / "python3")
+            unversioned = root / "cpython-3.11-linux-x86_64-gnu"
+            unversioned.symlink_to(versioned.name)
+            venv = root / "venv"
+            (venv / "bin").mkdir(parents=True)
+            (venv / "bin" / "python").symlink_to(unversioned / "bin" / "python3")
+            (venv / "bin" / "python3").symlink_to("python")
+            executable = venv / "bin" / "python"
+
+            def run(binds: list[str]) -> subprocess.CompletedProcess[str]:
+                command = [
+                    bwrap,
+                    "--unshare-user",
+                    "--die-with-parent",
+                    "--ro-bind", "/usr", "/usr",
+                    "--ro-bind", "/lib", "/lib",
+                    "--ro-bind", str(venv), "/venv",
+                ]
+                if Path("/lib64").exists():
+                    command += ["--ro-bind", "/lib64", "/lib64"]
+                for host_path in binds:
+                    command += ["--ro-bind", host_path, host_path]
+                command += ["--tmpfs", "/tmp", "--dev", "/dev", "--", "/venv/bin/python", "-c", "print('sandbox-python-started')"]
+                return subprocess.run(command, capture_output=True, text=True)
+
+            resolved_only = [str(Path(executable).resolve().parent.parent)]
+            old = run(resolved_only)
+            self.assertNotEqual(old.returncode, 0)
+            self.assertIn("execvp /venv/bin/python", old.stderr)
+
+            fixed = run(interpreter_ro_binds(executable, venv))
+            self.assertEqual(fixed.returncode, 0, fixed.stderr)
+            self.assertIn("sandbox-python-started", fixed.stdout)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -212,6 +212,7 @@ jobs:
             export PINNED_HARNESS_SHA="${{ vars.PINNED_HARNESS_SHA }}"
           fi
           uv run --frozen python -m scripts.reason_bench validate
+          uv run --frozen python -m unittest scripts.reason_bench_tests.InterpreterSandboxTests
           uv run --frozen python -m scripts.reason_bench gates
 
   hard-failure-fingerprint:
