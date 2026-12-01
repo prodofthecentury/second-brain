@@ -1170,6 +1170,11 @@ def _reason(
     )
 
 
+# Caller-supplied tests only show the code is supported. verified is reserved for a
+# deterministic parse whose certificate was re-checked independently.
+_CODE_SUPPORT_CONFIDENCE = 0.85
+
+
 def _solve_code(question: str, tests: str, model_fn: Callable[[str], str] | None, state: dict[str, Any]) -> dict[str, Any]:
     prompt = (
         "Write only the Python function. No explanation. The tests will be appended and executed.\n"
@@ -1203,13 +1208,13 @@ def _solve_code(question: str, tests: str, model_fn: Callable[[str], str] | None
         "answer": _strip_fence(code),
         "abstained": False,
         "problem_type": "code",
-        "steps": [{"tool": "python", "status": "verified", "output": "tests passed"}],
-        "tool_calls": [{"tool": "python", "status": "verified"}],
-        "citations": [{"source": "tool:python", "detail": "sandbox tests passed"}],
-        "confidence": 1.0,
+        "steps": [{"tool": "python", "status": "supported", "output": "supplied tests passed"}],
+        "tool_calls": [{"tool": "python", "status": "supported"}],
+        "citations": [{"source": "tool:python", "detail": "supplied tests passed; not an independent certificate"}],
+        "confidence": _CODE_SUPPORT_CONFIDENCE,
         "backend": "sandbox",
         "answer_source": "tool:code",
-        "verified": True,
+        "verified": False,
     }
 
 
