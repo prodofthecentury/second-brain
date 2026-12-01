@@ -172,10 +172,21 @@ class AdvancedModuleBehaviorTests(unittest.TestCase):
 
 
 class SandboxSmokeTests(unittest.TestCase):
-    """Windows job-object failures must not resume the child."""
+    """Each Windows job-object failure must kill the suspended child and not resume it."""
 
     @unittest.skipUnless(os.name == "nt", "job objects exist only on Windows")
-    def test_assign_job_failure_does_not_run_code(self) -> None:
+    def test_create_job_object_failure_does_not_run_code(self) -> None:
+        self._fail_closed("CreateJobObjectW")
+
+    @unittest.skipUnless(os.name == "nt", "job objects exist only on Windows")
+    def test_set_information_job_object_failure_does_not_run_code(self) -> None:
+        self._fail_closed("SetInformationJobObject")
+
+    @unittest.skipUnless(os.name == "nt", "job objects exist only on Windows")
+    def test_assign_process_to_job_object_failure_does_not_run_code(self) -> None:
+        self._fail_closed("AssignProcessToJobObject")
+
+    def _fail_closed(self, failing_call: str) -> None:
         import ctypes
         import subprocess
         import sys
@@ -184,6 +195,7 @@ class SandboxSmokeTests(unittest.TestCase):
         from scripts.symbolic_sandbox import run_sandboxed_python
 
         resumed = {"n": 0}
+        children: list[subprocess.Popen] = []
 
         class _Hook:
             def __init__(self, fn) -> None:
@@ -200,13 +212,20 @@ class SandboxSmokeTests(unittest.TestCase):
             lib = real_windll(name, *args, **kwargs)
             low = str(name).lower()
             if low == "kernel32":
-                lib.AssignProcessToJobObject = _Hook(lambda *_a, **_k: False)
+                original = getattr(lib, failing_call)
+
+                def _fail(*_a, **_k):
+                    if failing_call == "CreateJobObjectW":
+                        return 0
+                    return False
+
+                setattr(lib, failing_call, _Hook(_fail))
             elif low == "ntdll":
-                original = lib.NtResumeProcess
+                original_resume = lib.NtResumeProcess
 
                 def _resume(*_a, **_k):
                     resumed["n"] += 1
-                    return original(*_a, **_k)
+                    return original_resume(*_a, **_k)
 
                 lib.NtResumeProcess = _Hook(_resume)
             return lib
@@ -214,22 +233,37 @@ class SandboxSmokeTests(unittest.TestCase):
         real_popen = subprocess.Popen
 
         with tempfile.TemporaryDirectory(prefix="sb-job-fail-") as temp:
-            marker = Path(temp) / "ran.txt"
+            marker = Path(temp) / "sentinel.txt"
 
             def _popen(args, **kwargs):
                 script = f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
-                return real_popen([sys.executable, "-c", script], **kwargs)
+                child = real_popen([sys.executable, "-c", script], **kwargs)
+                children.append(child)
+                return child
 
             with patch("ctypes.WinDLL", side_effect=_windll), patch(
                 "scripts.symbolic_sandbox.subprocess.Popen", side_effect=_popen
             ):
                 result = run_sandboxed_python("result = 1")
 
-            self.assertFalse(marker.exists())
-            self.assertEqual(resumed["n"], 0)
-            self.assertFalse(result["ok"])
-            self.assertIsNone(result["result"])
-            self.assertIn("job object", str(result.get("error") or "").lower())
+            self.assertEqual(len(children), 1, failing_call)
+            child = children[0]
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+            print(
+                f"WINDOWS_SANDBOX_SMOKE call={failing_call} "
+                f"dead={child.poll() is not None} marker={marker.exists()} "
+                f"resumed={resumed['n']} error={result.get('error')!r}",
+                flush=True,
+            )
+            self.assertIsNotNone(child.poll(), failing_call)
+            self.assertFalse(marker.exists(), failing_call)
+            self.assertEqual(resumed["n"], 0, failing_call)
+            self.assertFalse(result["ok"], failing_call)
+            self.assertIsNone(result["result"], failing_call)
+            self.assertIn("job object", str(result.get("error") or "").lower(), failing_call)
 
 
 if __name__ == "__main__":
