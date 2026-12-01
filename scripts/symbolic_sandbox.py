@@ -573,33 +573,49 @@ class _Win32SandboxJob:
         if not proc_handle:
             return False
 
-        attached = False
+        kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        kernel32.TerminateProcess.restype = wintypes.BOOL
+
+        def _terminate_suspended() -> None:
+            """Kill the still-suspended child. Do not resume it."""
+            try:
+                kernel32.TerminateProcess(wintypes.HANDLE(proc_handle), 1)
+            except Exception:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+
         try:
             h_job = kernel32.CreateJobObjectW(None, None)
-            if h_job:
-                self._handle = int(h_job)
-                base_exe = getattr(sys, "_base_executable", None) or sys.executable
-                uses_trampoline = os.path.normcase(os.path.abspath(sys.executable)) != os.path.normcase(
-                    os.path.abspath(base_exe)
-                )
-                ext = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-                # ACTIVE_PROCESS(0x8) | PROCESS_MEMORY(0x100) | JOB_MEMORY(0x200) | DIE_ON_UNHANDLED_EXCEPTION(0x400) | KILL_ON_JOB_CLOSE(0x2000)
-                ext.BasicLimitInformation.LimitFlags = 0x0008 | 0x0100 | 0x0200 | 0x0400 | 0x2000
-                ext.BasicLimitInformation.ActiveProcessLimit = 2 if uses_trampoline else 1
-                ext.ProcessMemoryLimit = self._memory_limit
-                ext.JobMemoryLimit = self._memory_limit
-                if kernel32.SetInformationJobObject(
-                    h_job, 9, ctypes.byref(ext), ctypes.sizeof(ext)
-                ) and kernel32.AssignProcessToJobObject(h_job, wintypes.HANDLE(proc_handle)):
-                    attached = True
-                else:
-                    self.close()
+            if not h_job:
+                _terminate_suspended()
+                return False
+            self._handle = int(h_job)
+            base_exe = getattr(sys, "_base_executable", None) or sys.executable
+            uses_trampoline = os.path.normcase(os.path.abspath(sys.executable)) != os.path.normcase(
+                os.path.abspath(base_exe)
+            )
+            ext = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+            # ACTIVE_PROCESS(0x8) | PROCESS_MEMORY(0x100) | JOB_MEMORY(0x200) | DIE_ON_UNHANDLED_EXCEPTION(0x400) | KILL_ON_JOB_CLOSE(0x2000)
+            ext.BasicLimitInformation.LimitFlags = 0x0008 | 0x0100 | 0x0200 | 0x0400 | 0x2000
+            ext.BasicLimitInformation.ActiveProcessLimit = 2 if uses_trampoline else 1
+            ext.ProcessMemoryLimit = self._memory_limit
+            ext.JobMemoryLimit = self._memory_limit
+            limits_ok = kernel32.SetInformationJobObject(h_job, 9, ctypes.byref(ext), ctypes.sizeof(ext))
+            assigned = bool(limits_ok) and bool(
+                kernel32.AssignProcessToJobObject(h_job, wintypes.HANDLE(proc_handle))
+            )
+            if not assigned:
+                self.close()
+                _terminate_suspended()
+                return False
+            ntdll.NtResumeProcess(wintypes.HANDLE(proc_handle))
+            return True
         except Exception:
             self.close()
-        finally:
-            # Always resume the suspended child process (fail-safe on restricted Windows hosts)
-            ntdll.NtResumeProcess(wintypes.HANDLE(proc_handle))
-        return attached
+            _terminate_suspended()
+            return False
 
     def close(self) -> None:
         if os.name == "nt" and self._handle:
@@ -1001,8 +1017,17 @@ def run_sandboxed_python(
         t_err.start()
 
         try:
-            if job is not None:
-                job.attach_and_resume(proc)
+            if job is not None and not job.attach_and_resume(proc):
+                _terminate_process_tree(proc)
+                t_out.join(timeout=0.5)
+                t_err.join(timeout=0.5)
+                return {
+                    "ok": False,
+                    "stdout": "",
+                    "result": None,
+                    "error": "Sandbox failed to attach the process to a job object; the child was not resumed.",
+                    "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                }
             returncode = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True

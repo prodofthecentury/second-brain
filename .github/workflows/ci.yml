@@ -75,6 +75,11 @@ jobs:
       - name: Generate multi-platform icons
         run: uv run --frozen python scripts/make_icons.py
 
+      - name: Windows sandbox fail-closed smoke
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: uv run --frozen python -m unittest scripts.advanced_module_behavior_tests.SandboxSmokeTests -v
+
       - name: Verify POSIX shell scripts & plugin templates use LF line endings
         shell: bash
         run: |

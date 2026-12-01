@@ -171,5 +171,66 @@ class AdvancedModuleBehaviorTests(unittest.TestCase):
         # Unverified: a multi-model debate is not called. That path needs a local model.
 
 
+class SandboxSmokeTests(unittest.TestCase):
+    """Windows job-object failures must not resume the child."""
+
+    @unittest.skipUnless(os.name == "nt", "job objects exist only on Windows")
+    def test_assign_job_failure_does_not_run_code(self) -> None:
+        import ctypes
+        import subprocess
+        import sys
+        from unittest.mock import patch
+
+        from scripts.symbolic_sandbox import run_sandboxed_python
+
+        resumed = {"n": 0}
+
+        class _Hook:
+            def __init__(self, fn) -> None:
+                self._fn = fn
+                self.argtypes = None
+                self.restype = None
+
+            def __call__(self, *args, **kwargs):
+                return self._fn(*args, **kwargs)
+
+        real_windll = ctypes.WinDLL
+
+        def _windll(name, *args, **kwargs):
+            lib = real_windll(name, *args, **kwargs)
+            low = str(name).lower()
+            if low == "kernel32":
+                lib.AssignProcessToJobObject = _Hook(lambda *_a, **_k: False)
+            elif low == "ntdll":
+                original = lib.NtResumeProcess
+
+                def _resume(*_a, **_k):
+                    resumed["n"] += 1
+                    return original(*_a, **_k)
+
+                lib.NtResumeProcess = _Hook(_resume)
+            return lib
+
+        real_popen = subprocess.Popen
+
+        with tempfile.TemporaryDirectory(prefix="sb-job-fail-") as temp:
+            marker = Path(temp) / "ran.txt"
+
+            def _popen(args, **kwargs):
+                script = f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
+                return real_popen([sys.executable, "-c", script], **kwargs)
+
+            with patch("ctypes.WinDLL", side_effect=_windll), patch(
+                "scripts.symbolic_sandbox.subprocess.Popen", side_effect=_popen
+            ):
+                result = run_sandboxed_python("result = 1")
+
+            self.assertFalse(marker.exists())
+            self.assertEqual(resumed["n"], 0)
+            self.assertFalse(result["ok"])
+            self.assertIsNone(result["result"])
+            self.assertIn("job object", str(result.get("error") or "").lower())
+
+
 if __name__ == "__main__":
     raise SystemExit(unittest.main())
