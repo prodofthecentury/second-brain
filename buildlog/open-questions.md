@@ -1,0 +1,26 @@
+# Open questions (what we don't know yet, and how we'd find out)
+
+## Waiting on the owner (from the Overseer's memory-spec ruling, 2 Dec 2026; see reasoning-advanced-v1-review.md)
+| id | Question | Default until answered |
+|---|---|---|
+| OQ-1 (Q2) | Supersession proposals: cap of 5 per day, or per week? | 5/day |
+| OQ-2 (Q3) | Automatic supersession of clearly dated facts after 300+ clean cases, or always ask? | Always ask |
+| OQ-3 (Q4) | Will you label ~100 random facts "want this findable: yes/no" (~15 min, one time)? | No labels, so no "what to remember" tuning |
+| OQ-4 (Q5) | Is "as of when you wrote it" OK when a note has no date? | Yes, shown with that wording |
+| OQ-5 (Q7) | Can web clips suggest edits to your notes, or only show as separate sources? | Separate sources only |
+| OQ-6 (Q8) | Local-only logging of shown/cited facts, plus a 5% order-shuffle experiment? | Off |
+| OQ-7 (Q6) | Laptop RAM (and CPU model)? This decides whether the embedder, cross-encoder and 3B model can stay loaded together. | Assume they can't |
+| OQ-8 | Knowledge-pack subject list (GOR-8)? | No packs built |
+| OQ-9 | Will you write the owner held-out sets (questions in your own words; see PLAN step 3)? Nothing can be called "world-leading" without them. | Gates stay "provisional" |
+
+## Technical unknowns
+| id | Question | How we'd find out |
+|---|---|---|
+| OQ-10 | Does the one-worker card loop actually cut reject rounds? | Count review rounds per merged PR in the ledger; target ≤ 2 |
+| OQ-11 | Real laptop latency: tok/s, model load time, cross-encoder (box 19 ms; laptop estimate 60-200 ms) | PLAN step 2 measurement script |
+| OQ-12 | Can a real parser into the typed IR lift recall above 132/160 with 0 hijacks? 156 is a FORECAST only. | Stage 1 v2 shadow run (PLAN step 5) |
+| OQ-13 | Is the PR #11 fix enough to make the Windows sandbox fail closed? | Windows fault-injection test in CI, reproduced by the red-team |
+| OQ-14 | Can harness isolation (bwrap/container) run on the Windows laptop, or is it CI-only? | Prototype in PLAN step 4; if CI-only, gates run in CI and the laptop only runs latency |
+| OQ-15 | Which distiller families (underspecified dates, modals, cross-sentence conditionals, semicolons, gapping) can be fixed by rules, and which must route to review? | v2.5 run on a blind-3 set committed before the freeze |
+| OQ-16 | Does identity-based dedupe (same text + same note + same position) fix the "Meeting moved to 3pm." over-merge? | Generated DUP family test |
+| OQ-17 | What retrieval recall@k does the vault COPY actually get with the current embedder? This is the base for "finding what's needed". | Owner-written retrieval questions with known answer notes |
