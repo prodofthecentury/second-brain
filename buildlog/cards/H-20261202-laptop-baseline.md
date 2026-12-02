@@ -18,7 +18,7 @@ If we run a deterministic standalone measurement script against an isolated temp
 - Sample-size note (`H5`): timed trials use fixed constants, not flags. `N_TRIALS = 30` for warm load, embed, BM25, and the interaction cross-encoder. `N_ONNX_TRIALS = 40` for the 12-doc ONNX cross-encoder (the 400 ms gate). Raw arrays are saved, and max is reported next to p95. At n=30, p95 is not the single maximum; 0 errors on 30 trials only bounds the failure rate below about 10% (`3/30`) at 95% confidence.
 
 ## 3. Smallest change that tests it
-The measurement script is `tools/measure_laptop.py`. The original aim was under 300 lines; the safety fixes made it longer than that, and it has to be read as a whole. The two raw runs stay under `buildlog/measurements/`. After master gained L-0028 (#15), this branch's measurement entry is L-0029. Do not touch the reasoning engine, harness, scorer, sandbox, or pinned environment.
+The measurement script is `tools/measure_laptop.py`. The original aim was under 300 lines; the safety fixes made it longer than that, and it has to be read as a whole. The two raw runs stay under `buildlog/measurements/`. After master gained L-0028 (#15), L-0029 (#18), L-0030 and L-0031 (#21), this branch's measurement entry is L-0032. Do not touch the reasoning engine, harness, scorer, sandbox, or pinned environment.
 
 ## 4. How it could fool us
 - Pair-score memoization (`_ONNX_PAIR_SCORE_MEMO` in `scripts/cross_encoder.py`) making repeated Cross-Encoder calls look near-zero latency; avoided by clearing memo state and testing distinct queries.
