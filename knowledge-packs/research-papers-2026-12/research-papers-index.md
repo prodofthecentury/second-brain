@@ -1,6 +1,6 @@
 ---
 name: Research papers pack: index and how to use it
-description: Index of the research-papers-2026-12 pack: which chunk covers memory, verified reasoning, test-time compute, and which methods do not fit a small local model.
+description: Index of the research-papers-2026-12 pack: which chunk covers memory, checkable reasoning, test-time compute, and which methods do not fit a small local model.
 claim_status: supported
 pack: research-papers-2026-12
 ---
@@ -10,7 +10,7 @@ pack: research-papers-2026-12
 ## Memory (Mem0 and Ajuzieogu)
 mem0-two-phase-pipeline, mem0-add-update-delete-noop, mem0-graph-variant, mem0-locomo-benchmark-setup, mem0-reported-results, mem0-latency-and-token-cost, mem0-temporal-lesson, ajuzieogu-memory-taxonomy, ajuzieogu-evidence-warning.
 
-## Verified and checked reasoning
+## Checkable reasoning
 tsoukalas-formal-proof-search-overview, tsoukalas-basic-agent-episode-loop, tsoukalas-integrity-check-safeverify, tsoukalas-misformalization-and-test-lemmas, tsoukalas-agent-ablation, tsoukalas-search-machinery-elo-pucb, tsoukalas-limits, raiyan-survey-scope-and-axes, raiyan-cgv-comprehension-generation-verification, raiyan-test-time-compute-and-selection, raiyan-reporting-standards-inference-budget, raiyan-formal-vs-informal-cost.
 
 ## Test-time compute, search, self-critique, limits of reasoning

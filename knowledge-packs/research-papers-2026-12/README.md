@@ -5,7 +5,7 @@ A small knowledge pack summarising eight of the PDFs the owner supplied (the oth
 ## Status of every chunk
 
 - `claim_status: supported`. Each claim is a paraphrase with a paper, section where known, and PDF page. Nothing here is `verified`: no independent checker has re-validated anything.
-- Imported with `scripts/skill_pack_importer.py`, every chunk becomes a quarantined atom with `review_status: pending`. The owner promotes or rejects chunks.
+- Imported with `scripts/skill_pack_importer.py`, every chunk becomes a quarantined atom with `review_status: pending`. The same import also stages 34 draft playbooks (`status: draft`) in `5-playbooks/`. The owner promotes or rejects chunks.
 - The importer stamps `memory_type: procedural` and `contexts: ["coding"]` on every chunk. Those two fields are the importer's defaults and do not describe these chunks, which are descriptive. Reviewers should change them on promotion.
 
 ## Page convention
@@ -40,5 +40,5 @@ Collection papers were read from arXiv PDFs downloaded by arXiv id (listed in th
 ## Scope and review notes
 
 - The subject (published AI research) is benign and defensive-neutral. The owner-pending subject list (OQ-8) does not yet name it; get the owner's approval before this pack is promoted.
-- To import into a throwaway vault only: `BRAIN_VAULT_DIR=<temp dir> python scripts/skill_pack_importer.py import --name research-papers-2026-12 --path knowledge-packs/research-papers-2026-12`.
+- Manual, not a loop task. To import into a throwaway vault only: `BRAIN_VAULT_DIR=<temp dir> python scripts/skill_pack_importer.py import --name research-papers-2026-12 --path knowledge-packs/research-papers-2026-12`.
 - `MANIFEST.json` lists the sha256 of each chunk file as committed.

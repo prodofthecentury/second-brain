@@ -9,8 +9,8 @@ pack: research-papers-2026-12
 
 ## Reported headline numbers (abstract of each paper, p.1)
 - OmegaPRM: Gemini Pro 51% to 69.4% on MATH500 and 86.4% to 93.6% on GSM8K; Gemma2 27B 42.3% to 58.2% and 74.0% to 92.2%, using automated process supervision plus weighted self-consistency.
-- SCoRe: self-correction improved by 15.6% on MATH and 9.1% on HumanEval over the base models, by reinforcement learning on the model's own correction traces.
-- rStar-Math: reported MATH gains for small models (Qwen2.5-Math-7B and Phi3-mini) via four rounds of self-evolution; rollouts ran on 4 x 40GB A100 GPUs (p.4).
+- SCoRe: absolute gain in self-correction, the change from attempt 1 to attempt 2, relative to the base Gemini models: 15.6% MATH, 9.1% HumanEval, by reinforcement learning on the model's own correction traces.
+- rStar-Math: reported MATH gains for small models (Qwen2.5-Math-7B and Phi3-mini) via four rounds of self-evolution. p.4's 4×40GB A100 is only an example; the actual runs used 15 nodes of 4×40GB A100 (p.18).
 - LLaMA-Berry: Monte Carlo tree search with self-refine, a pairwise preference reward model trained with RLHF, and Borda-count aggregation.
 - V-STaR, Quiet-STaR, SoS, Coconut, Meta-CoT, Learn-Beyond-the-Answer: training a verifier, continued pre-training for rationales, pre-training on search traces, latent-space reasoning, a roadmap, and reflective data augmentation respectively.
 

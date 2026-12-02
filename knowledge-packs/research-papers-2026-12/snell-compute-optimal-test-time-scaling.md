@@ -16,7 +16,7 @@ pack: research-papers-2026-12
 > "assumes oracle access to a ground-truth correctness checking function" (Snell, p.5)
 
 ## Caveats
-- The difficulty estimate needs a correctness oracle, which is not available at deployment, and estimating it costs test-time compute itself (p.5, p.16).
+- The difficulty estimate needs a correctness oracle, which is not available at deployment, and estimating it costs test-time compute itself (p.5, p.6).
 - Needs a trained PRM verifier and a revision-finetuned model (PaLM 2-S*). Not available for a local 3B.
 
 Status: supported.

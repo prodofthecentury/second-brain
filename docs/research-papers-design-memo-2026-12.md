@@ -2,7 +2,7 @@
 
 Status: DRAFT. Nothing in this memo is a measured result of this repo. Every "falsifiable test" below is a proposal for the Measurer or Antigravity. No code or gate is changed by this memo. Quotes are short and cited; every figure comes from the cited PDF page (PDF page index of the supplied file, not the printed page number).
 
-Written against: `master` a9035ba; reasoning engine and config from branch `origin/cursor/reason-core-2e0f` (22b5fac); benchmark harness from `origin/cursor/reasoning-benchmark-harness-f790`. Neither branch is merged into master, so every mapping to `scripts/reason_engine.py`, `config/reasoning.json` or `bench/reasoning/` may move.
+Written against: `master` ebc09022; reasoning engine and config from branch `origin/cursor/reason-core-2e0f` (22b5fac); benchmark harness from `origin/cursor/reasoning-benchmark-harness-f790`. Neither branch is merged into master, so every mapping to `scripts/reason_engine.py`, `config/reasoning.json` or `bench/reasoning/` may move.
 
 Companion files: the pack `knowledge-packs/research-papers-2026-12/` (34 short chunks, claim status `supported`, none `verified`). This memo extends, and does not repeat, `docs/learning-and-memory-design-synthesis.md` (Codex), which already covers Vaswani, Ye et al. and Zhao et al. (brain-inspired).
 
@@ -41,7 +41,7 @@ Each card has: mechanism, where it maps, laptop cost, risk (how it could fool us
 
 ### I-1 Complexity sweep and hand-off threshold
 
-- Sources: Shojaee p.1, 7-9, 11 (collapse beyond a threshold; reasoning effort drops there; given an algorithm, failures still occur at similar points). Snell p.5, p.16 (difficulty per model; estimating it costs compute and assumes an oracle). Raiyan p.18 (adaptive budget is an open question).
+- Sources: Shojaee p.1, 7-9, 11 (collapse beyond a threshold; reasoning effort drops there; given an algorithm, failures still occur at similar points). Snell p.5, p.6 (difficulty per model; estimating it costs compute and assumes an oracle). Raiyan p.18 (adaptive budget is an open question).
 - Mechanism: measure accuracy of plain hermes3:3b on generated families as one size parameter N grows. Where accuracy falls off, the engine should decline or route to a deterministic tool instead of spending calls. The threshold is a table per family, found offline, so no oracle is needed at run time.
 - Gap in the repo that makes this worth doing: public dev suites hold 120 math items with difficulty 1 (72 items) or 2 (48 items); all 60 math templates have STEPS = 1; the logic worlds are fixed five-entity puzzles; code has one instance per template; multihop has difficulty 1 (13) or 2 (27). There is no size dial, so a collapse cannot show up.
 - Maps to: new dev-only templates under `bench/reasoning/templates/` using the existing `sample` / `render` / `solve` surface; decline path `_abstain` and `budget_for` in `scripts/reason_engine.py`; budgets in `config/reasoning.json` (deep: max_steps 6, max_model_calls 8, max_retries 1, timeout_s 180).
@@ -100,12 +100,14 @@ Each card has: mechanism, where it maps, laptop cost, risk (how it could fool us
 
 ### I-6 Inference-budget fields on every reported accuracy
 
+Proposal only (Overseer ruling): this card does not adopt the change. Adopting it needs its own hypothesis card and its own PR. This PR changes no template and no gate. Any gate effect goes to the owner as a proposal.
+
 - Source: Raiyan p.40 (state samples k, selection mechanism and tokens per problem; otherwise a headline accuracy is ambiguous by at least 20 points).
 - Mechanism: add fixed fields (k, selector: greedy, vote, tool, checker; tokens or calls per item; wall time) to ledger evidence and bench reports.
 - Maps to: `buildlog/templates/` (ledger entry and hypothesis card) and the report in `scripts/reason_bench.py`. A template edit is a process change that needs the Overseer.
 - Cost: none on the laptop. Risk: more fields to fill in; a field can be filled wrongly.
 - Hypothesis: of the existing ledger entries that report an accuracy or latency figure, at least one omits sample count or selector.
-- Test: read the 52 entries and count entries with a figure but no budget field. Kill: if every such entry already has them, drop the idea.
+- Test: read the 53 entries and count entries with a figure but no budget field. Kill: if every such entry already has them, drop the idea.
 
 ### I-7 Correctness-signal audit for critique-and-repair cards
 
@@ -179,10 +181,10 @@ Needs training of a model, or a trained reward model:
 - Stream of Search (2404.03683): pre-training on search traces.
 - OmegaPRM (2406.06592): automated process labels to train a PRM (p.1 reports Gemini Pro 51% to 69.4% on MATH500).
 - Learn Beyond the Answer (2406.12050): fine-tuning on reflective augmentation.
-- SCoRe (2409.12917): reinforcement learning for self-correction (p.1: 15.6% on MATH, 9.1% on HumanEval).
+- SCoRe (2409.12917): reinforcement learning for self-correction. Absolute gain in self-correction, the change from attempt 1 to attempt 2, relative to the base Gemini models: 15.6% MATH, 9.1% HumanEval (p.1).
 - LLaMA-Berry (2410.02884): MCTS plus an RLHF-trained pairwise reward model.
 - Coconut (2412.06769): training in latent space; a model served through Ollama gives no access to hidden states.
-- rStar-Math (2501.04519): four self-evolution rounds, rollouts on 4 x 40GB A100 GPUs (p.4).
+- rStar-Math (2501.04519): four self-evolution rounds. p.4's 4×40GB A100 is only an example; the actual runs used 15 nodes of 4×40GB A100 (p.18).
 - Meta-CoT (2501.04682): a framework and roadmap that ends in a training pipeline (p.1).
 - Lessons of developing PRMs (2501.07301): the lesson is about training PRMs; one warning is kept: a step verifier can drift into an answer checker (p.1).
 - Agent Q (2408.07199): 70B policy, many rollouts, DPO; the critic is the same base model ranking its own proposals (p.10), which is the self-judge setup the repo has measured as unreliable; xLAM-v0.1-r scored 0.0% on OpenTable and the authors say strong reasoning in the base model was required (p.13-15). The portable idea "bounded search guided by an environment signal" has no environment signal in this repo's tasks.
@@ -222,7 +224,7 @@ The collection page and the Hugging Face API both listed 20 items; all 20 PDFs w
 | 14 | 2409.12917 | Training Language Models to Self-Correct via Reinforcement Learning (SCoRe) | doesn't transfer | Reinforcement learning. |
 | 15 | 2410.02884 | LLaMA-Berry: Pairwise Optimization for Olympiad-level Mathematical Reasoning via O1-like MCTS | doesn't transfer | RLHF-trained reward model plus tree search. |
 | 16 | 2412.06769 | Training Large Language Models to Reason in a Continuous Latent Space (Coconut) | doesn't transfer | Training; needs access to hidden states. |
-| 17 | 2501.04519 | rStar-Math: Small LLMs Can Master Math Reasoning with Self-Evolved Deep Thinking | doesn't transfer | Four self-evolution rounds on A100 GPUs. |
+| 17 | 2501.04519 | rStar-Math: Small LLMs Can Master Math Reasoning with Self-Evolved Deep Thinking | doesn't transfer | Four self-evolution rounds; actual runs used 15 nodes of 4×40GB A100 (p.18). |
 | 18 | 2501.04682 | Towards System 2 Reasoning in LLMs: Learning How to Think With Meta Chain-of-Thought | doesn't transfer | Framework and roadmap ending in a training pipeline. |
 | 19 | 2501.05366 | Search-o1: Agentic Search-Enhanced Large Reasoning Models | maybe | Uncertainty-triggered retrieval and condensing, but the trigger comes from a 32B reasoning model and the condenser adds little here. |
 | 20 | 2501.07301 | The Lessons of Developing Process Reward Models in Mathematical Reasoning | doesn't transfer | About training PRMs; one warning kept. |
