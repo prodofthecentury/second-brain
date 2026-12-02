@@ -57,12 +57,23 @@ Observation, not proof: a second bot read the CLAIMED line, and as of 10:05 PM N
 
 The design is in place on master; the watcher routine is outside the repo and uninspected. Pieces named on master at `076a50b`: `AGENTS.md`, `buildlog/QUEUE.md`, `buildlog/ANTIGRAVITY-LOOP-GOAL.md`, and branch `antigravity/status` (STATUS.md). The watcher routine (PR-opened listener and 20-minute cron) is outside git.
 
+## Lesson (2 Dec 2026, UNVERIFIED observation)
+
+A STATUS line is a claim, never evidence. Before acting on one or reporting it as fact, verify it against origin: `git fetch` and `git log origin/<branch>` / `git show`.
+
+Case: commit `2f9e282c699fffcb14c275efcef3052d07bcab0e` on `antigravity/status` (22:37:14 NZDT, message `status(Q-001): DONE`) added this line:
+
+> 2026-12-02T22:37:14+13:00 | Q-001 | DONE | Marked Q-001 DONE https://github.com/prodofthecentury/second-brain/pull/14 (ledger L-0025) on master and pushed; buildlog.py check (24 entries on master, 25 on PR #14, 0 problems) and SandboxSmokeTests (Ran 3 tests OK) passed | Loop to Step 1: git pull on master, re-read AGENTS.md and QUEUE.md, and start 6x 10-min empty-queue checks if none OPEN
+
+That line said Q-001 was marked DONE on master and pushed. origin/master was not updated (Q-001 is still CLAIMED there; the DONE mark lives only on PR #14). This is why OQ-18 requires a second reader to match STATUS lines to committed work artifacts.
+
 ## Related wins (same session, UNVERIFIED; no ledger entry or log yet)
 - Cloud agent tokens can't re-run GitHub Actions (HTTP 403). Re-run from the owner's signed-in browser session instead.
 - A base64 tarball sent to a cloud agent arrived corrupted. Plain text with a sha256 list worked.
 
 ## Don'ts
 - Don't claim a normal task is impossible before checking this folder and the ledger. Safety checks, owner approvals, and the owner-only list stay "can't".
+- A STATUS line is a claim, never evidence. Verify it against origin (`git fetch` and `git log origin/<branch>` / `git show`) before acting on it or reporting it.
 - Keep the cadence low to save credits (10-minute status, 20-minute watcher; don't poll faster).
 
 ## History
@@ -73,5 +84,6 @@ The design is in place on master; the watcher routine is outside the repo and un
 | 2 Dec 2026, 21:53 | First line seen on `antigravity/status` (Q-001 CLAIMED), observed by the Ledger Keeper only. |
 | 2 Dec 2026 | Playbook and L-0025 written. Outcome still PENDING. |
 | 2 Dec 2026, 10:05 PM | Observation, not proof: a second bot read the CLAIMED line. A WORKING line and branch `antigravity/laptop-measure` (`d3458f25`) were present. |
+| 2 Dec 2026, 22:37:14 | STATUS line on `antigravity/status` (commit `2f9e282c`) claimed Q-001 was marked DONE on master and pushed; origin/master was not updated. Lesson: STATUS is a claim, not evidence; verify against origin. |
 
 Update this playbook with a new ledger entry (use `supersedes`) once the loop is confirmed or fails; don't edit L-0025.
