@@ -26,11 +26,11 @@ laptop-measure: Q-001 only, as written in buildlog/ANTIGRAVITY-GOAL-STEP3.md on 
 benchmark-local: only these scripts, exactly as on origin/master, with no extra arguments, against local Ollama models already installed:
     python scripts/speed_benchmark.py
     python scripts/evaluate_retrieval.py
-  Before running, `git diff --quiet origin/master -- <script path>` must succeed (the local file equals origin/master); otherwise refuse.
+  Run it ONLY from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the script inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree (checking only the script file is not enough: imported modules could differ). If the worktree cannot be created clean, refuse.
 test-vault-copy: only this script, exactly as on origin/master, with no extra arguments:
     python scripts/smoke_test.py
   Run with BRAIN_VAULT_DIR set to a COPY of the vault in a temp folder outside the repo; never the owner's original vault, never commit vault data.
-  Before running, `git diff --quiet origin/master -- scripts/smoke_test.py` must succeed; otherwise refuse. No bare `python -m pytest` (it would run tests from the feature branch).
+  Run it ONLY from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the script inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree (checking only the script file is not enough: imported modules could differ). If the worktree cannot be created clean, refuse. No bare `python -m pytest` (it would run tests from the feature branch).
 ledger: `python buildlog/tools/buildlog.py check`, `search <idea>`, `add <file>`, `render`, on the task's branch only.
 status-update: commit and push one line to STATUS.md on branch antigravity/status (no secrets, tokens or vault paths).
 feature-branch-pr: create a branch named antigravity/<task>, commit the task's changes (including its ledger entry and QUEUE.md mark), push ONLY to antigravity/* branches, and open a PR to master; never merge, never force-push, never push to master or any non-antigravity/* branch.
