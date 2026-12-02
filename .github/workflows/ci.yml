@@ -355,6 +355,10 @@ jobs:
           export GIT_NO_REPLACE_OBJECTS=1
           git fetch origin "${{ github.base_ref }}"
           base="origin/${{ github.base_ref }}"
+          # git clone --no-local copies refs/heads, not refs/remotes. A stale
+          # pull-request merge does not contain the current base, so publish
+          # that commit before the pinned checker seals a clone of this checkout.
+          git update-ref refs/heads/ci-fingerprint-base "$base"
           # Repository variable first. The file on the base is the fallback.
           # A value written only in this pull request is ignored.
           pin="${{ vars.PINNED_HARNESS_SHA }}"
