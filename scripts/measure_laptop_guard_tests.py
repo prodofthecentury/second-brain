@@ -30,6 +30,23 @@ assert _SPEC.loader is not None
 _SPEC.loader.exec_module(ml)
 
 
+def _platform_live(root: Path) -> Path:
+    """Point the platform default vault at ``root`` and return that vault path.
+
+    Linux uses XDG_DATA_HOME. Windows uses LOCALAPPDATA. macOS uses the home
+    directory. The path matches tools/measure_laptop.py default_installed_vault_dirs.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        os.environ["LOCALAPPDATA"] = str(root)
+        return root / "SecondBrain" / "brain"
+    if sys.platform == "darwin":
+        os.environ["HOME"] = str(root)
+        return root / "Library" / "Application Support" / "SecondBrain" / "brain"
+    os.environ["XDG_DATA_HOME"] = str(root)
+    return root / "second-brain" / "brain"
+
+
 def _vault(tmp: Path, name: str = "copy") -> Path:
     vault = tmp / name
     (vault / "notes").mkdir(parents=True)
@@ -127,7 +144,11 @@ def discover_import_closure(root: Path) -> dict[str, str]:
             nxt = _module_file(root, modname)
             if nxt and nxt not in files:
                 queue.append((nxt, False))
-    return {rel: hashlib.sha256((root / rel).read_bytes()).hexdigest() for rel in sorted(files)}
+    # LF bytes. Windows checkout is CRLF under text=auto; the pin is the git blob.
+    return {
+        rel: hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        for rel in sorted(files)
+    }
 
 
 class MeasureLaptopGuardTests(unittest.TestCase):
@@ -139,6 +160,7 @@ class MeasureLaptopGuardTests(unittest.TestCase):
             "BRAIN_VAULT_DIR": os.environ.get("BRAIN_VAULT_DIR"),
             "XDG_DATA_HOME": os.environ.get("XDG_DATA_HOME"),
             "LOCALAPPDATA": os.environ.get("LOCALAPPDATA"),
+            "HOME": os.environ.get("HOME"),
             "PATH": os.environ.get("PATH"),
         }
         sec = self.tmp / "security-state"
@@ -174,9 +196,14 @@ class MeasureLaptopGuardTests(unittest.TestCase):
     def _fake_ollama(self) -> Path:
         bindir = self.tmp / "bin"
         bindir.mkdir(exist_ok=True)
-        exe = bindir / "ollama"
-        exe.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
-        exe.chmod(0o755)
+        # Windows shutil.which only sees PATHEXT names (ollama.cmd), not a bare "ollama".
+        if os.name == "nt":
+            exe = bindir / "ollama.cmd"
+            exe.write_text("@echo ok\r\n", encoding="utf-8")
+        else:
+            exe = bindir / "ollama"
+            exe.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+            exe.chmod(0o755)
         os.environ["PATH"] = str(bindir)
         return exe
 
@@ -186,7 +213,7 @@ class MeasureLaptopGuardTests(unittest.TestCase):
             self._procs.append(tup)
             exe = Path(str(tup[0]))
             self.assertTrue(exe.is_absolute(), tup)
-            self.assertEqual(exe.name, "ollama")
+            self.assertEqual(exe.stem, "ollama")
             self.assertNotIn(exe.parent.resolve(), {Path.cwd().resolve(), ROOT.resolve()})
             self.assertIn(tup[1], {"--version", "ps", "list"})
             return "ok\n"
@@ -300,28 +327,32 @@ class MeasureLaptopGuardTests(unittest.TestCase):
     def test_symlinked_folder_live_vault_refused_both_ways_sibling_allowed(self) -> None:
         """Live vault reached through a symlinked folder.
 
-        The copy path is a symlink to the live vault, and the live-vault env
-        path is a symlink while the copy is the real directory. Both refuse.
-        A marked sibling copy is the must-not-fire neighbour.
+        The copy path is a symlink to the live vault, and the platform live-vault
+        path (XDG_DATA_HOME, LOCALAPPDATA, or HOME) is a symlink while the copy
+        is the real directory. Both refuse. A marked sibling copy is allowed.
         """
-        real_xdg = self.tmp / "real-xdg"
-        live = real_xdg / "second-brain" / "brain"
+        real_root = self.tmp / "real-root"
+        if os.name == "nt":
+            live = real_root / "SecondBrain" / "brain"
+        elif sys.platform == "darwin":
+            live = real_root / "Library" / "Application Support" / "SecondBrain" / "brain"
+        else:
+            live = real_root / "second-brain" / "brain"
         live.mkdir(parents=True)
         (live / "notes").mkdir()
         (live / "notes" / "n.md").write_text("note reached through a symlinked folder\n", encoding="utf-8")
         (live / ".sb-vault-copy").write_text("marker\n", encoding="utf-8")
-        xdg_link = self.tmp / "xdg-link"
+        link_root = self.tmp / "link-root"
         copy_link = self.tmp / "copy-link"
         try:
-            xdg_link.symlink_to(real_xdg, target_is_directory=True)
+            link_root.symlink_to(real_root, target_is_directory=True)
             copy_link.symlink_to(live, target_is_directory=True)
         except OSError as exc:
             if sys.platform.startswith("linux"):
                 raise
             self.skipTest(f"symlink creation not permitted: {exc}")
-        os.environ["XDG_DATA_HOME"] = str(xdg_link)
+        env_live = _platform_live(link_root)
         lives = ml.live_vault_candidates(lambda: None)
-        env_live = xdg_link / "second-brain" / "brain"
         self.assertIn(env_live, lives)
 
         with self.assertRaises(SystemExit) as via_copy:
@@ -339,15 +370,12 @@ class MeasureLaptopGuardTests(unittest.TestCase):
         self.assertFalse(ml.same_path(allowed, env_live))
 
     def test_refuses_marked_copy_that_is_the_live_vault_without_pointer(self) -> None:
-        xdg = self.tmp / "xdg"
-        live = xdg / "second-brain" / "brain"
-        live.parent.mkdir(parents=True)
+        target = _platform_live(self.tmp / "platform-root")
         vault = _vault(self.tmp, "ignored")
         # The platform default location itself is the marked copy. No vault-path.txt.
-        os.environ["XDG_DATA_HOME"] = str(xdg)
-        target = xdg / "second-brain" / "brain"
         if target.exists():
             shutil.rmtree(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
         vault.rename(target)
         with self.assertRaises(SystemExit) as ctx:
             ml.main(["--vault-copy", str(target)])
@@ -355,8 +383,7 @@ class MeasureLaptopGuardTests(unittest.TestCase):
 
     def test_refuses_marked_copy_that_contains_the_live_vault(self) -> None:
         parent = _vault(self.tmp, "parent")
-        xdg = parent / "xdg"
-        os.environ["XDG_DATA_HOME"] = str(xdg)
+        _platform_live(parent / "platform-root")
         with self.assertRaises(SystemExit) as ctx:
             ml.main(["--vault-copy", str(parent)])
         self.assertIn("contains the live vault", str(ctx.exception))
