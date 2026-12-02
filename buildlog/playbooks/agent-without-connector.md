@@ -15,7 +15,7 @@ This pattern is NOT safe to use until all of these exist:
 - a documented HALT/STOP file that the laptop checks before each item and honours immediately;
 - the laptop never pushes to master.
 
-Until then, the laptop runs only items the owner approved by hand. "Never block on the owner" in `buildlog/ANTIGRAVITY-LOOP-GOAL.md` is unsafe next to these controls.
+Until then, the laptop runs only items the owner approved by hand. `buildlog/ANTIGRAVITY-LOOP-GOAL.md` and AGENTS.md now say "Stop and wait for the owner on any owner-only or approval step." and require these controls before the loop runs.
 
 ## Owner-only: no queue item or workaround may touch
 

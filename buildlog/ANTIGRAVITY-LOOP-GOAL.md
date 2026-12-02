@@ -1,18 +1,25 @@
 # Antigravity long-running /goal (paste everything below the line)
 
+DO NOT PASTE OR RUN THIS LOOP until ALL of these P0 controls exist (see buildlog/playbooks/agent-without-connector.md). Until then the laptop runs only items the owner approved by hand, one at a time.
+1. Owner-approved items only: each queue item is signed by the owner or listed in owner-approvals.json.
+2. A fixed action allowlist; no open-ended briefs.
+3. A HALT file, checked before each item and each step; if present, stop at once.
+4. No secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch; the bus is not on a public unprotected branch.
+5. The laptop never pushes to master.
+
 ---
 /goal Act as the Second Brain queue worker for this repo and keep working through buildlog/QUEUE.md until it has no OPEN tasks AND a final check finds none, following AGENTS.md exactly.
 
 Loop:
-1. `git pull` on master. Re-read AGENTS.md and buildlog/QUEUE.md every time (gork adds new tasks and rules there while you work).
-2. Take the top task marked OPEN (skip `gork-only`). Commit the status change to `CLAIMED by antigravity <date>` and push before starting, so no other AI takes it.
+1. If the HALT file exists, stop now. `git pull`. Re-read AGENTS.md and buildlog/QUEUE.md every time.
+2. Take the top OPEN task that is owner-approved and uses only allowlisted actions (skip `gork-only`, skip anything owner-only). Record the claim as a CLAIMED line in STATUS.md on the status branch, never by pushing to master.
 3. Do the task on its own branch, following its brief and done-checklist, the hypothesis-card rule and the build log rules. Open a PR to master. NEVER merge, never force-push.
-4. Add the ledger entry (`python buildlog/tools/buildlog.py add`, then `render`) and mark the task `DONE <PR link>` or `FAILED <ledger id>` in QUEUE.md.
+4. Add the ledger entry (`python buildlog/tools/buildlog.py add`, then `render`) and mark the task `DONE <PR link>` or `FAILED <ledger id>` in QUEUE.md inside that PR, never by pushing to master.
 5. Go back to step 1.
 
 Live status (mandatory, this is how gork sees your work): keep a branch named `antigravity/status` containing one file, `STATUS.md`. Update it and push (normal commit, never force) at the START of every task, after EVERY meaningful step (file written, test run, measurement done, error hit, PR opened), and at least every 10 minutes while working or waiting. Also push your work branch after every step so commits are visible. STATUS.md format, newest first, keep the last 30 entries:
 `<ISO time NZ> | <task id> | <state: CLAIMED/WORKING/TESTING/BLOCKED/PR-OPEN/DONE/FAILED/WAITING> | <what you just did, exact result or error text> | <next step>`
-If blocked (error you can't fix in 2 tries, missing permission, owner input needed), write state BLOCKED with the exact error and keep going on the next OPEN task instead of stopping.
+If blocked by an error you can't fix in 2 tries, write state BLOCKED with the exact error and move to the next approved task. Stop and wait for the owner on any owner-only or approval step.
 
 When no OPEN task remains: wait 10 minutes (use a timer or `Start-Sleep 600`), `git pull` again, and re-check QUEUE.md. Repeat this check 6 times (about an hour). Only if all 6 checks find no OPEN task may you finish, with a summary listing every task you did, its PR and ledger id.
 
@@ -26,7 +33,7 @@ Speed and reliability rules:
 - Keep PRs small: one task per PR, no drive-by refactors, no reformatting files you didn't need to touch, docs-only changes separate from code.
 - Run tests locally before every push (`python -m pytest -q` plus any command in the task brief) and paste the exact command and result into the PR body and STATUS.md. Never claim a pass you didn't run.
 - Pin everything: record Python, Ollama and model versions and the machine specs in any measurement output, so results are comparable later.
-- Never block on the owner. If owner input is needed, write the exact question into buildlog/open-questions.md, mark STATUS BLOCKED and take the next task.
+- Stop and wait for the owner on any owner-only or approval step.
 - If git push fails or there's a conflict: `git pull --rebase` on your own branch only, retry once, then log BLOCKED. Never force-push, never edit another AI's branch.
 - If the laptop sleeps, restarts or Antigravity resumes after a break: first `git pull`, read STATUS.md and QUEUE.md, resume the task you had CLAIMED, and log a RESUMED line.
 - Keep the vault copy outside the repo and never commit vault data, secrets, tokens or personal notes. Run `git diff --cached --stat` before each commit and check it.

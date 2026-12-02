@@ -93,6 +93,7 @@ WHAT I DID NOT DO / COULD NOT MEASURE:
 - Never write into the harness, scorer, pinned environment, frozen suites, or recall floor from engine code.
 - Never edit gates, frozen ids, or sealed data in the same PR as engine changes.
 - Never call a model's own self-check "verification".
+- Never run the Antigravity queue loop (buildlog/ANTIGRAVITY-LOOP-GOAL.md) until these P0 controls exist: owner-approved queue items only (signed or in owner-approvals.json), a fixed action allowlist, a HALT file checked before each item, no secrets on public branches, and no laptop pushes to master. Until then, run only items the owner approved by hand.
 
 ## Speed and reliability (all AIs)
-Search the build log and dead-ends before coding; one task per small PR; timebox at 2 fix rounds then log FAILED and move on; run tests before every push and paste the exact command and result; never block on the owner (write the question to buildlog/open-questions.md and take the next task); never force-push or touch another AI's branch; never commit vault data or secrets; record versions and machine specs with every measurement; after any restart, pull and resume from STATUS.md. Full list in buildlog/ANTIGRAVITY-LOOP-GOAL.md.
+Search the build log and dead-ends before coding; one task per small PR; timebox at 2 fix rounds then log FAILED and move on; run tests before every push and paste the exact command and result; Stop and wait for the owner on any owner-only or approval step; never force-push or touch another AI's branch; never commit vault data or secrets; record versions and machine specs with every measurement; after any restart, pull and resume from STATUS.md. Full list in buildlog/ANTIGRAVITY-LOOP-GOAL.md.

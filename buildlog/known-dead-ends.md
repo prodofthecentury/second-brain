@@ -18,3 +18,4 @@ Each entry is a closed door. Reopen it only if the "unless" condition is met, an
 | DE-12 | **Growing one giant spec per round** | L-0017: distiller spec 48 KB -> 246 KB, 6 rejects | Only as one-page cards and split PRs |
 | DE-13 | **Many parallel builders** | L-0023: 22 review rounds, 0 merges, credits burned | After 3 gated merges with the one-worker loop, and with the owner's OK |
 | DE-14 | **Bars that are reported but not enforced** | L-0016: BAR_MET false but the tests exit OK | Never; a failed bar must fail the run |
+| DE-15 | **A public, unprotected git queue that a laptop agent pulls and executes** (no owner-approved items, allowlist or HALT file) | L-0026; L-0027: a command channel anyone landing on master can drive | Only with signed/owner-approved items, a fixed allowlist, a HALT check, a private bus and no laptop pushes to master |
