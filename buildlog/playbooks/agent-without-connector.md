@@ -1,6 +1,25 @@
 # Playbook: work with an agent that has no connector or API
 
-Ledger: **L-0025** (INCONCLUSIVE: design worked, outcome PENDING, claim UNVERIFIED). Recorded 2 Dec 2026 (NZDT).
+Ledger: **L-0025** (INCONCLUSIVE, outcome PENDING, claim UNVERIFIED). The design is in place on master; the watcher routine is outside the repo and uninspected. Recorded 2 Dec 2026 (NZDT).
+
+## P0: instruction-channel security (read before using this pattern)
+
+The repo is public. `master`, `antigravity/status` and `antigravity/laptop-measure` are unprotected. The loop pulls `master` and executes the top OPEN queue brief, so anyone who can land a commit on `master` can make the laptop act. "Only gork adds tasks" is a convention, not a control.
+
+This pattern is NOT safe to use until all of these exist:
+
+- authenticated, owner-approved queue items (signed, or listed in owner-approvals.json);
+- a fixed allowlist of actions, with no open-ended briefs;
+- no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch;
+- the bus kept off public unprotected branches (a private repo, or a private status/queue remote);
+- a documented HALT/STOP file that the laptop checks before each item and honours immediately;
+- the laptop never pushes to master.
+
+Until then, the laptop runs only items the owner approved by hand. "Never block on the owner" in `buildlog/ANTIGRAVITY-LOOP-GOAL.md` is unsafe next to these controls.
+
+## Owner-only: no queue item or workaround may touch
+
+These stay "can't" until the owner does them: the held-out set; the secret seed; PINNED_HARNESS_SHA; branch protection; the signing key / owner-approvals.json; merges.
 
 ## Problem
 An AI (Grok Bot) said it couldn't work autonomously with Antigravity, a local IDE agent on the owner's laptop that has no connector and no API.
@@ -19,19 +38,20 @@ Use the shared git repo as the message bus. Everything is plain files and commit
 6. **The Overseer reviews the PRs and the owner merges.** Nobody else merges.
 
 ## Outcome
-**PENDING, UNVERIFIED** until the first STATUS line is confirmed by someone other than the author (L-0025).
-Observed when this entry was written: branch `antigravity/status` exists and held one line, `2026-12-02T21:53:54+13:00 | Q-001 | CLAIMED ...`. Only the Ledger Keeper has seen it; the watcher has not been inspected.
+**PENDING, UNVERIFIED** (L-0025). A status line is not proof that work happened on the laptop.
 
-State of the referenced pieces on master at `076a50b`:
-- Exist: `AGENTS.md`, `buildlog/QUEUE.md`, `buildlog/ANTIGRAVITY-LOOP-GOAL.md`, branch `antigravity/status` (STATUS.md).
-- Not in the repo: the watcher routine (PR-opened listener and 20-minute cron). It is set up outside git, so this playbook can't show it.
+Observed when this entry was written: branch `antigravity/status` held one line, `2026-12-02T21:53:54+13:00 | Q-001 | CLAIMED ...`. The watcher had not been inspected.
+
+Observation, not proof: a second bot read the CLAIMED line, and as of 10:05 PM NZDT on 2 Dec a WORKING line and branch `antigravity/laptop-measure` (`d3458f25`) exist.
+
+The design is in place on master; the watcher routine is outside the repo and uninspected. Pieces named on master at `076a50b`: `AGENTS.md`, `buildlog/QUEUE.md`, `buildlog/ANTIGRAVITY-LOOP-GOAL.md`, and branch `antigravity/status` (STATUS.md). The watcher routine (PR-opened listener and 20-minute cron) is outside git.
 
 ## Related wins (same session, UNVERIFIED; no ledger entry or log yet)
 - Cloud agent tokens can't re-run GitHub Actions (HTTP 403). Re-run from the owner's signed-in browser session instead.
 - A base64 tarball sent to a cloud agent arrived corrupted. Plain text with a sha256 list worked.
 
 ## Don'ts
-- Don't claim something is impossible before checking for a shared surface (repo, files, queue).
+- Don't claim a normal task is impossible before checking this folder and the ledger. Safety checks, owner approvals, and the owner-only list stay "can't".
 - Keep the cadence low to save credits (10-minute status, 20-minute watcher; don't poll faster).
 
 ## History
@@ -41,5 +61,6 @@ State of the referenced pieces on master at `076a50b`:
 | 2 Dec 2026 | Repo-bus design chosen; AGENTS.md, QUEUE.md and the loop goal file written. |
 | 2 Dec 2026, 21:53 | First line seen on `antigravity/status` (Q-001 CLAIMED), observed by the Ledger Keeper only. |
 | 2 Dec 2026 | Playbook and L-0025 written. Outcome still PENDING. |
+| 2 Dec 2026, 10:05 PM | Observation, not proof: a second bot read the CLAIMED line. A WORKING line and branch `antigravity/laptop-measure` (`d3458f25`) were present. |
 
 Update this playbook with a new ledger entry (use `supersedes`) once the loop is confirmed or fails; don't edit L-0025.

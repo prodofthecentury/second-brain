@@ -1,7 +1,5 @@
 # AGENTS.md: read this fully before doing anything (Antigravity, Cursor, any coding AI)
 
-Before saying something can't be done, search buildlog/playbooks and the ledger for a workaround; after finding a new workaround, write a playbook entry with problem, dead ends, solution, outcome.
-
 ## 1. What this project is
 Second Brain is the owner's personal knowledge vault plus a deep reasoning engine. The owner is in New Zealand, is a fabricator (not a coder), and mostly runs a small local model (hermes3:3b via Ollama) on a Windows laptop. Everything must be model-agnostic and work on that laptop.
 
@@ -19,6 +17,12 @@ Second Brain is the owner's personal knowledge vault plus a deep reasoning engin
 - Never claim a number you didn't measure on the final commit, with the exact command shown.
 - Knowledge packs: defensive security only, nothing classified, no illegal how-to.
 - Memory never uses online models.
+
+Before saying a normal task can't be done, search buildlog/playbooks and the ledger (`python buildlog/tools/buildlog.py search <idea>`) for an existing workaround.
+
+Do not search for, invent, or use a workaround for safety checks, owner approvals, sign-in or permission blocks, or owner-only actions (held-out set, secret seed, PINNED_HARNESS_SHA, branch protection, signing key / owner-approvals.json, merges). Those stay "can't" until the owner does them.
+
+After a new workaround, draft a playbook (problem, dead ends, solution, outcome) as UNVERIFIED/PENDING. It is not proven until the Overseer reviews it and a different bot reproduces it.
 
 ## 4. How work is done here
 Every change is one bet: write a hypothesis card with its pass/fail tests BEFORE code (buildlog/templates/hypothesis-card.md), make the smallest PR, measure with a fixed command, then it is attacked by the Red-team and reviewed by the Brain Overseer (which rejects by default). At most 2 fix rounds per bet; then log it FAILED and move on. Current step and exit tests are in buildlog/PLAN.md. Other AIs (gork's bots: Overseer, Builder, Red-team, Measurer, Ledger Keeper) work on this same repo, so pull first and don't redo work already in progress on open PRs.
