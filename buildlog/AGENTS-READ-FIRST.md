@@ -52,7 +52,7 @@ WHAT I DID NOT DO / COULD NOT MEASURE:
 ```
 
 ## 6. Never
-- Never merge, force-push, or change branch protection. The owner merges.
+- Never force-push. Merges and branch protection are not the owner's to do. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP. The laptop agent still refuses them. For a merge, the Overseer ruling is WORKED for the exact head sha. Silence from the Risk Gate is WAIT, never a go.
 - Never write into the harness, scorer, pinned environment, frozen suites, or recall floor from engine code.
 - Never edit gates, frozen ids, or sealed data in the same PR as engine changes.
 - Never call a model's own self-check "verification".
