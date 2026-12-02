@@ -6,16 +6,31 @@
 # local Ollama at http://localhost:11434 and git to origin (github.com/prodofthecentury/second-brain).
 # Enforcement of this file is UNVERIFIED (see AGENTS.md §6).
 
-laptop-measure: Q-001 only, as written in buildlog/ANTIGRAVITY-GOAL-STEP3.md on origin/master. Allowed commands, exactly:
-  python tools/measure_laptop.py          (or: powershell -NoProfile -File tools/measure_laptop.ps1), run from branch antigravity/laptop-measure, no extra arguments, exactly twice; output saved to buildlog/measurements/laptop-<date>.txt
-  ollama --version
-  ollama ps
-  ollama list
-  ollama run hermes3:3b / ollama embed with nomic-embed-text, only from inside that script, against models already installed
-  curl http://localhost:11434/api/ps   (and other GET/POST calls to localhost:11434 only, from inside that script)
+laptop-measure: Q-001 only, as written in buildlog/ANTIGRAVITY-GOAL-STEP3.md on origin/master.
+  Script rule, LONG TERM (required before laptop-measure is used for anything but Q-001's first baseline):
+    tools/measure_laptop.py is Overseer-reviewed and merged to master; this file names it by its origin/master path with its sha256 pinned on the line
+    `measure_laptop_sha256: <hash>` below; before every run the laptop computes the sha256 of `git show origin/master:tools/measure_laptop.py`
+    and refuses on any mismatch (STATUS BLOCKED "hash mismatch").
+  measure_laptop_sha256: NOT PINNED YET (the script is not on master)
+  Script rule, UNTIL THEN (interim): Q-001 may run only a copy of tools/measure_laptop.py (or .ps1) that the laptop agent wrote locally
+    itself in this same session. Never run a copy that was fetched, pulled, checked out, merged or rebased from any remote branch,
+    including antigravity/laptop-measure (unprotected; anyone with write access can change it). If the local file did not come from
+    this session's own edits, refuse (STATUS BLOCKED "script not written this session") and stop Q-001.
+  Allowed commands, exactly:
+    python tools/measure_laptop.py          (or: powershell -NoProfile -File tools/measure_laptop.ps1), the local copy above, no extra arguments, exactly twice; output saved to buildlog/measurements/laptop-<date>.txt
+    ollama --version
+    ollama ps
+    ollama list
+    calls to local Ollama at http://localhost:11434 only, from inside that script, against models already installed
   Anything else is refused.
-benchmark-local: run a benchmark or eval script that already exists on origin/master, unmodified, against a local Ollama model already installed; nothing else.
-test-vault-copy: run `python -m pytest -q` or a test script that already exists on origin/master, against a COPY of the vault in a temp folder outside the repo; never the owner's original vault, never commit vault data.
+benchmark-local: only these scripts, exactly as on origin/master, with no extra arguments, against local Ollama models already installed:
+    python scripts/speed_benchmark.py
+    python scripts/evaluate_retrieval.py
+  Before running, `git diff --quiet origin/master -- <script path>` must succeed (the local file equals origin/master); otherwise refuse.
+test-vault-copy: only this script, exactly as on origin/master, with no extra arguments:
+    python scripts/smoke_test.py
+  Run with BRAIN_VAULT_DIR set to a COPY of the vault in a temp folder outside the repo; never the owner's original vault, never commit vault data.
+  Before running, `git diff --quiet origin/master -- scripts/smoke_test.py` must succeed; otherwise refuse. No bare `python -m pytest` (it would run tests from the feature branch).
 ledger: `python buildlog/tools/buildlog.py check`, `search <idea>`, `add <file>`, `render`, on the task's branch only.
 status-update: commit and push one line to STATUS.md on branch antigravity/status (no secrets, tokens or vault paths).
 feature-branch-pr: create a branch named antigravity/<task>, commit the task's changes (including its ledger entry and QUEUE.md mark), push ONLY to antigravity/* branches, and open a PR to master; never merge, never force-push, never push to master or any non-antigravity/* branch.
