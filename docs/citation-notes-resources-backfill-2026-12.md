@@ -1,10 +1,10 @@
 # Citation notes: resources-backfill-2026-12
 
-Third pass, 3 December 2026, NZDT: an independent accuracy pass that re-opened each source again after the earlier two passes (and corrected some of their errors, listed in the "Corrections" section at the end). For every figure used in the pack or the design addendum, this file records what was opened, the exact comparison the source makes, and whether the figure was used. Figures that were seen but not used are listed so they are not silently reused.
+Third pass, 3 December 2026, NZDT: a further accuracy pass by the same author that re-opened each source again after the earlier two passes (and corrected some of their errors, listed in the "Corrections" section at the end). For every figure used in the pack or the design addendum, this file records what was opened, the exact comparison the source makes, and whether the figure was used. Figures that were seen but not used are listed so they are not silently reused.
 
 No figure in the pack is a measurement of hermes3:3b or of this repo.
 
-## How the second pass was done
+## How the third pass was done
 
 Each figure below was re-opened on the live Hugging Face or GitHub page, in the raw card README, in the Hugging Face Hub API or dataset-viewer size JSON, or in a raw repository file. Dataset dumps were not downloaded. Where a page showed more than one total, both are named. A claim that could not be re-opened is marked `unchecked`.
 
@@ -21,7 +21,7 @@ Opened: https://huggingface.co/datasets/common-pile/stackexchange (page, raw car
 | 1,258,633 | Page "Number of rows" | Rows in the first-5 GB dataset viewer, not the full dump (the viewer heading said it was showing the first 1.26M of ~30.4M) | No |
 | Per-document `metadata.license` | Card Description | Licence stored per example, not a single dataset-wide SPDX on the card | Yes |
 | Sample CC BY-SA 3.0 and 4.0 URLs | First rows of the dataset viewer on the same card (`3dprinting.meta.stackexchange.com`) | Those rows only; not a census of all licences | Yes, as examples only |
-| "about 650 MB" for a first pilot | A figure attributed to another bot's chat | `unchecked`: not on the card, and there are no site-shard sizes in the API sibling objects (`rfilename` only) | No, marked unmeasured |
+| 568,802,285 B for the seven named sites; 574,042,500 B with their `.meta` files | Hub tree API for `common-pile/stackexchange`, summed over the site directories electronics, mechanics, diy, engineering, arduino, robotics, and materials, and again with each site's `.meta` directory | Hosted file size of those shards, not UTF-8 text and not the full 39.2 GB dump. The datasets bot's "about 650 MB" figure was that bot's own estimate (its chat message at 03:38:16 NZDT) and is not used | Yes, as the site-filtered hosted size |
 | Site directory names (electronics, mechanics, diy, engineering, arduino, robotics, materials, reverseengineering, …) | API `siblings` list, 835 file entries (including `.gitattributes`) under 366 top-level names, 3 Dec 2026 | Hub file paths, not download sizes | Yes, as names only |
 | arXiv 2506.05209 | Card citation / tags | The Common Pile paper this dump belongs to | Yes, as a citation only (the paper body was not re-read for this pack; any claim about its content is `unchecked`) |
 
@@ -123,7 +123,7 @@ Opened GitHub API for all 17 shared repos, plus: `obra/superpowers` README and L
 | Figure or wording | Source | Used? |
 |---|---|---|
 | Superpowers: autonomous work for "a couple hours at a time" | Superpowers README, "How it works" | Yes, as a reason not to import whole |
-| ralphex "start ralphex, and walk away" | ralphex README intro (quoted, 14 words) | Yes |
+| ralphex "start ralphex, and walk away" | ralphex README intro (quoted, 13 words) | Yes |
 | Claude-BugHunter "85 skills, 16 slash commands, 681 disclosed-report patterns … 24 core vulnerability classes" | GitHub `description` field | Mentioned in the inventory / skip chunk as description text, not recounted |
 | minimind "64M" | GitHub `description` | Yes, as the description's model size, not a measured comparison to hermes3:3b |
 | ECC "72 agents, 328 skills, and 99 legacy command shims" | ECC README ("Access to ..." sentence and a table) | Yes, as README figures, not recounted |
@@ -137,8 +137,8 @@ Figures such as "768 dimensions" for `nomic-embed-text`, the 23 GB note for `qwe
 
 ## Intentionally unused unofficial figures
 
-- "About 650 MB compressed for a first pilot" (attributed to another bot's chat) — not on the card; `unchecked`.
-- Any claim that the owner approved these datasets in another bot's chat — that chat was not readable for this pass; `unchecked`.
+- The datasets bot's own estimate of "about 650 MB compressed for a first pilot" (its chat message at 03:38:16 NZDT) is not a source figure and is not used. The Hub tree API gives 568,802,285 B for the seven named sites, or 574,042,500 B with their `.meta` files.
+- The owner approved setting up a pilot pack from Stack Exchange, LibreTexts and Simple English Wikipedia (datasets chat, 3 Dec 2026 03:38 NZDT; checked by the Overseer). That is not approval to promote any chunk into the live vault, and it does not cover the UI/UX skill pack.
 - Any Hugging Face "downloads last month" or GitHub star counts — popularity, not used as quality or size of a pack.
 - PLE leaderboard model percentages visible on the card — different models and harnesses; not copied.
 
@@ -150,4 +150,12 @@ Figures such as "768 dimensions" for `nomic-embed-text`, the 23 GB note for `qwe
 - Design addendum: "LibreTexts first (smaller hosted size)" compared unlike size kinds against Simple English Wikipedia and was removed.
 - Design addendum: `scripts/evaluation_dataset.py` does not say "no agent-authored labels as ground truth"; it keeps agent-drafted labels provisional. Reworded.
 - GAIA: the chunk described a licence it does not have; it now says no licence is stated.
-- Owner-approval wording: the reported datasets-chat reply could not be read, so it is `unchecked` and is no longer used to call datasets "owner-approved".
+- Owner-approval wording: The owner approved setting up a pilot pack from Stack Exchange, LibreTexts and Simple English Wikipedia (datasets chat, 3 Dec 2026 03:38 NZDT; checked by the Overseer). That is not approval to promote any chunk into the live vault, and it does not cover the UI/UX skill pack.
+
+## Hub revisions to pin when the importer is built
+
+These are the Hugging Face API `sha` values as read on 3 December 2026 NZDT. They are noted so a later importer can pin them; this pack does not download the datasets.
+
+- `common-pile/stackexchange`: `5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c`
+- `common-pile/libretexts_filtered`: `70388bca52b4a93515e14b1d56618fd7944988fd`
+- `wikimedia/wikipedia`: `b04c8d1ceb2f5cd4588862100d08de323dccfbaa`
