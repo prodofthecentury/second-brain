@@ -1,0 +1,30 @@
+{
+  "origin_master_short_sha": "ebc0902",
+  "command": "python scripts/smoke_test.py",
+  "runs": [
+    {
+      "run": 1,
+      "exit_code": 0,
+      "result_token": "SMOKE_TEST_OK",
+      "pass_count": 30,
+      "test_count": 30,
+      "copy_cleanup": "DELETED_VERIFIED"
+    },
+    {
+      "run": 2,
+      "exit_code": 0,
+      "result_token": "SMOKE_TEST_OK",
+      "pass_count": 30,
+      "test_count": 30,
+      "copy_cleanup": "DELETED_VERIFIED"
+    },
+    {
+      "run": 3,
+      "exit_code": 0,
+      "result_token": "SMOKE_TEST_OK",
+      "pass_count": 30,
+      "test_count": 30,
+      "copy_cleanup": "DELETED_VERIFIED"
+    }
+  ]
+}
