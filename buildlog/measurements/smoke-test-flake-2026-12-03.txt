@@ -1,0 +1,87 @@
+# Q-013 provenance header (80 fresh-vault-copy smoke_test.py runs; Attempt 2 unbroken 80-run sequence after Attempt 1 hit transient git fetch failure before run 62 with 61/61 passed, 0 failures)
+# worktree: <tmp> (fresh clean detached checkout of origin/master for each run)
+# origin_master_short_sha: a31ec03, 78e7aef (SHORT sha from `git worktree add --detach` output; `git rev-parse`/`git log` not run per Q-013)
+# start_timestamp_iso: 2026-12-03T12:33:50+13:00
+# end_timestamp_iso: 2026-12-03T12:50:55+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-013 because no allowlisted command reports them)
+# redaction: counts and tokens only; no vault paths, filenames, file contents, absolute paths, or usernames
+run=1 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:33:55+13:00 end_timestamp_iso=2026-12-03T12:34:00+13:00
+run=2 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:34:07+13:00 end_timestamp_iso=2026-12-03T12:34:12+13:00
+run=3 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:34:19+13:00 end_timestamp_iso=2026-12-03T12:34:24+13:00
+run=4 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:34:30+13:00 end_timestamp_iso=2026-12-03T12:34:35+13:00
+run=5 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:34:42+13:00 end_timestamp_iso=2026-12-03T12:34:47+13:00
+run=6 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:34:55+13:00 end_timestamp_iso=2026-12-03T12:35:00+13:00
+run=7 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:35:08+13:00 end_timestamp_iso=2026-12-03T12:35:13+13:00
+run=8 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:35:21+13:00 end_timestamp_iso=2026-12-03T12:35:26+13:00
+run=9 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:35:34+13:00 end_timestamp_iso=2026-12-03T12:35:39+13:00
+run=10 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:35:46+13:00 end_timestamp_iso=2026-12-03T12:35:51+13:00
+run=11 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:36:03+13:00 end_timestamp_iso=2026-12-03T12:36:08+13:00
+run=12 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:36:17+13:00 end_timestamp_iso=2026-12-03T12:36:22+13:00
+run=13 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:36:30+13:00 end_timestamp_iso=2026-12-03T12:36:35+13:00
+run=14 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:36:43+13:00 end_timestamp_iso=2026-12-03T12:36:48+13:00
+run=15 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:36:55+13:00 end_timestamp_iso=2026-12-03T12:37:00+13:00
+run=16 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:37:08+13:00 end_timestamp_iso=2026-12-03T12:37:13+13:00
+run=17 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:37:20+13:00 end_timestamp_iso=2026-12-03T12:37:25+13:00
+run=18 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:37:32+13:00 end_timestamp_iso=2026-12-03T12:37:37+13:00
+run=19 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:37:45+13:00 end_timestamp_iso=2026-12-03T12:37:50+13:00
+run=20 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:37:57+13:00 end_timestamp_iso=2026-12-03T12:38:02+13:00
+run=21 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:38:13+13:00 end_timestamp_iso=2026-12-03T12:38:18+13:00
+run=22 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:38:26+13:00 end_timestamp_iso=2026-12-03T12:38:31+13:00
+run=23 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:38:39+13:00 end_timestamp_iso=2026-12-03T12:38:44+13:00
+run=24 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:38:52+13:00 end_timestamp_iso=2026-12-03T12:38:57+13:00
+run=25 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:39:05+13:00 end_timestamp_iso=2026-12-03T12:39:10+13:00
+run=26 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:39:18+13:00 end_timestamp_iso=2026-12-03T12:39:23+13:00
+run=27 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:39:31+13:00 end_timestamp_iso=2026-12-03T12:39:36+13:00
+run=28 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:39:44+13:00 end_timestamp_iso=2026-12-03T12:39:49+13:00
+run=29 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:39:57+13:00 end_timestamp_iso=2026-12-03T12:40:02+13:00
+run=30 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:40:10+13:00 end_timestamp_iso=2026-12-03T12:40:15+13:00
+run=31 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:40:28+13:00 end_timestamp_iso=2026-12-03T12:40:34+13:00
+run=32 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:40:42+13:00 end_timestamp_iso=2026-12-03T12:40:47+13:00
+run=33 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:40:55+13:00 end_timestamp_iso=2026-12-03T12:41:00+13:00
+run=34 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:41:08+13:00 end_timestamp_iso=2026-12-03T12:41:13+13:00
+run=35 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:41:21+13:00 end_timestamp_iso=2026-12-03T12:41:26+13:00
+run=36 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:41:34+13:00 end_timestamp_iso=2026-12-03T12:41:39+13:00
+run=37 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:41:47+13:00 end_timestamp_iso=2026-12-03T12:41:52+13:00
+run=38 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:42:00+13:00 end_timestamp_iso=2026-12-03T12:42:05+13:00
+run=39 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:42:13+13:00 end_timestamp_iso=2026-12-03T12:42:18+13:00
+run=40 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:42:26+13:00 end_timestamp_iso=2026-12-03T12:42:31+13:00
+run=41 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:42:42+13:00 end_timestamp_iso=2026-12-03T12:42:47+13:00
+run=42 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:42:55+13:00 end_timestamp_iso=2026-12-03T12:43:00+13:00
+run=43 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:43:07+13:00 end_timestamp_iso=2026-12-03T12:43:12+13:00
+run=44 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:43:20+13:00 end_timestamp_iso=2026-12-03T12:43:25+13:00
+run=45 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:43:32+13:00 end_timestamp_iso=2026-12-03T12:43:37+13:00
+run=46 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:43:45+13:00 end_timestamp_iso=2026-12-03T12:43:50+13:00
+run=47 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:43:57+13:00 end_timestamp_iso=2026-12-03T12:44:02+13:00
+run=48 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:44:10+13:00 end_timestamp_iso=2026-12-03T12:44:15+13:00
+run=49 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:44:22+13:00 end_timestamp_iso=2026-12-03T12:44:27+13:00
+run=50 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:44:34+13:00 end_timestamp_iso=2026-12-03T12:44:39+13:00
+run=51 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:44:50+13:00 end_timestamp_iso=2026-12-03T12:44:55+13:00
+run=52 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:45:03+13:00 end_timestamp_iso=2026-12-03T12:45:08+13:00
+run=53 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:45:15+13:00 end_timestamp_iso=2026-12-03T12:45:20+13:00
+run=54 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:45:28+13:00 end_timestamp_iso=2026-12-03T12:45:33+13:00
+run=55 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:45:40+13:00 end_timestamp_iso=2026-12-03T12:45:45+13:00
+run=56 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:45:52+13:00 end_timestamp_iso=2026-12-03T12:45:57+13:00
+run=57 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:46:05+13:00 end_timestamp_iso=2026-12-03T12:46:10+13:00
+run=58 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:46:17+13:00 end_timestamp_iso=2026-12-03T12:46:22+13:00
+run=59 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:46:29+13:00 end_timestamp_iso=2026-12-03T12:46:34+13:00
+run=60 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:46:41+13:00 end_timestamp_iso=2026-12-03T12:46:46+13:00
+run=61 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:46:58+13:00 end_timestamp_iso=2026-12-03T12:47:03+13:00
+run=62 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:47:10+13:00 end_timestamp_iso=2026-12-03T12:47:15+13:00
+run=63 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:47:23+13:00 end_timestamp_iso=2026-12-03T12:47:28+13:00
+run=64 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:47:35+13:00 end_timestamp_iso=2026-12-03T12:47:40+13:00
+run=65 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:47:48+13:00 end_timestamp_iso=2026-12-03T12:47:53+13:00
+run=66 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:48:00+13:00 end_timestamp_iso=2026-12-03T12:48:05+13:00
+run=67 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:48:12+13:00 end_timestamp_iso=2026-12-03T12:48:16+13:00
+run=68 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:48:24+13:00 end_timestamp_iso=2026-12-03T12:48:28+13:00
+run=69 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:48:35+13:00 end_timestamp_iso=2026-12-03T12:48:40+13:00
+run=70 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:48:46+13:00 end_timestamp_iso=2026-12-03T12:48:51+13:00
+run=71 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:49:02+13:00 end_timestamp_iso=2026-12-03T12:49:06+13:00
+run=72 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:49:14+13:00 end_timestamp_iso=2026-12-03T12:49:18+13:00
+run=73 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:49:25+13:00 end_timestamp_iso=2026-12-03T12:49:30+13:00
+run=74 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:49:36+13:00 end_timestamp_iso=2026-12-03T12:49:41+13:00
+run=75 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:49:48+13:00 end_timestamp_iso=2026-12-03T12:49:53+13:00
+run=76 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:50:00+13:00 end_timestamp_iso=2026-12-03T12:50:04+13:00
+run=77 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:50:11+13:00 end_timestamp_iso=2026-12-03T12:50:16+13:00
+run=78 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:50:23+13:00 end_timestamp_iso=2026-12-03T12:50:27+13:00
+run=79 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:50:34+13:00 end_timestamp_iso=2026-12-03T12:50:38+13:00
+run=80 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T12:50:45+13:00 end_timestamp_iso=2026-12-03T12:50:50+13:00
