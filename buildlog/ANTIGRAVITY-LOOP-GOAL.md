@@ -1,7 +1,9 @@
 # Antigravity long-running /goal (paste everything below the line)
 
-DO NOT PASTE OR RUN THIS LOOP until ALL of these P0 controls exist (see buildlog/playbooks/agent-without-connector.md). Until then the laptop runs only items the owner approved by hand, one at a time.
-1. Owner-approved items only: each queue item is signed by the owner or listed in owner-approvals.json.
+OWNER RISK ACCEPTANCE (2 Dec 2026, 22:14 NZDT; the owner's decision, relayed by gork; it takes effect only if the owner merges this PR, and it is a deviation from the Brain Overseer's P0 list that the Overseer must accept): Antigravity may run any OPEN queue task without per-item owner approval. The owner accepts the risk that anyone who can land a commit on master can queue work for the laptop. Every other control below still applies, and owner-only items stay forbidden.
+
+DO NOT PASTE OR RUN THIS LOOP until ALL of these P0 controls exist (see buildlog/playbooks/agent-without-connector.md).
+1. No owner-only items: never take a task that touches the held-out set, the secret seed, PINNED_HARNESS_SHA, branch protection, the signing key / owner-approvals.json, or merges.
 2. A fixed action allowlist; no open-ended briefs.
 3. A HALT file, checked before each item and each step; if present, stop at once.
 4. No secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch; the bus is not on a public unprotected branch.
@@ -12,7 +14,7 @@ DO NOT PASTE OR RUN THIS LOOP until ALL of these P0 controls exist (see buildlog
 
 Loop:
 1. If the HALT file exists, stop now. `git pull`. Re-read AGENTS.md and buildlog/QUEUE.md every time.
-2. Take the top OPEN task that is owner-approved and uses only allowlisted actions (skip `gork-only`, skip anything owner-only). Record the claim as a CLAIMED line in STATUS.md on the status branch, never by pushing to master.
+2. Take the top OPEN task that uses only allowlisted actions (skip `gork-only`, skip anything owner-only). Record the claim as a CLAIMED line in STATUS.md on the status branch, never by pushing to master.
 3. Do the task on its own branch, following its brief and done-checklist, the hypothesis-card rule and the build log rules. Open a PR to master. NEVER merge, never force-push.
 4. Add the ledger entry (`python buildlog/tools/buildlog.py add`, then `render`) and mark the task `DONE <PR link>` or `FAILED <ledger id>` in QUEUE.md inside that PR, never by pushing to master.
 5. Go back to step 1.

@@ -8,14 +8,18 @@ The repo is public. `master`, `antigravity/status` and `antigravity/laptop-measu
 
 This pattern is NOT safe to use until all of these exist:
 
-- authenticated, owner-approved queue items (signed, or listed in owner-approvals.json);
+- authenticated, owner-approved queue items (signed, or listed in owner-approvals.json), WAIVED by the owner risk acceptance below;
 - a fixed allowlist of actions, with no open-ended briefs;
 - no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch;
 - the bus kept off public unprotected branches (a private repo, or a private status/queue remote);
 - a documented HALT/STOP file that the laptop checks before each item and honours immediately;
 - the laptop never pushes to master.
 
-Until then, the laptop runs only items the owner approved by hand. `buildlog/ANTIGRAVITY-LOOP-GOAL.md` and AGENTS.md now say "Stop and wait for the owner on any owner-only or approval step." and require these controls before the loop runs.
+Until the other controls exist, the loop does not run.
+
+OWNER RISK ACCEPTANCE (2 Dec 2026, 22:14 NZDT; the owner's decision, relayed by gork; it takes effect only if the owner merges this PR, and it is a deviation from the Brain Overseer's P0 list that the Overseer must accept): Antigravity may run any OPEN queue task without per-item owner approval. The owner accepts the risk that anyone who can land a commit on master can queue work for the laptop. Every other control below still applies, and owner-only items stay forbidden.
+
+`buildlog/ANTIGRAVITY-LOOP-GOAL.md` and AGENTS.md now say "Stop and wait for the owner on any owner-only or approval step." and require these controls before the loop runs.
 
 ## Owner-only: no queue item or workaround may touch
 
