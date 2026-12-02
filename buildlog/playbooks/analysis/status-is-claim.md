@@ -4,7 +4,7 @@
 
 Status: **UNVERIFIED analysis**, written as of 3 Dec 2026, by the Playbook Analyst. Descriptive only. Docs only, no ledger entry added (see "Not done").
 Read at: master `ccc1326` (squash of PR #17), which contains `925efca3` (squash of PR #16). Lesson: `buildlog/playbooks/agent-without-connector.md` (the Lesson section, the matching Don'ts bullet, and the 22:37:14 history row). Conventions copied from `buildlog/playbooks/analysis/agent-without-connector.md`.
-Method: file reads on this checkout, the commit object `2f9e282c699fffcb14c275efcef3052d07bcab0e` and `STATUS.md` on `origin/antigravity/status`, the queue file at `05b889c3`, `96aacd47`, `ccc1326`, and PR #14 head `1f10220`, plus L-0025, L-0029, L-0031, OQ-18, DE-14, DE-15, and the four Overseer PR #16 reviews supplied with this task. Those four reviews are not in this repo. I did not watch the laptop, re-run any test named in a status row, re-check CI, or re-do the Overseer's merge checks. Everything marked "inference" is my reading, not a measurement. This file does not repeat the lesson's check as a step.
+Method: file reads on this checkout, the commit object `2f9e282c699fffcb14c275efcef3052d07bcab0e` and `STATUS.md` on `origin/antigravity/status`, the queue file at `05b889c3`, `96aacd47`, `ccc1326`, and PR #14 head `1f10220`, plus L-0025, L-0029, L-0031, OQ-18, DE-14, DE-15, and the four Overseer PR #16 reviews supplied with this task. Those four reviews are not in this repo. Section 5 records the Red-team verdict supplied as of 3 Dec 2026. I did not measure it. I did not watch the laptop, re-run any test named in a status row, re-check CI, or re-do the Overseer's merge checks. Everything marked "inference" is my reading, not a measurement. This file does not repeat the lesson's check as a step.
 
 ## 0. Failures and gaps first (H3)
 
@@ -12,7 +12,7 @@ Method: file reads on this checkout, the commit object `2f9e282c699fffcb14c275ef
 - **The ledger's last word on PR #16 is the failure.** Entries stop at L-0031, the FAILED review of `f2019827`. The later WORKED verdicts (content at `da66bd68`, mergeable only at `da22965e`) are in the pasted reviews. They are not ledger entries on master `ccc1326`.
 - **A newer status row is already stale against this master.** The newest row on `origin/antigravity/status` (`49baadc`, 23:55:09 NZDT) says the queue had no OPEN task at `96aacd4` and that the worker was finishing. Master `ccc1326` has Q-004 and Q-005 OPEN. I did not see a worker act on that row.
 - **Two clauses in the false row are not the sort of fact a ref comparison can settle.** The row also says a ledger check and SandboxSmokeTests passed. I did not re-run either. NOT MEASURED.
-- **No red-team verdict exists here.** Section 5 is empty on purpose.
+- **Section 5 is a claim, not a measurement.** As of 3 Dec 2026 the Red-team says none of A, B, or C was measured and none exists as code. Each verdict is labelled Red-team claim, reasoned, not measured. Their premise that master is now PR-only with no bypass was not verified in this file.
 
 ## 1. Problem and lesson summary
 
@@ -90,10 +90,11 @@ Three designs for the Overseer, the Builder, and the Risk Gate. They are descrip
 - (−) The test-pass clause and the "vault untouched" style of clause stay unchecked, because they are not headings.
 - (−) A writer who can edit the named branch can make that branch agree with the row. The comparison only bites when master is one of the two sides.
 - (−) It is still a sentence unless something performs it. DE-14.
+- (−) Comparing only the named commit's heading with master's heading lets a "Q-001 DONE" row that names master's own head compare CLAIMED with CLAIMED and report a false MATCH. Section 5. Red-team claim, reasoned, not measured.
 
-**What a test would measure.** Whether a heading comparison reports disagreement, agreement, and a row that names no commit. Not authorized by this file.
-- PASS: the 22:37:14 shape (row says DONE on master, master heading CLAIMED, task-branch heading DONE) is a mismatch; two identical headings are a match; a row with no named commit is a mismatch.
-- KILL: the result is a match because the status commit exists, or because the task branch says DONE, while the master heading says something else.
+**What a test would measure.** Whether a heading comparison reports disagreement, agreement, a row that names no commit, and a DONE row that names master's own head. Not authorized by this file. Section 5 is the Red-team verdict on this test. Red-team claim, reasoned, not measured.
+- PASS: the 22:37:14 shape (row says DONE on master, master heading CLAIMED, task-branch heading DONE) is a mismatch; the row's claimed token is what is compared with master's heading; a DONE row that names master's own head is a mismatch even when that head's heading is CLAIMED; a row with no named commit, or a named commit that is not reachable from master on an "on master" claim, is a mismatch; a match requires the claimed token and the master heading to agree and, for an "on master" claim, the named commit to be reachable from master.
+- KILL: a DONE row naming master's head is reported as a match; or the result is a match because the status commit exists, or because the task branch says DONE, while the master heading says something else; or only the named commit's heading is compared with master's heading.
 
 ### Alternative B: the token a reader acts on is derived from master, and a status push cannot replace it
 
@@ -127,12 +128,58 @@ Three designs for the Overseer, the Builder, and the Risk Gate. They are descrip
 
 ## 5. Red-team verdicts / try next
 
-TBD.
+As of 3 Dec 2026. The verdict below was supplied for this section. It is not a file in this repo. The Red-team says none of A, B, or C was measured, and none exists as code. No measurement in section 4 was run. Nothing here is a loop task, a playbook change, or a queue item. This file does not authorize building any of it.
 
-No red-team report for alternatives A, B, or C was read. No measurement in section 4 was run. Nothing in this section is a loop task, a playbook change, or a queue item. This file does not authorize running those measurements.
+The Red-team's premise that master is now PR-only with no bypass is their claim. It was not verified in this file.
+
+### B. Derive the token from master
+
+**SURVIVES WITH CHANGES, and it is the core.** Red-team claim, reasoned, not measured.
+
+Two conditions come with that verdict.
+
+1. The master sha of the read is recorded, and the action names that sha. That ref is read again immediately before any irreversible step. A moved sha means the state is re-read. The Red-team says this closes the six-second race between `05b889c3` and `2f9e282c`.
+2. The residual risk is stated with the design. The shared token could open and merge a PR, and the laptop's "never merge" rule is prose with enforcement UNVERIFIED, so B is only as strong as that rule. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP; the laptop still refuses to merge.
+
+Kill criterion: a reader acting on a token from a read older than the action, or from any ref other than master.
+
+### A. Compare queue headings
+
+**SURVIVES WITH CHANGES, as a post-hoc audit layer only.** Red-team claim, reasoned, not measured.
+
+A does not choose the action. It is a later audit of a row that was already written. The hole: comparing only the named commit's heading with master's heading lets a "Q-001 DONE" row that names master's own head compare CLAIMED with CLAIMED and report a false MATCH. Section 4's PASS/KILL for A now includes that case.
+
+Conditions that come with the verdict: the row's claimed token is what is compared with master, not only the named commit's heading; for any "on master" claim the named commit is reachable from master; a row with no commit, or an unreachable one, is a mismatch.
+
+Kill criterion: a DONE row naming master's head reported as a match.
+
+### C. A schema that cannot assert another ref
+
+**SURVIVES WITH CHANGES, folded into B as a guard.** Red-team claim, reasoned, not measured.
+
+On its own, C is a convention. It bites only with a validator that rejects STATUS lines asserting master or PR state (for example "on master", "merged", "pushed to", "PR #n DONE"), and with resume taken from B's read of master.
+
+Kill criterion: an unvalidated narrative line reaching a reader that decides on it.
+
+### Ranking
+
+**B is the core, C its guard, A a post-hoc audit.** Red-team claim, reasoned, not measured.
+
+All three stay UNVERIFIED DE-14 prose until they run as code. As of 3 Dec 2026 they are not code, and they were not measured.
+
+### Try next
+
+Descriptions only, in that ranking. Not a step list. Not authorized by this file.
+
+- **B first, with both conditions above, would be the token a reader acts on.** The action would name the master sha that was recorded. A sha that had moved would mean the state had been read again before anything irreversible. Condition 2, including the merge sentence above, would stay written beside that design.
+- **C would be B's guard, not a second design.** Lines that assert master or PR state would be rejected, and resume would be the read of master that B already requires. Without that rejection, C remains the convention in section 4.
+- **A would be an audit after the fact, and only with the false MATCH closed.** A DONE row that names master's head would come out a mismatch. A would not be what selects the next action.
+
+Until B, C, and A exist as code, DE-14 still applies: a bar that is only written down does not fail the run.
 
 ## Not done
 
 - No ledger entry. A docs analysis adds no measurement. Master's tip entry on this read is L-0031. This file does not append one.
-- Not checked, and not authorized by this file: the watcher, whether the laptop obeyed the 22:37:14 next step or independently saw an empty OPEN set, the ledger check and smoke tests named in that row, CI cited on `da22965e`, the playbook merge conflict cited at `da66bd68`, who can push `antigravity/status` today, and the protection rules on master. The 23:55 row's protection claim was not checked.
+- Not checked, and not authorized by this file: the watcher, whether the laptop obeyed the 22:37:14 next step or independently saw an empty OPEN set, the ledger check and smoke tests named in that row, CI cited on `da22965e`, the playbook merge conflict cited at `da66bd68`, who can push `antigravity/status` today, and the protection rules on master. The 23:55 row's protection claim was not checked. The Red-team premise that master is now PR-only with no bypass was not verified.
+- Section 5 was not measured. The Red-team says none of A, B, or C exists as code. This file adds none.
 - Checked, on this read only, and UNVERIFIED until a second reader repeats it: the status object, the four queue headings named in section 2, PR #14's open state, and the absence of a post-L-0031 ledger entry for the later WORKED verdicts.
