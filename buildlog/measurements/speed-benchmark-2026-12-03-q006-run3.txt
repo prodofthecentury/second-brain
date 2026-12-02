@@ -1,0 +1,15 @@
+# Q-006 provenance header (run 3/5)
+# origin_master_short_sha: a9035ba (short sha from `git worktree add --detach` output; `git rev-parse`/`git log` not run per Q-006)
+# timestamp_iso: 2026-12-03T03:12:56+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-006 because no allowlisted command reports them)
+{
+  "texts": 200,
+  "uncached_double_embed_ms": 1.82,
+  "uncached_vectors": 400,
+  "cache_fill_and_read_ms": 1931.806,
+  "cache_hit_ms": 227.845,
+  "jobs_enqueued": 50,
+  "enqueue_ms": 373.006,
+  "jobs_claimed": 50,
+  "claim_ms": 393.824
+}
