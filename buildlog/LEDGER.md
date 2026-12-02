@@ -26,6 +26,7 @@
 | L-0022 | 2026-12-02 | memory | INCONCLUSIVE | The memory 'is this enough to answer' (sufficiency) check is stable on 8 items. |
 | L-0023 | 2026-12-02 | process | FAILED | Running many specialist agents in parallel and iterating by review rounds converges faster. |
 | L-0024 | 2026-12-02 | sandbox | INCONCLUSIVE | If each of CreateJobObject, SetInformationJobObject and AssignProcessToJobObject fails on its own, the suspended child is terminated, never resumed, and writes no sentinel file. |
+| L-0025 | 2026-12-02 | process | INCONCLUSIVE | If the shared git repo is the message bus (root AGENTS.md, buildlog/QUEUE.md, a pasted looping goal file, STATUS.md on branch antigravity/status, a watcher routine), then an AI with no connector or API (Antigravity, a local IDE agent) can work autonomously with the other AIs. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -267,3 +268,13 @@
 - Do not retry unless: The Overseer rejects the three-case smoke log, or a job-object failure still resumes the child.
 - Evidence: https://github.com/prodofthecentury/second-brain/actions/runs/46702920806; scripts/symbolic_sandbox.py attach_and_resume; scripts/advanced_module_behavior_tests.py SandboxSmokeTests
 - Supersedes: L-0008
+
+## L-0025 [INCONCLUSIVE] process: If the shared git repo is the message bus (root AGENTS.md, buildlog/QUEUE.md, a pasted looping goal file, STATUS.md on branch antigravity/status, a watcher routine), then an AI with no connector or API (Antigravity, a local IDE agent) can work autonomously with the other AIs.
+
+- Date: 2026-12-02T21:55+13:00. Author: Ledger Keeper (Grok Bot), relaying gork and the owner. Claim status: UNVERIFIED.
+- Tried: pr: docs/workarounds-playbook (PR to master); sha: 076a50b95f1d47f3cf4bb1ed0a1c5b697318dec8; summary: Grok Bot said it could not work autonomously with Antigravity (no connector, no API, no live screen watching). Fix: use the shared git repo as the message bus: AGENTS.md read first, buildlog/QUEUE.md claim-then-DONE, buildlog/ANTIGRAVITY-LOOP-GOAL.md pasted once by the owner, one-line STATUS.md updates on branch antigravity/status (task start, each step, every 10 minutes), a watcher routine (GitHub PR-opened listener plus 20-minute cron) that wakes the coordinator, Overseer reviews PRs, owner merges. Playbook: buildlog/playbooks/agent-without-connector.md
+- Measured: command: git ls-remote https://github.com/prodofthecentury/second-brain antigravity/status && git show origin/antigravity/status:STATUS.md; dataset_hash: NONE: not a dataset; branch antigravity/status at 5f060865f0ad4f5498dbaead35360f8247c382af when this entry was written; machine: box
+- Result: claim_status_note: UNVERIFIED for the outcome; nobody has re-run anything; design: WORKED as a design: every piece exists on master (AGENTS.md, buildlog/QUEUE.md, buildlog/ANTIGRAVITY-LOOP-GOAL.md) and branch antigravity/status exists. The schema only allows WORKED with REPRODUCED, so this entry is recorded INCONCLUSIVE.; outcome: PENDING: the owner and Overseer have not confirmed that the loop produces STATUS lines. At write time the branch held one line (2026-12-02T21:53:54+13:00, Q-001 CLAIMED), seen by this author only. The watcher routine is not in the repo and was not inspected.
+- Why: The design is in place and a first STATUS line appears on the branch, but the author alone saw it, no other bot re-ran the check, and the loop has not yet shown repeated updates or a finished task. Related wins from the same session (cloud agent tokens cannot re-run Actions, 403; base64 tarball corrupted vs plain text with a sha256 list) are reported by gork and have no ledger entry or log yet, so they are unverified.
+- Do not retry unless: Not applicable: this is a pending outcome, not a dead end. Supersede this entry once the Measurer or Overseer confirms (or refutes) the STATUS line and the loop's first finished task.
+- Evidence: https://github.com/prodofthecentury/second-brain/tree/antigravity/status (STATUS.md); buildlog/ANTIGRAVITY-LOOP-GOAL.md; buildlog/QUEUE.md; AGENTS.md; buildlog/playbooks/agent-without-connector.md

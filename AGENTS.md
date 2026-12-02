@@ -1,5 +1,7 @@
 # AGENTS.md: read this fully before doing anything (Antigravity, Cursor, any coding AI)
 
+Before saying something can't be done, search buildlog/playbooks and the ledger for a workaround; after finding a new workaround, write a playbook entry with problem, dead ends, solution, outcome.
+
 ## 1. What this project is
 Second Brain is the owner's personal knowledge vault plus a deep reasoning engine. The owner is in New Zealand, is a fabricator (not a coder), and mostly runs a small local model (hermes3:3b via Ollama) on a Windows laptop. Everything must be model-agnostic and work on that laptop.
 
