@@ -29,9 +29,10 @@
 | L-0025 | 2026-12-02 | process | INCONCLUSIVE | If the shared git repo is the message bus (root AGENTS.md, buildlog/QUEUE.md, a pasted looping goal file, STATUS.md on branch antigravity/status, a watcher routine), then an AI with no connector or API (Antigravity, a local IDE agent) can work autonomously with the other AIs. |
 | L-0026 | 2026-12-02 | process | FAILED | PR #13's repo-as-message-bus playbook and the AGENTS.md "search for a workaround before saying can't" rule are accurate, non-overclaiming, and safe enough to merge. |
 | L-0027 | 2026-12-02 | process | FAILED | PR #13 at 88a5263b applies round-1 fixes 1-5 and is safe to merge. |
-| L-0028 | 2026-12-02 | laptop | INCONCLUSIVE | Standalone laptop measurement on an isolated vault copy (with OLLAMA_MAX_LOADED_MODELS=2) records all PLAN Step 3 RAM, CPU, hermes3:3b, nomic-embed-text, BM25, Cross-Encoder, and co-residency metrics across two runs within <=20% drift without modifying the original vault. |
-| L-0029 | 2026-12-02 | laptop | FAILED | PR #14 at f0c8be35 is accurate, non-overclaiming, and safe enough to merge and to pin tools/measure_laptop.py. |
-| L-0030 | 2026-12-02 | laptop | INCONCLUSIVE | If tools/measure_laptop.py can only write under buildlog/measurements/, refuses a vault copy without a marker, and will not generate or embed until hermes3:3b and nomic-embed-text are already installed, then a later controlled laptop re-run is safe to review for a pin. |
+| L-0028 | 2026-12-02 | memory | INCONCLUSIVE | Recording the Overseer's PR #14 Step 6 ruling in PLAN.md (rerank strictly before Ollama generation; idle 12-doc p95 <= 400 ms unmet until three controlled re-runs) keeps a future rerank PR from treating concurrent hermes3:3b generation as inside the gate. |
+| L-0029 | 2026-12-02 | laptop | INCONCLUSIVE | Standalone laptop measurement on an isolated vault copy (with OLLAMA_MAX_LOADED_MODELS=2) records all PLAN Step 3 RAM, CPU, hermes3:3b, nomic-embed-text, BM25, Cross-Encoder, and co-residency metrics across two runs within <=20% drift without modifying the original vault. |
+| L-0030 | 2026-12-02 | laptop | FAILED | PR #14 at f0c8be35 is accurate, non-overclaiming, and safe enough to merge and to pin tools/measure_laptop.py. |
+| L-0031 | 2026-12-02 | laptop | INCONCLUSIVE | If tools/measure_laptop.py can only write under buildlog/measurements/, refuses a vault copy without a marker, and will not generate or embed until hermes3:3b and nomic-embed-text are already installed, then a later controlled laptop re-run is safe to review for a pin. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -306,7 +307,17 @@
 - Evidence: /workspace/second-brain-specs/pr13-88a5263b-review.md (Overseer box); https://github.com/prodofthecentury/second-brain/pull/13
 - Supersedes: none (round-2 review of PR #13; follows L-0026)
 
-## L-0028 [INCONCLUSIVE] laptop: Standalone laptop measurement on an isolated vault copy (with OLLAMA_MAX_LOADED_MODELS=2) records all PLAN Step 3 RAM, CPU, hermes3:3b, nomic-embed-text, BM25, Cross-Encoder, and co-residency metrics across two runs within <=20% drift without modifying the original vault.
+## L-0028 [INCONCLUSIVE] memory: Recording the Overseer's PR #14 Step 6 ruling in PLAN.md (rerank strictly before Ollama generation; idle 12-doc p95 <= 400 ms unmet until three controlled re-runs) keeps a future rerank PR from treating concurrent hermes3:3b generation as inside the gate.
+
+- Date: 2026-12-02T22:55+13:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: cursor/step6-rerank-before-generate-c586 (PR to master; number assigned when the PR opens); sha: 43d3e38204e891bba64cd64a856b1a6dbc432c73; summary: Docs only. Hypothesis card H-20261202-step6-rerank-before-generate committed first at 1e19ee8. PLAN.md Step 6 and known-dead-ends DE-16 at 43d3e38. No engine code.
+- Measured: command: NONE: this agent did not run the laptop. python3 buildlog/tools/buildlog.py check is the docs check. Cited p95 figures are from the Brain Overseer's PR #14 review (head f0c8be3579b8281738e8d7cb8328b9ffb51c8d36), Step 6 <=400 ms paragraph, of runs at git sha d3fec62b0f76869bec094c0c26e95c848b2643ac. Cross-encoder raw trial arrays were not saved.; dataset_hash: NONE: docs record, not a dataset. This agent did not recompute the vault-copy manifest.; machine: box (docs only). Cited timings are PR #14 laptop measurements. NOT MEASURED on this machine.
+- Result: cited_idle_p95_ms: 228.926 and 204.841, n=30. From the review, not re-measured here.; cited_while_generating_p95_ms: 785.585 (run 1) and 469.462 (run 2), n=30, both over 400. From the review, not re-measured here.; claim_note: UNVERIFIED for this entry. The review's REPRODUCED label is a recompute from committed files, not a laptop re-run, and the cross-encoder p95 figures were trusted from stats_summary.; gate: unmet. The idle 12-doc p95 <= 400 ms gate waits on 3 controlled re-runs (n >= 20 trials per metric, raw arrays saved, run-to-run drift <= 20%). Those re-runs are not in this PR.
+- Why: Both cited while-generating p95 numbers are over the 400 ms budget (785.585 ms and 469.462 ms); the idle pair (228.926 ms and 204.841 ms) is inside it. This PR only writes that ruling into PLAN.md Step 6 and DE-16. The laptop was not re-run, the raw cross-encoder arrays were not saved, and the 3-run protocol has not been done, so the idle gate stays unmet.
+- Do not retry unless: Do not build cross-encoder rerank concurrent with hermes3:3b generation on the laptop unless a later controlled measurement (3 runs, n >= 20 trials per metric, raw arrays saved, run-to-run drift <= 20%) shows concurrent 12-doc p95 <= 400 ms. Supersede this entry if the owner rejects the Step 6 wording.
+- Evidence: buildlog/cards/H-20261202-step6-rerank-before-generate.md; buildlog/PLAN.md Step 6 at 43d3e38204e891bba64cd64a856b1a6dbc432c73; buildlog/known-dead-ends.md DE-16; Overseer review second-brain-specs/pr14-f0c8be35-review.md (Step 6 <=400 ms); https://github.com/prodofthecentury/second-brain/pull/14 at f0c8be3579b8281738e8d7cb8328b9ffb51c8d36; measured sha d3fec62b0f76869bec094c0c26e95c848b2643ac
+
+## L-0029 [INCONCLUSIVE] laptop: Standalone laptop measurement on an isolated vault copy (with OLLAMA_MAX_LOADED_MODELS=2) records all PLAN Step 3 RAM, CPU, hermes3:3b, nomic-embed-text, BM25, Cross-Encoder, and co-residency metrics across two runs within <=20% drift without modifying the original vault.
 
 - Date: 2026-12-02T22:39+13:00. Author: Antigravity (queue worker, Q-001). Claim status: UNVERIFIED.
 - Tried: pr: #14; sha: d3fec62b0f76869bec094c0c26e95c848b2643ac; summary: Added H-20261202-laptop-baseline card and tools/measure_laptop.py; ran twice on clean sha against temp vault copy outside repo.
@@ -316,7 +327,7 @@
 - Do not retry unless: After the script safety fixes, re-run at least 3 controlled-condition passes with raw arrays saved and n large enough that p95 is not the max.
 - Evidence: https://github.com/prodofthecentury/second-brain/pull/14; buildlog/cards/H-20261202-laptop-baseline.md; tools/measure_laptop.py; buildlog/measurements/laptop-2026-12-02-run1.txt; buildlog/measurements/laptop-2026-12-02-run2.txt
 
-## L-0029 [FAILED] laptop: PR #14 at f0c8be35 is accurate, non-overclaiming, and safe enough to merge and to pin tools/measure_laptop.py.
+## L-0030 [FAILED] laptop: PR #14 at f0c8be35 is accurate, non-overclaiming, and safe enough to merge and to pin tools/measure_laptop.py.
 
 - Date: 2026-12-02T22:47+13:00. Author: Brain Overseer. Claim status: REPRODUCED.
 - Tried: pr: https://github.com/prodofthecentury/second-brain/pull/14; sha: f0c8be3579b8281738e8d7cb8328b9ffb51c8d36; summary: Overseer read-only review of PR #14 at f0c8be35; numbers recomputed from committed run files; laptop not re-run.
@@ -327,7 +338,7 @@
 - Evidence: /workspace/second-brain-specs/pr14-f0c8be35-review.md (Overseer box); https://github.com/prodofthecentury/second-brain/pull/14
 - Supersedes: none (review of PR #14 at f0c8be35; follows L-0028)
 
-## L-0030 [INCONCLUSIVE] laptop: If tools/measure_laptop.py can only write under buildlog/measurements/, refuses a vault copy without a marker, and will not generate or embed until hermes3:3b and nomic-embed-text are already installed, then a later controlled laptop re-run is safe to review for a pin.
+## L-0031 [INCONCLUSIVE] laptop: If tools/measure_laptop.py can only write under buildlog/measurements/, refuses a vault copy without a marker, and will not generate or embed until hermes3:3b and nomic-embed-text are already installed, then a later controlled laptop re-run is safe to review for a pin.
 
 - Date: 2026-12-02T22:59+13:00. Author: Cursor cloud agent (PR #14 safety fixes). Claim status: UNVERIFIED.
 - Tried: pr: #14; sha: f7ea467e231b6c9d93916582f7db9462c0c8cced; summary: Removed --out, required a .sb-vault-copy marker, preflighted /api/tags, limited subprocesses to ollama --version|ps|list, saved raw n=20 arrays, and listed the import-closure sha256 without pinning measure_laptop_sha256.
