@@ -1,6 +1,6 @@
 # Second Brain build plan (rethought, 2 Dec 2026)
 
-Status: a proposal from the parent assistant, written as files on the box. Nothing has been pushed. The Overseer should check it, and the owner approves it.
+Status: a proposal from the parent assistant, now in the repo. The Overseer should check it. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP; other bots still never merge.
 
 ## 1. Honest starting point
 
@@ -19,12 +19,12 @@ Every piece of work goes through the same small loop. The full rules are in AGEN
 ```
 card (1 page, gates fixed) -> commit card -> Builder makes the smallest change
 -> Measurer runs the fixed command (CI / laptop script) -> Red-team attacks it
--> Overseer reproduces + rules -> ledger entry (always) -> owner merges (or not)
+-> Overseer reproduces + rules -> ledger entry (always) -> gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP
 ```
 
 - **Measure first.** No step starts until its baseline number is in the ledger.
 - **One hypothesis per PR**, aiming for under ~300 changed lines.
-- **Gates are fixed before code.** Only the Overseer proposes gate changes, and only you approve them.
+- **Gates are fixed before code.** Gate changes need an Overseer ruling plus no Risk Gate STOP, recorded via buildlog.py add. The Overseer still never changes a gate on its own.
 - **Max 2 fix rounds**, then log FAILED and rethink. This stops the 7-round and 9-round loops of PR #9 and #10.
 - **One worker at a time.** Each step costs roughly one Builder run, one Red-team pass and one Overseer review.
 - **Forecasts are never gates** (L-0019).
@@ -33,17 +33,17 @@ card (1 page, gates fixed) -> commit card -> Builder makes the smallest change
 
 Each step is DONE only when every exit criterion is met, reproduced by a bot other than the builder, and logged in the ledger.
 
-### Step 0: Adopt the build log (owner approval needed)
+### Step 0: Adopt the build log
 - Do: a PR adding `buildlog/`, `AGENTS.md`, `.cursor/rules/buildlog.mdc`, and a CI job running `python buildlog/tools/buildlog.py check`.
-- Exit: CI check job green; owner merges.
+- Exit: CI check job green; gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. Other bots still never merge.
 
 ### Step 1: P0, sandbox fails closed (PR #11, plus small P0 items)
 - Do: PR #11 makes attach_and_resume terminate the child and return failure on any job-object error, and makes run_sandboxed_python refuse to run. Then a separate small PR for keep_alive, num_ctx and counters (D3/D8/D9 in the redesign review), so each change gets its own verdict.
-- Exit: the Windows fault-injection test (forced AssignProcessToJobObject failure, no code runs, error returned) is green in the windows crlf CI job; the Red-team reproduces it; Overseer APPROVE; owner merges to master.
+- Exit: the Windows fault-injection test (forced AssignProcessToJobObject failure, no code runs, error returned) is green in the windows crlf CI job; the Red-team reproduces it; gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. Other bots still never merge.
 
 ### Step 2: PR #9 (engine) at its new sha
 - Do: rebase on the merged P0. Code that passes tests is capped at `supported`, confidence < 1.0.
-- Exit: 0 HARD in both modes on the fb57089-pinned suites; 132/132 frozen ids, no per-id regression; the wrong-is_prime test is not verified in both modes; CI green; Overseer APPROVE; owner merges.
+- Exit: 0 HARD in both modes on the fb57089-pinned suites; 132/132 frozen ids, no per-id regression; the wrong-is_prime test is not verified in both modes; CI green; gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. Other bots still never merge.
 - Caveat for the Overseer to confirm: the harness can still be cheated by a *malicious* engine (L-0012). For PR #9 that risk is covered by the Overseer's diff review, but no later large engine change should be gated until Step 4 lands.
 
 ### Step 3: Laptop measurement, plus starting the owner data (cheap; mostly the owner's time, not credits)
@@ -53,7 +53,7 @@ Each step is DONE only when every exit criterion is met, reproduced by a bot oth
 
 ### Step 4: Harness isolation (PR #10, required changes a-f)
 - Do: run the worker as a separate unprivileged user or in bwrap/a container; take the frozen floor, manifest and baseline from a pinned clone made before any worker starts; set GIT_NO_REPLACE_OBJECTS=1; use a separate no-SymPy interpreter that the scorer checks itself; give each mode a private tmp; keep the pinned env read-only with before/after hashes; add one bypass test per attack.
-- Exit: all 5 new bypass variants plus every old variant in variants_summary.txt exit non-zero; the honest engine's numbers are unchanged (0 HARD, 132/160 both modes); Red-team reproduces; Overseer APPROVE. Then the owner does the original merge order: set PINNED_HARNESS_SHA and tag it, set up the signing key or owner-approvals.json, merge, turn on master protection, commit the 0-tuple baseline.
+- Exit: all 5 new bypass variants plus every old variant in variants_summary.txt exit non-zero; the honest engine's numbers are unchanged (0 HARD, 132/160 both modes); Red-team reproduces; Overseer APPROVE. Then gork runs the original order. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP. That order is: set PINNED_HARNESS_SHA and tag it, set up the signing key or owner-approvals.json, merge, turn on master protection, commit the 0-tuple baseline. The laptop agent still refuses these steps. A result of the sealed holdout run is labelled 'bot-controlled holdout' and cannot by itself reach 'verified'.
 - If isolation can't run on Windows (OQ-14), gates run in Linux CI only, and the laptop does latency checks only. Accept that.
 
 ### Step 5: Stage 1 v2, a real parser, in shadow mode (PR-A), then the switch (PR-B)
@@ -66,6 +66,11 @@ Each step is DONE only when every exit criterion is met, reproduced by a bot oth
 - Why here: this is the part of "world-leading" you care about most, and it's measurable cheaply. Recommendation for the Overseer: the *baseline* measurement here is one cheap run and could happen right after Step 3.
 - Do: first measure the baseline recall@5 and @10 on the owner "find the note" set over the vault COPY. Then one hypothesis per PR: keyword+embedding hybrid search, then date-aware search, then cross-encoder re-ranking. Each is kept only if it beats the previous one on the owner set.
 - Exit per PR: recall@5 improves over the ledger baseline beyond the noise for that n (state the n); no regression on the frozen reasoning suites; laptop read p95 ≤ 400 ms; memory never calls online models.
+- Cross-encoder re-ranking (Brain Overseer ruling on PR #14, 2 Dec 2026, Step 6 ≤400 ms paragraph). This is the Overseer's proposal for that one hypothesis. It takes effect when gork merges it: gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. The recall@5 exit above stays. For the cross-encoder hypothesis, "laptop read p95 ≤ 400 ms" means the idle 12-doc gate below, and the rerank does not run during generation.
+  1. The rerank runs strictly before generation, never concurrently with an Ollama generation.
+  2. The gate is cross-encoder 12-doc p95 ≤ 400 ms on the owner's laptop, measured idle with no generation running. It must come from the controlled PR #14 re-runs: 3 runs, n ≥ 20 trials per metric, raw arrays saved, and run-to-run drift ≤ 20%. Until those re-runs exist, the gate is unmet. The two PR #14 runs (git sha d3fec62, n=30, raw trial arrays not saved) are the evidence for this ruling, and they are not those re-runs: idle ONNX 12-doc p95 228.926 ms and 204.841 ms; concurrent with hermes3:3b generation 785.585 ms (run 1) and 469.462 ms (run 2), both over 400 ms. Author claim status UNVERIFIED. The Overseer's REPRODUCED label means numbers were recomputed from the committed files where that was possible; the laptop was not re-run, and these cross-encoder p95 figures were trusted from stats_summary.
+  3. Requirement on the future implementation: the code must enforce that no rerank starts while an Ollama generation is active. The test for that enforcement is still to come. This PR does not write engine code.
+  4. Fallback: if the idle p95 is still over 400 ms, use fewer docs or a smaller cross-encoder, whichever is chosen by measurement on the laptop, never by assumption.
 
 ### Step 7: Memory write path ("know what to remember")
 - Do: memory PRs 1-2 from the memory spec. Facts are copy-only atoms (PP-03). Dedupe is by identity (same text + note + position), never by cosine (L-0021), which also fixes the "Meeting moved to 3pm." over-merge. Facts are never silently dropped. Supersession is a *proposal* to you, using your answers to OQ-1, OQ-2 and OQ-4. Fix the §6.1 "carries the tool's verified flag" leak.

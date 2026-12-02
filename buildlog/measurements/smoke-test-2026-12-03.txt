@@ -1,0 +1,10 @@
+{
+    "origin_master_sha":  "ef54a666571d1f1e9019bcaeb199dc4d177d6fa0",
+    "command":  "python scripts/smoke_test.py",
+    "exit_code":  0,
+    "result_token":  "SMOKE_TEST_OK",
+    "smoke_test_functions_total":  30,
+    "smoke_test_functions_passed":  30,
+    "source_link_and_hardlink_scan":  "0 symlinks/junctions/reparse_points/hardlinks",
+    "copy_cleanup":  "DELETED_VERIFIED"
+}

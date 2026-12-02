@@ -1,0 +1,58 @@
+# buildlog/loop-allowlist.txt: the ONLY actions the Antigravity queue loop may take.
+# Read it from origin/master before every task (`git show origin/master:buildlog/loop-allowlist.txt`).
+# A task that needs anything not listed here is refused: write STATUS BLOCKED "not on allowlist" and skip it.
+# This file changes only through a reviewed, merged PR. Risk-Gate items are never laptop actions, whatever this file says. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP.
+# Global limits for every action: no package installs (no pip/npm/winget/choco install, no `ollama pull`), and no network except
+# local Ollama at http://localhost:11434 and git to origin (github.com/prodofthecentury/second-brain).
+# Enforcement of this file is UNVERIFIED (see AGENTS.md §6).
+
+laptop-measure: Q-001 only, as written in buildlog/ANTIGRAVITY-GOAL-STEP3.md on origin/master.
+  Script rule, LONG TERM (required before laptop-measure is used for anything but Q-001's first baseline):
+    tools/measure_laptop.py is Overseer-reviewed and merged to master; this file names it by its origin/master path with its sha256 pinned on the line
+    `measure_laptop_sha256: <hash>` below; before every run the laptop computes the sha256 of `git show origin/master:tools/measure_laptop.py`
+    and refuses on any mismatch (STATUS BLOCKED "hash mismatch").
+  measure_laptop_sha256: NOT PINNED YET (the script is not on master)
+  Script rule, UNTIL THEN (interim): Q-001 may run only a copy of tools/measure_laptop.py (or .ps1) that the laptop agent wrote locally
+    itself in this same session. Never run a copy that was fetched, pulled, checked out, merged or rebased from any remote branch,
+    including antigravity/laptop-measure (unprotected; anyone with write access can change it). If the local file did not come from
+    this session's own edits, refuse (STATUS BLOCKED "script not written this session") and stop Q-001.
+  Allowed commands, exactly:
+    python tools/measure_laptop.py --vault-copy <path>    the only allowed invocation and the only flag; <path> is required (no live-vault default) and, after symlinks are resolved, must be a directory outside this repo, must not be an ancestor of the repo, must not be or contain or sit inside a live vault (persisted pointer, platform default vault, or repo brain/), and must contain a .sb-vault-copy marker file; output only under buildlog/measurements/ as laptop-<YYYY-MM-DDTHHMMSS>.txt (script-derived; no --out) or the vault copy's own .sidecar/; exactly twice
+    ollama --version
+    ollama ps
+    ollama list
+    calls to local Ollama at http://localhost:11434 only, from inside that script, against models already installed
+  Anything else is refused.
+  Later runs, once the script is on master, must use a clean detached origin/master worktree, as benchmark-local does: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. That detached worktree is the clean-tree proof (git_dirty is not computed). The run's git_sha must equal the origin/master tip.
+  Import-closure sha256 (file bytes of the modules loaded when this script imports its dependencies, including the ONNX lazy import of scripts.onnx_models; not the run pin):
+    tools/measure_laptop.py 765afac2c489fd2869a4f6c7837488f8962771052376b2f0f9c2b04e80a4394d
+    scripts/__init__.py bf0988730d76a51b60c25a12b517176444621fb4bf42792aa0b20762f3dda233
+    scripts/config.py f77a987b05d124ff991324d3ae4664f71009d70a393588c3d473976d060dfd61
+    scripts/cross_encoder.py d1393ce3e08a6198fe7d95c84beb27d19254f5f9116fbffaf4455416116a5925
+    scripts/hardware_profile.py 1b90b2f13b48e7a6b6ec0845205257d962393b44a5e418ffd93e486f79c157c6
+    scripts/lexical_store.py 55323e70d3ec189fdcb8353ec17e15db4d6080511eda4db139f75aed84e7ab8e
+    scripts/notes_store.py ad9f64ae51d17ad5803c4107526f8d600597fc02cc0d87a8ae255999f840c41b
+    scripts/ollama_endpoint.py fcadb3d13f372d21fd8ef6e2fccd52d9e65f870fba61aae7b6a4d33ede621595
+    scripts/index_manifest.py 204fda2b3470f21986b06b89a5bb942f1cefd3f80c339205f6fd53efa1f09b29
+    scripts/atom_mutator.py dd2e9e0ff5a80e01c92ee132a8a7e3abb62628001d00f4ae3bac17d7747c0d47
+    scripts/evidence.py bf0b3b70682c24385553a53c18cc6ab9066f769f7372df2c99075a6b295f9008
+    scripts/memory_format.py b06de29b7e89e8ef79bd0d28ce8db484358190a0d9790b759236c9470d362397
+    scripts/memory_review.py ed641572ab6bf2c67930675aead588e2b411f41ce27ac0d2d59f3efdf2005b14
+    scripts/recall.py fffbb2fabe07dad6169a3680f8675c182b198e5fcb37a11e27b067d467866015
+    scripts/review_atom.py 73a0600af61795c04f6cdfd70fd724285f935c286d5c4d318eb5254987a45c56
+    scripts/vector_store.py abb1878df199d12e7c8e4adb5969ae73cb0a25bc1f7939e26487923ac83bbd3e
+    scripts/onnx_models.py 46ee567e75ef8bdf5b539ca92b345d6836eb1758e6c62fc1f72cd7b91c863db0
+    scripts/host_adapters.py 3d277c533c6ce9b4ee2c3068e9f4a3a17ff18c2cfa7d8aa5fbb20f2a4edd5552
+    scripts/answer_policy.py 8462473ca392d381342a3aa18053005559b82827f3495b2531ee19f61893ca3f
+    scripts/security_fs.py 6a33a10e5f374be3cd42f122b811141a2fdad314f9937c26ea0a98589052f97f
+benchmark-local: only these scripts, exactly as on origin/master, with no extra arguments, against local Ollama models already installed:
+    python scripts/speed_benchmark.py
+    python scripts/evaluate_retrieval.py
+  Run it ONLY from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the script inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree (checking only the script file is not enough: imported modules could differ). If the worktree cannot be created clean, refuse.
+test-vault-copy: only this script, exactly as on origin/master, with no extra arguments:
+    python scripts/smoke_test.py
+  Run with BRAIN_VAULT_DIR set to a COPY of the vault in a temp folder outside the repo; never the owner's original vault, never commit vault data.
+  Run it ONLY from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the script inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree (checking only the script file is not enough: imported modules could differ). If the worktree cannot be created clean, refuse. No bare `python -m pytest` (it would run tests from the feature branch).
+ledger: `python buildlog/tools/buildlog.py check`, `search <idea>`, `add <file>`, `render`, on the task's branch only.
+status-update: commit and push one line to STATUS.md on branch antigravity/status (no secrets, tokens or vault paths).
+feature-branch-pr: create a branch named antigravity/<task>, commit the task's changes (including its ledger entry and QUEUE.md mark), push ONLY to antigravity/* branches, and open a PR to master; never merge, never force-push, never push to master or any non-antigravity/* branch.
