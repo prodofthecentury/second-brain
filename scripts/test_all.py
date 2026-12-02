@@ -288,6 +288,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
+    (
+        "loop_command_gate",
+        "Queue-loop exact command gate and Q-018 live-vault refusal before spawn (scripts/loop_command_gate_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "loop_command_gate_tests.py")),
+    ),
 )
 
 
