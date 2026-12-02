@@ -18,7 +18,7 @@ Do 3 runs. For each run, record in the STATUS line whether AC power is on or off
 Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed output files (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
 Note (3 Dec 2026): DONE means the 3 runs were captured; the baseline is still INCONCLUSIVE.
 
-## Q-005 OPEN: test-vault-copy — smoke_test.py against a fresh vault copy
+## Q-005 DONE https://github.com/prodofthecentury/second-brain/pull/31: test-vault-copy — smoke_test.py against a fresh vault copy
 Action: test-vault-copy only. Allowed command, exactly, no extra arguments: `python scripts/smoke_test.py`.
 Before the run, make a real recursive copy of the vault as a NEW randomly named folder under the system temp dir:
 - Duplicate file data only. Do not create or follow symlinks, junctions, reparse points or hardlinks. If the source contains any of those, refuse (STATUS BLOCKED) rather than copy them or dereference them.
@@ -28,6 +28,7 @@ Before the run, make a real recursive copy of the vault as a NEW randomly named 
 - Never commit vault data. STATUS and the PR may record only pass/fail and counts (exit code, SMOKE_TEST_OK or the failure, and test counts). No vault paths, filenames or file contents.
 Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse. No bare `python -m pytest`.
 Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed PR evidence (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
+Note (3 Dec 2026): DONE means the smoke test was captured (30/30 on a temp copy); the claim is still UNVERIFIED.
 
 ## Q-006 OPEN: benchmark-local — 5 runs of speed_benchmark.py with provenance
 Action: benchmark-local only. Allowed command, exactly, no extra arguments: `python scripts/speed_benchmark.py`.
