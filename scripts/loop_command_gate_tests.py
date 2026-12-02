@@ -198,10 +198,17 @@ class LoopCommandGateTests(unittest.TestCase):
                 env = {}
             with self.subTest(label=label):
                 self._exercise(DISTILL, env, spawn=False, reason=reason)
-        (self.sec / "vault-path.txt").unlink()
-        self._exercise(DISTILL, {"BRAIN_VAULT_DIR": str(self.copy)}, spawn=False, reason=UNKNOWN)
         (self.sec / "vault-path.txt").write_text(str(self.root / "no-such-vault") + "\n", encoding="utf-8")
         self._exercise(DISTILL, {"BRAIN_VAULT_DIR": str(self.copy)}, spawn=False, reason=UNKNOWN)
+        import scripts.config as cfg
+        saved_root = cfg.ROOT_DIR
+        cfg.ROOT_DIR = str(self.root / "empty-checkout")
+        Path(cfg.ROOT_DIR).mkdir()
+        (self.sec / "vault-path.txt").unlink()
+        try:
+            self._exercise(DISTILL, {"BRAIN_VAULT_DIR": str(self.copy)}, spawn=False, reason=UNKNOWN)
+        finally:
+            cfg.ROOT_DIR = saved_root
         (self.sec / "vault-path.txt").write_text(str(self.live.resolve()) + "\n", encoding="utf-8")
         allowed = [
             str(self.copy), str(self.copy) + os.sep, str(self.copy / "."), str(self.copy / "sub" / ".."),
