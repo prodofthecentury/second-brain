@@ -219,7 +219,7 @@ jobs:
 
       - name: Run fb57089 harness in both SymPy modes
         env:
-          ENGINE_SHA: ${{ github.sha }}
+          ENGINE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HARNESS_SHA: fb57089a62c1ef4a2132f07dbfe99c1c8e5a8042
           ENGINE_SHA_DIR: ${{ github.workspace }}
           PYTHONPATH: /tmp/harness-fb57089
