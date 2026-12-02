@@ -186,6 +186,101 @@ jobs:
           uv pip uninstall --python .venv/bin/python sympy
           uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_engine_tests -q
 
+  # Publishes the pinned fb57089 harness result. The Overseer reads this artifact, not an agent report.
+  harness-gates:
+    name: harness gates fb57089
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12 and the locked environment
+        run: |
+          uv python install 3.12
+          uv sync --locked --python 3.12
+
+      - name: Run fb57089 harness in both SymPy modes
+        env:
+          ENGINE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HARNESS_SHA: fb57089a62c1ef4a2132f07dbfe99c1c8e5a8042
+          ENGINE_SHA_DIR: ${{ github.workspace }}
+          PYTHONPATH: /tmp/harness-fb57089
+        run: |
+          git fetch origin "$HARNESS_SHA"
+          git worktree add /tmp/harness-fb57089 "$HARNESS_SHA"
+          mkdir -p "$GITHUB_WORKSPACE/harness-artifact"
+          set +e
+          (cd /tmp/harness-fb57089 && uv run --project "$GITHUB_WORKSPACE" python -m scripts.reason_bench gates --engine-ref "$ENGINE_SHA") | tee "$GITHUB_WORKSPACE/harness-artifact/gates.log"
+          gates_code=$?
+          set -e
+          cd /tmp/harness-fb57089
+          uv run --project "$GITHUB_WORKSPACE" python - << 'PY'
+          import json
+          import os
+          from pathlib import Path
+          from scripts.reason_bench import collect_hard_failures, recall_floor_from_pin
+
+          harness = Path("/tmp/harness-fb57089")
+          engine = Path(os.environ["ENGINE_SHA_DIR"])
+          payload = collect_hard_failures(harness, include_mock=True, engine_root=engine)
+          floor_ids, minimum = recall_floor_from_pin(harness)
+          recall = payload.get("should_fire_recall") or {}
+
+          def answered(mode: str) -> set[str]:
+              return {
+                  str(row["id"])
+                  for row in payload.get("recall_records") or []
+                  if str(row.get("sympy_mode") or "natural") == mode
+                  and row.get("answer_source") == "tool_exact"
+                  and row.get("correct")
+              }
+
+          frozen = {}
+          for mode in ("natural", "off"):
+              got = answered(mode)
+              per_id = {item_id: item_id in got for item_id in sorted(floor_ids)}
+              hit = sum(1 for ok in per_id.values() if ok)
+              frozen[mode] = {"hit": hit, "total": len(floor_ids), "minimum": minimum, "per_id": per_id}
+          report = {
+              "engine_sha": os.environ["ENGINE_SHA"],
+              "harness_sha": os.environ["HARNESS_SHA"],
+              "hard_failure_count": len(payload["tuples"]),
+              "hard_tuples": [list(row) for row in payload["tuples"]],
+              "recall": {
+                  mode: {
+                      "answered": (recall.get(mode) or {}).get("answered"),
+                      "should_fire": (recall.get(mode) or {}).get("should_fire"),
+                      "declined": (recall.get(mode) or {}).get("declined"),
+                  }
+                  for mode in ("natural", "off")
+              },
+              "frozen": frozen,
+          }
+          out = Path(os.environ["GITHUB_WORKSPACE"]) / "harness-artifact" / "harness-gates.json"
+          out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(f"hard_failure_count={report['hard_failure_count']}")
+          for mode in ("natural", "off"):
+              row = report["recall"][mode]
+              print(f"recall {mode} {row['answered']}/{row['should_fire']}")
+              print(f"recall frozen {mode} {frozen[mode]['hit']}/{frozen[mode]['total']}")
+          PY
+          exit "$gates_code"
+
+      - name: Publish harness gates artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: harness-gates-fb57089
+          path: harness-artifact/
+
   # Known HARD tuples must match the committed fingerprint. Drift fails the job.
   hard-gates:
     name: hard-gates

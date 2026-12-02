@@ -345,6 +345,26 @@ class ReasonEngineTests(unittest.TestCase):
         self.assertGreaterEqual(len(seen), 2)
         self.assertIn("return a + b", result["answer"])
 
+    def test_weak_tests_do_not_verify_wrong_code(self) -> None:
+        """Supplied tests can support code. They are not an independent certificate."""
+
+        def check() -> None:
+            result = reason(
+                "Write is_prime(n).",
+                profile="deep",
+                tests="assert is_prime(2)",
+                model_fn=lambda _prompt: "def is_prime(n):\n    return True\n",
+            )
+            self.assertFalse(result["abstained"])
+            self.assertIn("return True", result["answer"])
+            self.assertFalse(result["verified"])
+            self.assertLessEqual(float(result["confidence"]), 0.85)
+            self.assertGreater(float(result["confidence"]), 0.0)
+
+        check()
+        with _sympy_blocked():
+            check()
+
     def test_a_number_that_is_not_in_memory_is_rejected(self) -> None:
         sources = [{"atom_id": "port.md", "claim": "The dashboard listens on port 8501.", "evidence": "port 8501"}]
 

@@ -25,7 +25,7 @@
 | L-0021 | 2026-12-02 | memory | FAILED | Embedding cosine similarity can be used to dedupe or drop near-duplicate facts. |
 | L-0022 | 2026-12-02 | memory | INCONCLUSIVE | The memory 'is this enough to answer' (sufficiency) check is stable on 8 items. |
 | L-0023 | 2026-12-02 | process | FAILED | Running many specialist agents in parallel and iterating by review rounds converges faster. |
-| L-0024 | 2026-12-02 | sandbox | INCONCLUSIVE | If natural mode bind-mounts every readlink hop of the venv interpreter, including uv's unversioned cpython-3.11-linux symlink, then gates --engine-ref 80d3172 starts natural mode and stays at 0 HARD with frozen 132/132 and 132/160 in both modes. |
+| L-0024 | 2026-12-02 | sandbox | INCONCLUSIVE | If each of CreateJobObject, SetInformationJobObject and AssignProcessToJobObject fails on its own, the suspended child is terminated, never resumed, and writes no sentinel file. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -257,12 +257,13 @@
 - Do not retry unless: Only after the one-worker loop (PLAN.md) has merged at least three gated PRs, and only with the user's OK.
 - Evidence: /workspace/second-brain-specs/
 
-## L-0024 [INCONCLUSIVE] sandbox: If natural mode bind-mounts every readlink hop of the venv interpreter, including uv's unversioned cpython-3.11-linux symlink, then gates --engine-ref 80d3172 starts natural mode and stays at 0 HARD with frozen 132/132 and 132/160 in both modes.
+## L-0024 [INCONCLUSIVE] sandbox: If each of CreateJobObject, SetInformationJobObject and AssignProcessToJobObject fails on its own, the suspended child is terminated, never resumed, and writes no sentinel file.
 
-- Date: 2026-12-02T07:55+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
-- Tried: pr: #10; sha: 7460109cb3d41d280d63d3ae6e5e1fa2feefac2d; summary: interpreter_ro_binds walks each symlink with readlink and ro-binds that hop; the regression test shows the resolved-prefix-only mount still fails execvp.
-- Measured: command: uv run --frozen python -m unittest scripts.reason_bench_tests.InterpreterSandboxTests.test_bwrap_mounts_uv_unversioned_symlink_chain && uv run --frozen python -m scripts.reason_bench gates --engine-ref 80d3172; dataset_hash: recall-floor ids_sha256 352d70b93906466019f1bc5fa589a3ef0e58aa5fa43cd53b85d4c1ba2638ad4e; engine blob 4e4733437b09b508e56be51160712ad977621016; machine: box
-- Result: gates_exit: 0; hard_failure_count: 0; natural_backend: tool:sympy; off_backend: tool:calculator; recall_frozen_natural: 132/132; recall_frozen_off: 132/132; recall_natural: 132/160; recall_off: 132/160; regression_test: ok; whitespace_exit: 0
-- Why: Local natural mode started and the gates passed, but CI has not re-run this commit yet, so the numbers are the author's only.
-- Do not retry unless: Never mount only Path.resolve() of the uv interpreter. Retry the sandbox only if a new symlink hop appears outside /usr and the venv.
-- Evidence: /tmp/gates-80d3172.txt; scripts/reason_bench_tests.py:InterpreterSandboxTests.test_bwrap_mounts_uv_unversioned_symlink_chain
+- Date: 2026-12-02T07:23+00:00. Author: Cursor agent. Claim status: UNVERIFIED.
+- Tried: pr: #11; sha: fa76e79a9424e3cb20b2bf1884efd363901815ce; summary: Three separate Windows fault injections plus fail-closed terminate without NtResumeProcess.
+- Measured: command: uv run --frozen python -u -m unittest scripts.advanced_module_behavior_tests.SandboxSmokeTests -v; dataset_hash: NONE: Windows CI job 142827326024 on fa76e79, not a dataset; machine: CI run 46702920806
+- Result: windows_smoke: 3/3 ok (CreateJobObjectW, SetInformationJobObject, AssignProcessToJobObject); dead=True marker=False resumed=0
+- Why: The Windows smoke log shows each failure path killed the child and did not resume it. The Overseer has not reproduced that log, and one earlier macOS job was cancelled before it started.
+- Do not retry unless: The Overseer rejects the three-case smoke log, or a job-object failure still resumes the child.
+- Evidence: https://github.com/prodofthecentury/second-brain/actions/runs/46702920806; scripts/symbolic_sandbox.py attach_and_resume; scripts/advanced_module_behavior_tests.py SandboxSmokeTests
+- Supersedes: L-0008
