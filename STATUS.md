@@ -1,0 +1,1 @@
+2026-12-02T21:53:54+13:00 | Q-001 | CLAIMED | Claimed Q-001 on master and pushed; buildlog.py check passed (24 entries, 0 problems); pytest not installed in pinned env (repo uses stdlib unittest) | Search buildlog for laptop measurements, create branch antigravity/laptop-measure, and commit hypothesis card
