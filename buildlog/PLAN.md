@@ -1,6 +1,6 @@
 # Second Brain build plan (rethought, 2 Dec 2026)
 
-Status: a proposal from the parent assistant, written as files on the box. Nothing has been pushed. The Overseer should check it, and the owner approves it.
+Status: a proposal from the parent assistant, now in the repo. The Overseer should check it. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP; other bots still never merge.
 
 ## 1. Honest starting point
 
