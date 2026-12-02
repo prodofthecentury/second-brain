@@ -164,6 +164,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "honesty_regression_tests.py")),
     ),
     (
+        "knowledge_pack_importer_tests",
+        "Quarantined knowledge-pack importer: byte-exact chunks, provenance, sha256 fail-closed, containment & idempotence (scripts/knowledge_pack_importer_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "knowledge_pack_importer_tests.py")),
+    ),
+    (
         "advanced_module_behavior_tests",
         "Behaviour checks for optional advanced modules (orchestrator, proofs, sandbox, tunnel, LoRA, world model, TTS, video, screen, curiosity, skill packs)",
         ("-m", "unittest", str(SCRIPTS_DIR / "advanced_module_behavior_tests.py")),
