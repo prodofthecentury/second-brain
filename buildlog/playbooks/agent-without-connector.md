@@ -62,7 +62,7 @@ The design is in place on master; the watcher routine is outside the repo and un
 - A base64 tarball sent to a cloud agent arrived corrupted. Plain text with a sha256 list worked.
 
 ## Don'ts
-- Don't claim a normal task is impossible before checking this folder and the ledger. Safety checks, owner approvals, and sign-in or permission blocks stay "can't". The laptop agent still refuses Risk-Gate items. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP.
+- Don't claim a normal task is impossible before checking this folder and the ledger. Safety checks and sign-in or permission blocks stay "can't". The laptop agent still refuses Risk-Gate items. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP.
 - Keep the cadence low to save credits (10-minute status, 20-minute watcher; don't poll faster).
 
 ## History
