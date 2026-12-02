@@ -70,10 +70,12 @@ That line said Q-001 was marked DONE on master and pushed. origin/master was not
 ## Related wins (same session, UNVERIFIED; no ledger entry or log yet)
 - Cloud agent tokens can't re-run GitHub Actions (HTTP 403). Re-run from the owner's signed-in browser session instead.
 - A base64 tarball sent to a cloud agent arrived corrupted. Plain text with a sha256 list worked.
+- When merging, always pass the exact full head SHA fetched from the PR, never a guessed or shortened one. Reported by gork, 2 Dec 2026: a wrong SHA was passed and GitHub's head-SHA guard refused the merge with a 409.
 
 ## Don'ts
 - Don't claim a normal task is impossible before checking this folder and the ledger. Safety checks, owner approvals, and the owner-only list stay "can't".
 - A STATUS line is a claim, never evidence. Verify it against origin (`git fetch` and `git log origin/<branch>` / `git show`) before acting on it or reporting it.
+- When merging, don't pass a guessed or shortened head SHA; use the exact full SHA fetched from the PR.
 - Keep the cadence low to save credits (10-minute status, 20-minute watcher; don't poll faster).
 
 ## History
