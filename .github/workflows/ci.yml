@@ -75,6 +75,21 @@ jobs:
       - name: Generate multi-platform icons
         run: uv run --frozen python scripts/make_icons.py
 
+      - name: Windows sandbox fail-closed smoke
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          echo "WINDOWS_SANDBOX_SMOKE start"
+          set +e
+          uv run --frozen python -u -m unittest scripts.advanced_module_behavior_tests.SandboxSmokeTests -v > sandbox-smoke.log 2>&1
+          code=$?
+          echo "===== WINDOWS SANDBOX SMOKE LOG ====="
+          cat sandbox-smoke.log
+          echo "===== WINDOWS SANDBOX SMOKE END exit=${code} ====="
+          exit "$code"
+
       - name: Verify POSIX shell scripts & plugin templates use LF line endings
         shell: bash
         run: |
