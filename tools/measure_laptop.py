@@ -130,7 +130,8 @@ def load_vault_copy_corpus(vault_copy: pathlib.Path) -> tuple[dict, list[str], l
     manifest = hashlib.sha256()
     for p in md_files:
         rel = p.relative_to(vault_copy).as_posix()
-        manifest.update(f"{rel}:{hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()}\n".encode("utf-8"))
+        lf_sha = hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        manifest.update(f"{rel}:{lf_sha}\n".encode("utf-8"))
     notes_f = sorted((vault_copy / "notes").glob("*.md")) if (vault_copy / "notes").is_dir() else []
     atoms_f = sorted((vault_copy / "2-atoms").glob("*.md")) if (vault_copy / "2-atoms").is_dir() else []
     pool = sorted([*notes_f, *atoms_f],
