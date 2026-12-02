@@ -17,7 +17,7 @@ Run only from a clean, detached checkout of origin/master: `git fetch origin mas
 Do 3 runs. For each run, record in the STATUS line whether AC power is on or off and what background apps are present (status-update). Capture each run's stdout (the script prints JSON) to the task branch as `buildlog/measurements/speed-benchmark-<date>-runN.txt` and commit those files with feature-branch-pr. Do not pass any extra arguments. Same output-path gap as Q-003: benchmark-local does not name an output path; do not widen the allowlist.
 Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed output files (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
 
-## Q-005 OPEN: test-vault-copy — smoke_test.py against a fresh vault copy
+## Q-005 DONE https://github.com/prodofthecentury/second-brain/pull/31: test-vault-copy — smoke_test.py against a fresh vault copy
 Action: test-vault-copy only. Allowed command, exactly, no extra arguments: `python scripts/smoke_test.py`.
 Before the run, make a real recursive copy of the vault as a NEW randomly named folder under the system temp dir:
 - Duplicate file data only. Do not create or follow symlinks, junctions, reparse points or hardlinks. If the source contains any of those, refuse (STATUS BLOCKED) rather than copy them or dereference them.
