@@ -73,7 +73,7 @@ As of 3 Dec 2026 the threat model in section 5 is one owner account, an admin to
 
 **The human brake is a file the merger can reach.** HALT still stops the laptop, as an instruction, if `buildlog/HALT` exists in the work tree or on `origin/master`. As of 3 Dec 2026 that path was absent both locally and on `origin/master`. A HALT that lives on `master` is added or removed by whoever can land a commit there. The wording names gork as that actor. A brake the executor can delete does not stop the executor. Force-push stays forbidden in the hard rules. I did not test whether the login can do it. The loss of a per-action human check is the owner's stated choice at 23:11. The docs state the holdout label in plain words. This pull request is on `master` with no WORKED entry for `7ebdc5a`.
 
-n is one merge. That shows the hole is real on this head. It does not estimate a rate.
+The sample size (n) is one merge. That shows the hole is real on this head. It does not estimate a rate.
 
 ## 4. Hardening options
 
