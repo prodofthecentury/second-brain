@@ -23,3 +23,6 @@ One new file, `bench/reasoning/baseline/fingerprint.json`, plus this card and th
 
 ## 5. Kill condition
 After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card. Do not update MANIFEST.json or the harness to force a pass.
+
+## Update (base moved to 236daad9)
+Master moved to `236daad9e268fc692a7280f5124c717ec637d5ec` (PR #36, docs and a knowledge pack only; `scripts/reason_engine.py` and `bench/reasoning` are the same blobs as `dc06eb06`). The same pin, lockfile, and natural SymPy run rebuilt `expected_body` at that commit. The bytes matched the file already committed (sha256 `6f5b94177677e662530b59534494290799d2917a15bb92aab48f1ea8dd2205a8`). `engine_sha` stayed `6ac15d6a00449d291827d03247591e423906a22d`. The manifest-walk risk in section 4 is unchanged. Numbers UNVERIFIED.
