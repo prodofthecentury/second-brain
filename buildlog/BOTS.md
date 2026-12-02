@@ -18,7 +18,7 @@
 
 The result is 5 active roles (Overseer, Builder, Red-team, Measurer, Ledger Keeper) plus 1 dormant, down from about 11. In practice Builder means "whichever cloud coding agent is working the current card": one at a time, never two.
 
-Run order for every card: **Builder -> Measurer -> Red-team -> Overseer -> Ledger Keeper -> owner merges.**
+Run order for every card: **Builder -> Measurer -> Red-team -> Overseer -> Ledger Keeper -> gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP.**
 
 ---
 
