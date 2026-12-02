@@ -67,6 +67,10 @@ Case: commit `2f9e282c699fffcb14c275efcef3052d07bcab0e` on `antigravity/status` 
 
 That line said Q-001 was marked DONE on master and pushed. origin/master was not updated (Q-001 is still CLAIMED there; the DONE mark lives only on PR #14). This is why OQ-18 requires a second reader to match STATUS lines to committed work artifacts.
 
+## Lesson (3 Dec 2026, UNVERIFIED observation; timings reported by gork, not measured)
+
+Antigravity finishes allowlisted tasks in about 10 min, but each QUEUE batch takes 30+ min of review, so it idles in empty-queue re-checks and the subscription goes unused. Rule: keep 5-8 OPEN tasks of 20-60 min each queued at all times; load the next batch when 3 or fewer remain, not when it's empty. Second bottleneck: the loop allowlist is 3 no-arg scripts (speed_benchmark, evaluate_retrieval, smoke_test), which caps task variety; parameterised variants need a reviewed allowlist PR.
+
 ## Related wins (same session, UNVERIFIED; no ledger entry or log yet)
 - Cloud agent tokens can't re-run GitHub Actions (HTTP 403). Re-run from the owner's signed-in browser session instead.
 - A base64 tarball sent to a cloud agent arrived corrupted. Plain text with a sha256 list worked.
@@ -87,5 +91,6 @@ That line said Q-001 was marked DONE on master and pushed. origin/master was not
 | 2 Dec 2026 | Playbook and L-0025 written. Outcome still PENDING. |
 | 2 Dec 2026, 10:05 PM | Observation, not proof: a second bot read the CLAIMED line. A WORKING line and branch `antigravity/laptop-measure` (`d3458f25`) were present. |
 | 2 Dec 2026, 22:37:14 | STATUS line on `antigravity/status` (commit `2f9e282c`) claimed Q-001 was marked DONE on master and pushed; origin/master was not updated. Lesson: STATUS is a claim, not evidence; verify against origin. |
+| 3 Dec 2026 | Lesson added (timings reported by gork, not measured): Antigravity idles in empty-queue re-checks between review batches; keep 5-8 OPEN 20-60 min tasks queued and reload at 3 or fewer; the 3-script allowlist caps task variety. |
 
 Update this playbook with a new ledger entry (use `supersedes`) once the loop is confirmed or fails; don't edit L-0025.
