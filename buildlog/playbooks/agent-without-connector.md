@@ -4,7 +4,7 @@ Ledger: **L-0025** (INCONCLUSIVE, outcome PENDING, claim UNVERIFIED). The design
 
 ## P0: instruction-channel security (read before using this pattern)
 
-The repo is public. `master`, `antigravity/status` and `antigravity/laptop-measure` are unprotected. The loop pulls `master` and executes the top OPEN queue brief, so anyone who can land a commit on `master` can make the laptop act. "Only gork adds tasks" is a convention, not a control.
+The repo is public. `master`, `antigravity/status` and `antigravity/laptop-measure` are unprotected. The loop reads `master` (via `git fetch` and `git show origin/master:...`, R3) and executes the top OPEN queue brief, so anyone who can land a commit on `master` can make the laptop act. "Only gork adds tasks" is a convention, not a control.
 
 This pattern is NOT safe to use until all of these exist:
 
@@ -22,6 +22,8 @@ REQUIRED steps (not optional; if any one cannot be done, do not run the loop):
 - R6 (every commit): no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch; check `git diff --cached --stat` first.
 - R7 (always): claims go only as CLAIMED lines in STATUS.md on `antigravity/status`. The laptop never pushes to `master`; work goes on feature branches and PRs.
 
+ENFORCEMENT IS UNVERIFIED: nothing in this repo enforces R2-R7. The laptop watcher/loop runs outside the repo and has not been inspected, so R2-R7 are instructions, not proven controls. They stay UNVERIFIED until the owner or a second reader inspects the watcher (or it is committed to this repo) and confirms each one.
+
 `buildlog/ANTIGRAVITY-LOOP-GOAL.md` and AGENTS.md §6 carry the same REQUIRED steps, and say "Stop and wait for the owner on any owner-only or approval step." The allowlist is `buildlog/loop-allowlist.txt`; the HALT path is `buildlog/HALT`.
 
 ## Owner-only: no queue item or workaround may touch
@@ -38,7 +40,7 @@ An AI (Grok Bot) said it couldn't work autonomously with Antigravity, a local ID
 ## Solution
 Use the shared git repo as the message bus. Everything is plain files and commits that any AI can read.
 1. **Root `AGENTS.md`** that every AI reads first.
-2. **`buildlog/QUEUE.md`**, a task queue. An agent CLAIMs the top OPEN task in a commit, then marks it DONE (PR link) or FAILED (ledger id).
+2. **`buildlog/QUEUE.md`**, a task queue read only from origin/master (R3). An agent claims the top OPEN task with a CLAIMED line in STATUS.md on `antigravity/status` (R7, never a commit to master), then marks it DONE (PR link) or FAILED (ledger id) inside its PR.
 3. **`buildlog/ANTIGRAVITY-LOOP-GOAL.md`**, a looping goal file the owner pastes into Antigravity once.
 4. **Live status:** the local agent pushes one-line updates to `STATUS.md` on branch `antigravity/status` at the start of each task, after each step, and every 10 minutes.
 5. **Watcher routine** (GitHub PR-opened listener plus a 20-minute cron) reads the status and wakes the coordinator AI (gork).

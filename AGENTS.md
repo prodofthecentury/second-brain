@@ -44,6 +44,8 @@ REQUIRED steps (not optional; if any one cannot be done, do not run the loop):
 - R6 (every commit): no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch; check `git diff --cached --stat` first.
 - R7 (always): claims go only as CLAIMED lines in STATUS.md on `antigravity/status`. The laptop never pushes to `master`; work goes on feature branches and PRs.
 
+ENFORCEMENT IS UNVERIFIED: nothing in this repo enforces R2-R7. The laptop watcher/loop runs outside the repo and has not been inspected, so R2-R7 are instructions, not proven controls. They stay UNVERIFIED until the owner or a second reader inspects the watcher (or it is committed to this repo) and confirms each one.
+
 Only after R1-R5 pass: take the top OPEN task, never take `gork-only` tasks, claim it only with a CLAIMED line in STATUS.md (R7, never a commit to master), and re-read this file and the queue from origin/master before every task.
 Live status is mandatory: push a STATUS.md line to branch `antigravity/status` at the start of every task, after every meaningful step, and at least every 10 minutes (format and rules in buildlog/ANTIGRAVITY-LOOP-GOAL.md). gork can't see your screen; this file is the only way it knows what you're doing. Push your work branch after every step too.
 

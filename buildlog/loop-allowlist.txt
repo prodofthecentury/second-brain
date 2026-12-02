@@ -2,8 +2,20 @@
 # Read it from origin/master before every task (`git show origin/master:buildlog/loop-allowlist.txt`).
 # A task that needs anything not listed here is refused: write STATUS BLOCKED "not on allowlist" and skip it.
 # This file changes only through an owner-merged PR. Owner-only items are never allowed, whatever this file says.
-laptop-measure: run a measurement command named in the task brief on the laptop; record Python, Ollama and model versions and machine specs
-benchmark-local: run benchmark or eval scripts already in the repo against a local Ollama model
-test-vault-copy: run tests against a COPY of the vault in a temp folder outside the repo; never the owner's original vault, never commit vault data
-status-update: commit and push one line to STATUS.md on branch antigravity/status (no secrets, tokens or vault paths)
-feature-branch-pr: create a feature branch, commit the task's changes (including its ledger entry and QUEUE.md mark), push that branch and open a PR to master; never merge, never force-push, never push to master
+# Global limits for every action: no package installs (no pip/npm/winget/choco install, no `ollama pull`), and no network except
+# local Ollama at http://localhost:11434 and git to origin (github.com/prodofthecentury/second-brain).
+# Enforcement of this file is UNVERIFIED (see AGENTS.md §6).
+
+laptop-measure: Q-001 only, as written in buildlog/ANTIGRAVITY-GOAL-STEP3.md on origin/master. Allowed commands, exactly:
+  python tools/measure_laptop.py          (or: powershell -NoProfile -File tools/measure_laptop.ps1), run from branch antigravity/laptop-measure, no extra arguments, exactly twice; output saved to buildlog/measurements/laptop-<date>.txt
+  ollama --version
+  ollama ps
+  ollama list
+  ollama run hermes3:3b / ollama embed with nomic-embed-text, only from inside that script, against models already installed
+  curl http://localhost:11434/api/ps   (and other GET/POST calls to localhost:11434 only, from inside that script)
+  Anything else is refused.
+benchmark-local: run a benchmark or eval script that already exists on origin/master, unmodified, against a local Ollama model already installed; nothing else.
+test-vault-copy: run `python -m pytest -q` or a test script that already exists on origin/master, against a COPY of the vault in a temp folder outside the repo; never the owner's original vault, never commit vault data.
+ledger: `python buildlog/tools/buildlog.py check`, `search <idea>`, `add <file>`, `render`, on the task's branch only.
+status-update: commit and push one line to STATUS.md on branch antigravity/status (no secrets, tokens or vault paths).
+feature-branch-pr: create a branch named antigravity/<task>, commit the task's changes (including its ledger entry and QUEUE.md mark), push ONLY to antigravity/* branches, and open a PR to master; never merge, never force-push, never push to master or any non-antigravity/* branch.

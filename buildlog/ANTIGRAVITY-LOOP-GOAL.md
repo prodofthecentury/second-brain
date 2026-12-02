@@ -11,6 +11,8 @@ REQUIRED steps (not optional; if any one cannot be done, do not run the loop):
 - R6 (every commit): no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch; check `git diff --cached --stat` first.
 - R7 (always): claims go only as CLAIMED lines in STATUS.md on `antigravity/status`. The laptop never pushes to `master`; work goes on feature branches and PRs.
 
+ENFORCEMENT IS UNVERIFIED: nothing in this repo enforces R2-R7. The laptop watcher/loop runs outside the repo and has not been inspected, so R2-R7 are instructions, not proven controls. They stay UNVERIFIED until the owner or a second reader inspects the watcher (or it is committed to this repo) and confirms each one.
+
 ---
 /goal Act as the Second Brain queue worker for this repo and keep working through buildlog/QUEUE.md until it has no OPEN tasks AND a final check finds none, following AGENTS.md exactly.
 
