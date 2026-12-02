@@ -1,0 +1,218 @@
+{
+ "schema": "second-brain/knowledge-pack-sources/v1",
+ "approved": "Owner approval relayed 3 Dec 2026 (OQ-8); card buildlog/cards/H-20261203-knowledge-pack-pilot.md",
+ "output_root": "<vault>/sources/knowledge-packs/<pack>/ (owner vault only; brain/ is gitignored; never commit pack text)",
+ "review_status": "quarantined",
+ "trust": "supported-max",
+ "chunking": {"min_doc_chars": 200, "max_chunk_chars": 2400},
+ "deferred": [{"dataset": "common-pile/stackexchange", "subset": "physics.stackexchange.com", "reason": "337 MB gz; deferred until the pilot is measured"}],
+ "sources": [
+  {
+   "pack": "electronics-motor-control",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "electronics.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "electronics.stackexchange.com/documents/00000_se.jsonl.gz", "size": 301560779, "sha256": "72413fef8f48c74ca4b6d27a91197d115305daaf3e3e507ec9031ad5ab8136b8"},
+    {"path": "electronics.stackexchange.com/documents/00001_se.jsonl.gz", "size": 6478063, "sha256": "999d7b6eb6ea834574e947278f65d23fd23c36308a4e46732430ce36f7cbb1ea"}
+   ]
+  },
+  {
+   "pack": "electronics-motor-control",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "arduino.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "arduino.stackexchange.com/documents/00000_se.jsonl.gz", "size": 35709763, "sha256": "21548f664741b69474871a235402586beb4e8cf5fa85dcd3111c9a4ed44edc63"},
+    {"path": "arduino.stackexchange.com/documents/00001_se.jsonl.gz", "size": 662992, "sha256": "0f329c47b257f2e5736e0ffb2e5dd434927a596f52bc27cb2db85c8912ac80a3"}
+   ]
+  },
+  {
+   "pack": "electronics-motor-control",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "robotics.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "robotics.stackexchange.com/documents/00000_se.jsonl.gz", "size": 14096292, "sha256": "cd21fab6e0a64e61f8ed0f9741e7e1b2123fa9bc7d6baa076ce166e114c028b9"},
+    {"path": "robotics.stackexchange.com/documents/00001_se.jsonl.gz", "size": 33646573, "sha256": "849b808f29510640b5109ac771de99b59ef6724e5b92cf09d7765341bb43d24d"}
+   ]
+  },
+  {
+   "pack": "mechanical-fabrication",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "mechanics.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "mechanics.stackexchange.com/documents/00000_se.jsonl.gz", "size": 30767625, "sha256": "8c0fe677cb2b1ac29a1c9d35ff6f360b818b5c20aa956c7ecff9d6f271e4deb1"},
+    {"path": "mechanics.stackexchange.com/documents/00001_se.jsonl.gz", "size": 451035, "sha256": "82da269c83d02f0d0b25707f5008b8eb832a1143cb5ca593d051009b377f1eff"}
+   ]
+  },
+  {
+   "pack": "mechanical-fabrication",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "engineering.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "engineering.stackexchange.com/documents/00000_se.jsonl.gz", "size": 19702265, "sha256": "46d207f530a9b56f4b04332c72523b2c764f588e2da8c408a239ce9cf314928b"},
+    {"path": "engineering.stackexchange.com/documents/00001_se.jsonl.gz", "size": 552272, "sha256": "c3fa353d5801d75c0120b0e0cc92f14d9d71004cfabc1d4d67c07d392a6e5d3f"}
+   ]
+  },
+  {
+   "pack": "mechanical-fabrication",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "materials.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "materials.stackexchange.com/documents/00000_se.jsonl.gz", "size": 6229357, "sha256": "d529f83923a46a0800b945df69ef7b537d532d41511f722477abf7c94c4b1ba9"},
+    {"path": "materials.stackexchange.com/documents/00001_se.jsonl.gz", "size": 142720, "sha256": "b91201c6bc927b7cff43a9e534f72b4befaca47c517deb6b8041d59f735f2877"}
+   ]
+  },
+  {
+   "pack": "mechanical-fabrication",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "3dprinting.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "3dprinting.stackexchange.com/documents/00000_se.jsonl.gz", "size": 8002940, "sha256": "c360fcfcf4bca42ab284df63480ad8731fd430d8db921d6d09cd6dfd7a36e7d1"},
+    {"path": "3dprinting.stackexchange.com/documents/00001_se.jsonl.gz", "size": 99402, "sha256": "7bef740e088d14e67edf1ad2a150f74f42721c51c90afce51b599f47dfaef6be"}
+   ]
+  },
+  {
+   "pack": "mechanical-fabrication",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "woodworking.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "woodworking.stackexchange.com/documents/00000_se.jsonl.gz", "size": 7436710, "sha256": "52ca061a1b330a38a3a6281544f6eb1cb9a1f69a66c0b67a91bf75a138a65cbe"},
+    {"path": "woodworking.stackexchange.com/documents/00001_se.jsonl.gz", "size": 99304, "sha256": "5aa59e9276f9f1b3c48a054ff3c5791b9a551f1766f1fddf948b26b9021f3bac"}
+   ]
+  },
+  {
+   "pack": "diy-workshop",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "diy.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "diy.stackexchange.com/documents/00000_se.jsonl.gz", "size": 117423563, "sha256": "22a7b411642e943f4a1f102cbaf6919151f229e5f58e02f47ec48bed7709d986"},
+    {"path": "diy.stackexchange.com/documents/00001_se.jsonl.gz", "size": 1378986, "sha256": "55f4d395bac93c849062bbf5d6ea67728195329d457624b261fffe1c7d421dab"}
+   ]
+  },
+  {
+   "pack": "diy-workshop",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "sustainability.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "sustainability.stackexchange.com/documents/00000_se.jsonl.gz", "size": 3989469, "sha256": "7e9c9b94721c09011e43c2f22e4371c0fbe822f8d66d03335110e196bbb95788"},
+    {"path": "sustainability.stackexchange.com/documents/00001_se.jsonl.gz", "size": 107875, "sha256": "61e262a5881899db2cc312caaf7211075dfccaf3d61074d98c6fd63bbdfc397e"}
+   ]
+  },
+  {
+   "pack": "science-chemistry",
+   "dataset": "common-pile/stackexchange",
+   "revision": "5ec3aa2e65b7c61b7c18f1ff18ccbc4d3279a23c",
+   "format": "jsonl.gz",
+   "subset": "chemistry.stackexchange.com",
+   "licence": "CC BY-SA (2.5, 3.0 or 4.0 by post date); per-document licence in metadata.license",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.authors",
+   "title_field": null,
+   "files": [
+    {"path": "chemistry.stackexchange.com/documents/00000_se.jsonl.gz", "size": 51493344, "sha256": "95f29ff4f424b922545fab854e7ece84a5caad5ea273277a3ed97d3e3ad11f58"},
+    {"path": "chemistry.stackexchange.com/documents/00001_se.jsonl.gz", "size": 1703270, "sha256": "b831913cc026ffd4860cc03faaa5b34b4cd3bff6473d8ca80eb927a5dfb480fe"}
+   ]
+  },
+  {
+   "pack": "libretexts-textbooks",
+   "dataset": "common-pile/libretexts_filtered",
+   "revision": "70388bca52b4a93515e14b1d56618fd7944988fd",
+   "format": "jsonl.gz",
+   "subset": null,
+   "licence": "Per document: public domain, CC BY, CC BY-SA or GFDL (metadata.license)",
+   "licence_field": "metadata.license",
+   "url_field": "metadata.url",
+   "authors_field": "metadata.author",
+   "title_field": "metadata.title",
+   "files": [
+    {"path": "libretexts-0000.json.gz", "size": 115037937, "sha256": "71851a2b5acfccf80659729a0eccd07ab6ed737f0edc659a662aa9c1cd2194db"}
+   ]
+  },
+  {
+   "pack": "wikipedia-simple",
+   "dataset": "wikimedia/wikipedia",
+   "revision": "b04c8d1ceb2f5cd4588862100d08de323dccfbaa",
+   "format": "parquet",
+   "subset": "20231101.simple",
+   "licence": "CC BY-SA 3.0 and GFDL (Wikipedia text)",
+   "licence_value": "CC BY-SA 3.0 / GFDL",
+   "licence_field": null,
+   "url_field": "url",
+   "authors_field": null,
+   "title_field": "title",
+   "files": [
+    {"path": "20231101.simple/train-00000-of-00001.parquet", "size": 156885218, "sha256": "31bded16768a47c286becd292079122f5d7d4397a17b87d4250a00ccd581e6f0"}
+   ]
+  }
+ ]
+}
