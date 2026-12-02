@@ -144,11 +144,15 @@ def discover_import_closure(root: Path) -> dict[str, str]:
             nxt = _module_file(root, modname)
             if nxt and nxt not in files:
                 queue.append((nxt, False))
-    # LF bytes. Windows checkout is CRLF under text=auto; the pin is the git blob.
-    return {
-        rel: hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-        for rel in sorted(files)
-    }
+    return {rel: _closure_digest(root / rel) for rel in sorted(files)}
+
+
+def _closure_digest(path: Path) -> str:
+    """sha256 of the file bytes after CRLF->LF. Text .py files only; binaries stay raw."""
+    raw = path.read_bytes()
+    if path.suffix == ".py":
+        raw = raw.replace(b"\r\n", b"\n")
+    return hashlib.sha256(raw).hexdigest()
 
 
 class MeasureLaptopGuardTests(unittest.TestCase):
@@ -475,6 +479,8 @@ class MeasureLaptopGuardTests(unittest.TestCase):
         allow = _allowlist_closure((ROOT / "buildlog" / "loop-allowlist.txt").read_text(encoding="utf-8"))
         self.assertIn("measure_laptop_sha256: NOT PINNED YET", (ROOT / "buildlog" / "loop-allowlist.txt").read_text(encoding="utf-8"))
         discovered = discover_import_closure(ROOT)
+        self.assertTrue(discovered)
+        self.assertTrue(all(rel.endswith(".py") for rel in discovered))
         for rel in (
             "scripts/onnx_models.py",
             "scripts/host_adapters.py",
