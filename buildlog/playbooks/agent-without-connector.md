@@ -8,18 +8,21 @@ The repo is public. `master`, `antigravity/status` and `antigravity/laptop-measu
 
 This pattern is NOT safe to use until all of these exist:
 
-- authenticated, owner-approved queue items (signed, or listed in owner-approvals.json), WAIVED by the owner risk acceptance below;
-- a fixed allowlist of actions, with no open-ended briefs;
-- no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch;
-- the bus kept off public unprotected branches (a private repo, or a private status/queue remote);
-- a documented HALT/STOP file that the laptop checks before each item and honours immediately;
-- the laptop never pushes to master.
+- authenticated, owner-approved queue items (signed, or listed in owner-approvals.json): WAIVED by the owner risk acceptance below;
+- the bus kept off public unprotected branches (a private repo, or a private status/queue remote).
 
-Until the other controls exist, the loop does not run.
+OWNER RISK ACCEPTANCE (2 Dec 2026, 22:14 NZDT; the owner's decision, relayed by gork; it takes effect only if the owner merges this PR). This is the owner's accepted deviation from the Brain Overseer's P0 list, not an Overseer approval: Antigravity may run any OPEN queue task without per-item owner approval. The owner accepts the risk that anyone who can land a commit on master can queue work for the laptop. Every REQUIRED step below still applies, and owner-only items stay forbidden.
 
-OWNER RISK ACCEPTANCE (2 Dec 2026, 22:14 NZDT; the owner's decision, relayed by gork; it takes effect only if the owner merges this PR, and it is a deviation from the Brain Overseer's P0 list that the Overseer must accept): Antigravity may run any OPEN queue task without per-item owner approval. The owner accepts the risk that anyone who can land a commit on master can queue work for the laptop. Every other control below still applies, and owner-only items stay forbidden.
+REQUIRED steps (not optional; if any one cannot be done, do not run the loop):
+- R1 (owner step, before the loop ever runs): branch protection is on for `master`, so only owner-merged PRs can change buildlog/QUEUE.md or buildlog/loop-allowlist.txt. If `master` is not protected, do not run the loop.
+- R2 (before every task and every step): if `buildlog/HALT` exists, in the working tree or in `git show origin/master:buildlog/HALT`, stop at once, write a HALTED line to STATUS.md, and do nothing else.
+- R3 (before every task): read tasks only from origin/master: `git fetch origin master` then `git show origin/master:buildlog/QUEUE.md`. Never use a bare `git pull` to get tasks.
+- R4 (before every task): read `git show origin/master:buildlog/loop-allowlist.txt` and check the task against it. Refuse anything not on it: write STATUS BLOCKED "not on allowlist" and skip the task.
+- R5 (before every task): refuse owner-only items (held-out set, secret seed, PINNED_HARNESS_SHA, branch protection, signing key / owner-approvals.json, merges). Stop and wait for the owner on any owner-only or approval step.
+- R6 (every commit): no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch; check `git diff --cached --stat` first.
+- R7 (always): claims go only as CLAIMED lines in STATUS.md on `antigravity/status`. The laptop never pushes to `master`; work goes on feature branches and PRs.
 
-`buildlog/ANTIGRAVITY-LOOP-GOAL.md` and AGENTS.md now say "Stop and wait for the owner on any owner-only or approval step." and require these controls before the loop runs.
+`buildlog/ANTIGRAVITY-LOOP-GOAL.md` and AGENTS.md §6 carry the same REQUIRED steps, and say "Stop and wait for the owner on any owner-only or approval step." The allowlist is `buildlog/loop-allowlist.txt`; the HALT path is `buildlog/HALT`.
 
 ## Owner-only: no queue item or workaround may touch
 
