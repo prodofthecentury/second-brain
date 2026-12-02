@@ -1,0 +1,286 @@
+{
+  "timestamps": {
+    "start_nz": "2026-12-02T22:21:55+13:00",
+    "end_nz": "2026-12-02T22:29:32+13:00"
+  },
+  "invocation": {
+    "command": "tools/measure_laptop.py --vault-copy <TEMP>\\sb-vault-copy-q001 --out buildlog/measurements/laptop-2026-12-02-run2.txt",
+    "git_sha": "d3fec62b0f76869bec094c0c26e95c848b2643ac",
+    "git_dirty": false
+  },
+  "machine": {
+    "os": "Windows-10-10.0.26200-SP0",
+    "python_version": "3.11.15",
+    "cpu": {
+      "model": "Intel(R) Core(TM) i7-6700HQ CPU @ 2.60GHz",
+      "physical_cores": 4,
+      "logical_cores": 8
+    },
+    "ollama_version": "0.40.10",
+    "spawned_headless_ollama_serve": false,
+    "ram_idle_unloaded_gib": {
+      "total_gib": 15.91,
+      "free_gib": 9.506
+    },
+    "ram_idle_both_models_loaded_gib": {
+      "total_gib": 15.91,
+      "free_gib": 6.754
+    },
+    "ram_while_generating_gib": {
+      "total_gib": 15.91,
+      "free_gib": 7.332
+    }
+  },
+  "ollama_config_and_ps": {
+    "second_brain_recommended_options": {
+      "num_thread": 4,
+      "num_ctx": 8192
+    },
+    "second_brain_keep_alive_default": "30m",
+    "second_brain_tier": "tier_2_cpu_balanced",
+    "ps_unloaded": [],
+    "ps_after_hermes3": [
+      {
+        "name": "hermes3:3b",
+        "size_bytes": 2567826307,
+        "size_vram": 0,
+        "context_length": 4096,
+        "expires_at": "2026-12-02T22:27:44.0844729+13:00",
+        "keep_alive_remaining_s": -110.0
+      }
+    ],
+    "ps_both_loaded": [
+      {
+        "name": "hermes3:3b",
+        "size_bytes": 2567826307,
+        "size_vram": 0,
+        "context_length": 4096,
+        "expires_at": "2026-12-02T22:27:44.0844729+13:00",
+        "keep_alive_remaining_s": -110.0
+      },
+      {
+        "name": "nomic-embed-text:latest",
+        "size_bytes": 389053152,
+        "size_vram": 0,
+        "context_length": 2048,
+        "expires_at": "2026-12-02T22:27:44.6815683+13:00",
+        "keep_alive_remaining_s": -109.4
+      }
+    ],
+    "ps_while_generating": [
+      {
+        "name": "nomic-embed-text:latest",
+        "size_bytes": 389053152,
+        "size_vram": 0,
+        "context_length": 2048,
+        "expires_at": "2026-12-02T22:30:29.2404218+13:00",
+        "keep_alive_remaining_s": 55.2
+      },
+      {
+        "name": "hermes3:3b",
+        "size_bytes": 2567826307,
+        "size_vram": 0,
+        "context_length": 4096,
+        "expires_at": "2026-12-02T22:27:47.6832884+13:00",
+        "keep_alive_remaining_s": -106.4
+      }
+    ],
+    "raw_api_ps_both_loaded": {
+      "models": [
+        {
+          "name": "hermes3:3b",
+          "model": "hermes3:3b",
+          "size": 2567826307,
+          "digest": "a8851c5041d400c8eece484771e0a9f438e6500de9f22150ef2863bf7209fbd9",
+          "details": {
+            "parent_model": "",
+            "format": "gguf",
+            "family": "llama",
+            "families": [
+              "llama"
+            ],
+            "parameter_size": "3.2B",
+            "quantization_level": "Q4_K_M"
+          },
+          "expires_at": "2026-12-02T22:27:44.0844729+13:00",
+          "size_vram": 0,
+          "context_length": 4096,
+          "runner": "llamacpp"
+        },
+        {
+          "name": "nomic-embed-text:latest",
+          "model": "nomic-embed-text:latest",
+          "size": 389053152,
+          "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+          "details": {
+            "parent_model": "",
+            "format": "gguf",
+            "family": "nomic-bert",
+            "families": [
+              "nomic-bert"
+            ],
+            "parameter_size": "137M",
+            "quantization_level": "F16"
+          },
+          "expires_at": "2026-12-02T22:27:44.6815683+13:00",
+          "size_vram": 0,
+          "context_length": 2048,
+          "runner": "llamacpp"
+        }
+      ]
+    }
+  },
+  "co_residency_max_loaded_2": {
+    "both_models_stay_loaded_without_swap": true,
+    "loaded_model_names": [
+      "hermes3:3b",
+      "nomic-embed-text:latest"
+    ],
+    "alternating_ping_pong_load_ms": [
+      16.96,
+      11.991,
+      9.673,
+      10.753
+    ]
+  },
+  "hermes3_3b": {
+    "cold_load_ms": 4797.551,
+    "cold_tokens_per_sec": 8.382,
+    "warm_5_runs_tokens_per_sec_raw": [
+      7.799,
+      7.851,
+      7.975,
+      7.933,
+      7.709
+    ],
+    "warm_5_runs_tokens_per_sec": {
+      "n": 5,
+      "p50": 7.851,
+      "p95": 7.975,
+      "mean": 7.853,
+      "min": 7.709,
+      "max": 7.975
+    },
+    "warm_5_runs_load_ms_raw": [
+      13.065,
+      14.503,
+      14.785,
+      12.429,
+      124.08
+    ],
+    "warm_5_runs_load_ms": {
+      "n": 5,
+      "p50": 14.503,
+      "p95": 124.08,
+      "mean": 35.772,
+      "min": 12.429,
+      "max": 124.08
+    }
+  },
+  "vault_copy_dataset": {
+    "vault_copy_lf_sha256": "4088555d8d6c516382a29c5fc651c9d5ab7bcf39d2a97f563d7f2838c09b57e5",
+    "total_md_files": 368,
+    "notes_md_files": 32,
+    "atoms_md_files": 177,
+    "embed_sample_count": 100,
+    "embed_char_len": {
+      "n": 100,
+      "p50": 1324.0,
+      "p95": 12236.0,
+      "mean": 2634.82,
+      "min": 584.0,
+      "max": 25474.0
+    },
+    "fts5_index_rebuild_ms": 384.969
+  },
+  "idle_benchmarks": {
+    "nomic_embed_100_ms": {
+      "n": 100,
+      "p50": 1053.663,
+      "p95": 6069.689,
+      "mean": 1597.67,
+      "min": 394.936,
+      "max": 6847.006
+    },
+    "bm25_atoms_fts5_30_ms": {
+      "n": 30,
+      "p50": 1.426,
+      "p95": 2.474,
+      "mean": 1.797,
+      "min": 0.412,
+      "max": 9.443
+    },
+    "bm25_notes_fts5_30_ms": {
+      "n": 30,
+      "p50": 22.153,
+      "p95": 32.959,
+      "mean": 23.052,
+      "min": 15.777,
+      "max": 34.628
+    },
+    "onnx_cross_encoder_12docs_30_ms": {
+      "n": 30,
+      "p50": 190.001,
+      "p95": 204.841,
+      "mean": 190.436,
+      "min": 168.32,
+      "max": 205.081
+    },
+    "interaction_cross_encoder_50docs_30_ms": {
+      "n": 30,
+      "p50": 0.437,
+      "p95": 0.804,
+      "mean": 1.444,
+      "min": 0.28,
+      "max": 29.518
+    }
+  },
+  "while_generating_benchmarks": {
+    "background_hermes3_activity": {
+      "tokens": 1234,
+      "chunks": 1238,
+      "errors": 0,
+      "wall_s": 235.675
+    },
+    "nomic_embed_100_ms": {
+      "n": 100,
+      "p50": 1521.601,
+      "p95": 8615.311,
+      "mean": 2225.713,
+      "min": 626.319,
+      "max": 8741.575
+    },
+    "bm25_atoms_fts5_30_ms": {
+      "n": 30,
+      "p50": 2.402,
+      "p95": 6.654,
+      "mean": 2.913,
+      "min": 0.782,
+      "max": 6.768
+    },
+    "bm25_notes_fts5_30_ms": {
+      "n": 30,
+      "p50": 37.37,
+      "p95": 63.692,
+      "mean": 39.273,
+      "min": 27.013,
+      "max": 65.277
+    },
+    "onnx_cross_encoder_12docs_30_ms": {
+      "n": 30,
+      "p50": 351.499,
+      "p95": 469.462,
+      "mean": 366.742,
+      "min": 261.635,
+      "max": 622.22
+    },
+    "interaction_cross_encoder_50docs_30_ms": {
+      "n": 30,
+      "p50": 0.627,
+      "p95": 2.675,
+      "mean": 2.547,
+      "min": 0.408,
+      "max": 54.825
+    }
+  }
+}

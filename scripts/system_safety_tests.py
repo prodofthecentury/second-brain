@@ -15,7 +15,13 @@ if __name__ == "__main__" and not __package__:
         _sb_sys.path[0] = str(_sb_repo)
     elif str(_sb_repo) not in _sb_sys.path:
         _sb_sys.path.insert(0, str(_sb_repo))
-    _sb_runpy.run_module("scripts." + _sb_Path(__file__).stem, run_name="__main__")
+    # alter_sys installs the re-run module as __main__. Without it, unittest.main()
+    # reads the outer empty __main__ and prints "NO TESTS RAN".
+    _sb_runpy.run_module(
+        "scripts." + _sb_Path(__file__).stem,
+        run_name="__main__",
+        alter_sys=True,
+    )
     raise SystemExit(0)
 
 
@@ -2587,6 +2593,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "release_and_benchmark_tests",
             "live_runtime_integration_tests",
             "scale_benchmark_1500",
+            "measure_laptop_guards",
         }
         self.assertEqual(suite_ids, expected_suites)
         for _sid, _desc, cmd_args in test_all.SUITES:
