@@ -1,0 +1,13 @@
+{
+  "chunks": {
+    "eval-benchmarks-gaia-and-ple.md": "f46921c3ae218a4b52d77df97cfc64aed1e386fca80a5732384ea73b3a0dd0c2",
+    "libretexts-filtered-for-the-brain.md": "c23ec4221338d99a178c1371e5cab7622a0a6a96bb7d66c298eecc4716266d5d",
+    "resources-index.md": "20578750949dd916be6cc60a0c7158e691c9af9e22fb3a83934a93f6ee58dbd3",
+    "stackexchange-common-pile-for-the-brain.md": "e2b23096f35f65cab3ebd1f2a5de26cf71207c172f67d2f0389e2a8f741b03d6",
+    "ui-ux-pro-max-skill-for-the-brain.md": "8252cf0413917df746abb9ac4eb34d1015deb6a031870713df05f227464f6273",
+    "unused-skipped-datasets.md": "0dd3d5f720369e5b1b4ef853c0a8abcf637bec6a767409e7c0977b557ea3b604",
+    "unused-skipped-repos.md": "32d272891673532b64604698ea55896ab763d65583e4fcd17c87f2b984277645",
+    "wikipedia-simple-20231101-for-the-brain.md": "e5275897b47f5955fbe16d8f4fb4b7b55fd28f2264dc920b6699ccdb48a22219"
+  },
+  "pack": "resources-backfill-2026-12"
+}
