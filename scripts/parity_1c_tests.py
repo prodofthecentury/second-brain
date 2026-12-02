@@ -298,7 +298,7 @@ class McpExpanded27ToolsAndNliTests(unittest.TestCase):
             "git_hook_status",
             "distill_git_commits",
         }
-        self.assertEqual(len(mcp_server.ALL_TOOLS), 35)
+        self.assertEqual(len(mcp_server.ALL_TOOLS), 36)
         self.assertTrue(expected_new.issubset(mcp_server.TOOL_NAMES))
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -378,7 +378,7 @@ class McpExpanded27ToolsAndNliTests(unittest.TestCase):
 
             async def _run() -> None:
                 listed = await mcp_server.handle_list_tools(ctx, None)
-                self.assertEqual(len(listed.tools), 35)
+                self.assertEqual(len(listed.tools), 36)
 
                 # list_contradictions auto-enables ONNX NLI when DeBERTa slot verified
                 seen_calls: list[dict] = []
@@ -571,7 +571,11 @@ class Cli1CSubcommandsTests(unittest.TestCase):
                 self.assertEqual(rc_pin, 0)
                 self.assertIn("Pinned turn #", out_pin.getvalue())
 
-                # 5. live-benchmark / third-party-benchmark dispatch works (--help exits 0 cleanly)
+                # 5. reason-bench is a passthrough command. The harness needs a source checkout.
+                self.assertIn("reason-bench", cli._PASSTHROUGH_COMMANDS)
+                self.assertEqual(len(cli._PASSTHROUGH_COMMANDS), 61)
+
+                # 6. live-benchmark / third-party-benchmark dispatch works (--help exits 0 cleanly)
                 for subcmd in ("live-benchmark", "third-party-benchmark"):
                     help_buf = io.StringIO()
                     with patch("sys.stdout", help_buf):
