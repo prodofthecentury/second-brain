@@ -1,0 +1,16 @@
+# Q-008 provenance header (run 7/10)
+# origin_master_short_sha: 236daad (short sha from `git fetch origin master` / `git worktree add --detach` output; `git rev-parse`/`git log` not run per Q-008)
+# start_timestamp_iso: 2026-12-03T04:21:25+13:00
+# end_timestamp_iso: 2026-12-03T04:21:35+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-008 because no allowlisted command reports them)
+{
+  "texts": 200,
+  "uncached_double_embed_ms": 2.235,
+  "uncached_vectors": 400,
+  "cache_fill_and_read_ms": 2223.304,
+  "cache_hit_ms": 286.574,
+  "jobs_enqueued": 50,
+  "enqueue_ms": 417.726,
+  "jobs_claimed": 50,
+  "claim_ms": 397.182
+}
