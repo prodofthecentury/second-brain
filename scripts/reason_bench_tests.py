@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -794,6 +795,195 @@ class SealedCloneBaseRefTests(unittest.TestCase):
             gate_main(root, "origin/no-such-base", pin)
         self.assertIn("origin/no-such-base", str(caught.exception))
         self.assertIn("does not resolve", str(caught.exception))
+
+
+class FingerprintCheckoutTests(unittest.TestCase):
+    """The fingerprint job's checkout, not a second copy of the gate.
+
+    CI detaches HEAD at the pull-request merge. After master moves, the base
+    commit is only ``refs/remotes/origin/<base>`` and is not an ancestor of
+    HEAD. ``git clone --no-local`` does not copy remote-tracking refs, so the
+    sealed clone has no object and ``git rev-parse`` reports the engine path
+    as on disk but not in that commit. The job publishes the base as a local
+    branch before that clone.
+    """
+
+    def _git(self, root: Path, *args: str) -> str:
+        env = os.environ.copy()
+        env.update(
+            GIT_AUTHOR_NAME="fingerprint-checkout-test",
+            GIT_AUTHOR_EMAIL="fingerprint-checkout-test@example.com",
+            GIT_COMMITTER_NAME="fingerprint-checkout-test",
+            GIT_COMMITTER_EMAIL="fingerprint-checkout-test@example.com",
+        )
+        return subprocess.check_output(
+            ["git", *args], cwd=root, text=True, env=env, stderr=subprocess.DEVNULL
+        ).strip()
+
+    def _new_repo(self) -> Path:
+        root = Path(tempfile.mkdtemp(prefix="sb-fp-checkout-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        self._git(root, "init", "-b", "placeholder")
+        return root
+
+    def _write_tree(self, root: Path, *, engine: bool) -> None:
+        from scripts.reason_bench import recall_floor_digest
+
+        bench = root / "bench" / "reasoning"
+        bench.mkdir(parents=True, exist_ok=True)
+        ids = ["sealed-floor"]
+        floor = {"ids": ids, "ids_sha256": recall_floor_digest(ids), "minimum_answered": len(ids)}
+        (bench / "recall-floor.json").write_text(json.dumps(floor) + "\n", encoding="utf-8")
+        (bench / "expected-hard-failures.current.json").write_text('{"tuples": []}\n', encoding="utf-8")
+        if engine:
+            (root / "scripts").mkdir(exist_ok=True)
+            (root / "scripts" / "reason_engine.py").write_text("engine = 1\n", encoding="utf-8")
+        elif not (root / "README").exists():
+            (root / "README").write_text("no engine\n", encoding="utf-8")
+
+    def _commit(self, root: Path, message: str) -> str:
+        self._git(root, "add", "-A")
+        self._git(root, "commit", "-m", message)
+        return self._git(root, "rev-parse", "HEAD")
+
+    def _layout(
+        self,
+        *,
+        non_ancestor: bool,
+        engine_at_base: bool = True,
+        fingerprint: str | None = None,
+    ) -> tuple[Path, str, str, str]:
+        """Return root, base ref, base sha, and the detached HEAD used as the pin."""
+        root = self._new_repo()
+        self._write_tree(root, engine=True)
+        parent = self._commit(root, "parent")
+        (root / "docs").mkdir()
+        (root / "docs" / "pr.txt").write_text("pr\n", encoding="utf-8")
+        head = self._commit(root, "pr head")
+        if non_ancestor:
+            self._git(root, "checkout", "--detach", parent)
+            if not engine_at_base:
+                (root / "scripts" / "reason_engine.py").unlink()
+            if fingerprint is None:
+                (root / "docs").mkdir(exist_ok=True)
+                (root / "docs" / "base.txt").write_text("base\n", encoding="utf-8")
+            else:
+                base_dir = root / "bench" / "reasoning" / "baseline"
+                base_dir.mkdir(parents=True, exist_ok=True)
+                (base_dir / "fingerprint.json").write_text(fingerprint, encoding="utf-8")
+            base_sha = self._commit(root, "base sibling")
+        else:
+            base_sha = parent
+        base_ref = "origin/master"
+        self._git(root, "update-ref", f"refs/remotes/{base_ref}", base_sha)
+        self._git(root, "checkout", "--detach", head)
+        self._git(root, "branch", "-D", "placeholder")
+        self.assertEqual(self._git(root, "for-each-ref", "--format=%(refname)", "refs/heads"), "")
+        ancestor = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", base_sha, head],
+            cwd=root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if non_ancestor:
+            self.assertNotEqual(ancestor.returncode, 0)
+        else:
+            self.assertEqual(ancestor.returncode, 0)
+        return root, base_ref, base_sha, head
+
+    def _publish_like_the_fingerprint_job(self, root: Path, base_sha: str) -> None:
+        repo = Path(__file__).resolve().parents[1]
+        text = (repo / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        start = text.find("  hard-failure-fingerprint:\n")
+        end = text.find("\n  reason-bench-windows-crlf:\n", start)
+        self.assertGreater(start, 0)
+        self.assertGreater(end, start)
+        match = re.search(
+            r'git update-ref (refs/heads/ci-fingerprint-base) "\$base"',
+            text[start:end],
+        )
+        if match is None:
+            self.fail("fingerprint job does not publish the base as refs/heads/ci-fingerprint-base")
+        self._git(root, "update-ref", match.group(1), base_sha)
+
+    def test_non_ancestor_base_is_hashed_after_the_job_publishes_it(self) -> None:
+        from scripts.reason_bench import close_gate_seal, engine_blob_sha, open_gate_seal
+
+        root, _base_ref, base_sha, _pin = self._layout(non_ancestor=True)
+        expected = self._git(root, "rev-parse", f"{base_sha}:scripts/reason_engine.py")
+        open_gate_seal(root)
+        try:
+            with self.assertRaises(BenchError) as caught:
+                engine_blob_sha(root, base_sha)
+            self.assertIn(base_sha, str(caught.exception))
+        finally:
+            close_gate_seal()
+        self._publish_like_the_fingerprint_job(root, base_sha)
+        open_gate_seal(root)
+        try:
+            self.assertEqual(engine_blob_sha(root, base_sha), expected)
+        finally:
+            close_gate_seal()
+
+    def test_missing_baseline_still_exits_2(self) -> None:
+        from scripts.reason_bench import gate_main
+
+        root, base_ref, base_sha, pin = self._layout(non_ancestor=True)
+        self._publish_like_the_fingerprint_job(root, base_sha)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = gate_main(root, base_ref, pin)
+        text = stderr.getvalue()
+        self.assertEqual(code, 2, text)
+        self.assertIn(f"baseline fingerprint missing at {base_sha}:", text)
+        self.assertNotIn("cannot hash", text)
+
+    def test_tampered_fingerprint_still_fails(self) -> None:
+        from scripts.reason_bench import gate_main
+
+        bad = json.dumps({"engine_sha": "0" * 40}) + "\n"
+        root, base_ref, base_sha, pin = self._layout(non_ancestor=True, fingerprint=bad)
+        self._publish_like_the_fingerprint_job(root, base_sha)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = gate_main(root, base_ref, pin)
+        text = stderr.getvalue()
+        self.assertEqual(code, 1, text)
+        self.assertIn("baseline engine_sha does not match the engine at the base commit", text)
+
+    def test_missing_engine_file_still_fails_closed(self) -> None:
+        from scripts.reason_bench import _GATE_CLONE, close_gate_seal, engine_blob_sha, open_gate_seal
+
+        root, _base_ref, base_sha, _pin = self._layout(non_ancestor=True, engine_at_base=False)
+        self._publish_like_the_fingerprint_job(root, base_sha)
+        open_gate_seal(root)
+        try:
+            clone = _GATE_CLONE.get()
+            self.assertIsNotNone(clone)
+            present = subprocess.run(
+                ["git", "cat-file", "-e", f"{base_sha}^{{commit}}"],
+                cwd=clone,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self.assertEqual(present.returncode, 0, "published base commit missing from the sealed clone")
+            with self.assertRaises(BenchError) as caught:
+                engine_blob_sha(root, base_sha)
+            self.assertIn("cannot hash", str(caught.exception))
+            self.assertIn(base_sha, str(caught.exception))
+        finally:
+            close_gate_seal()
+
+    def test_ancestor_base_still_hashes_without_the_extra_ref(self) -> None:
+        from scripts.reason_bench import close_gate_seal, engine_blob_sha, open_gate_seal
+
+        root, _base_ref, base_sha, _pin = self._layout(non_ancestor=False)
+        expected = self._git(root, "rev-parse", f"{base_sha}:scripts/reason_engine.py")
+        open_gate_seal(root)
+        try:
+            self.assertEqual(engine_blob_sha(root, base_sha), expected)
+        finally:
+            close_gate_seal()
 
 
 if __name__ == "__main__":
