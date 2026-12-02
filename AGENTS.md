@@ -11,7 +11,7 @@ Second Brain is the owner's personal knowledge vault plus a deep reasoning engin
 ## 3. Hard rules (never break)
 - **"Verified"** means ONLY a deterministic parse with a certificate an independent checker re-validates. Model output, and code that merely passes supplied tests, is at most "supported" or "likely".
 - Test only on a COPY of the owner's real vault. Never touch the original.
-- Never merge. The owner decides every merge. Never force-push or rewrite history.
+- Never force-push or rewrite history. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. Other bots still never merge.
 - No item-specific rules or keyword lists to pass a test; every new rule gets a generated family test with must-not-fire neighbours, in both SymPy modes.
 - Never edit gates, frozen ids, the harness, the scorer, pinned environments or sealed data.
 - Never claim a number you didn't measure on the final commit, with the exact command shown.
@@ -51,12 +51,38 @@ ENFORCEMENT IS UNVERIFIED: nothing in this repo enforces R2-R7. The laptop watch
 Only after R1-R5 pass: take the top OPEN task, never take `gork-only` tasks, claim it only with a CLAIMED line in STATUS.md (R7, never a commit to master), and re-read this file and the queue from origin/master before every task.
 Live status is mandatory: push a STATUS.md line to branch `antigravity/status` at the start of every task, after every meaningful step, and at least every 10 minutes (format and rules in buildlog/ANTIGRAVITY-LOOP-GOAL.md). gork can't see your screen; this file is the only way it knows what you're doing. Push your work branch after every step too.
 
+## 7. Risk Gate
+The owner asked on 2 Dec 2026 at 23:14 NZ for a risk-assessment bot that stops very risky actions before they run. The Brain Red-team bot (agent id 37b9b8cf) holds this role, alongside its red-team work.
+
+Before execution, every bot (the coordinator gork included) must send the Risk Gate any risky Second Brain action:
+- merges to master;
+- PINNED_HARNESS_SHA or tag changes;
+- branch protection or required-check changes;
+- the held-out set, seed, signing key or owner-approvals;
+- the sealed holdout run;
+- anything touching the live vault (not a copy);
+- force-push or deletes;
+- secrets;
+- QUEUE.md or loop-allowlist changes that widen what the laptop agent (Antigravity) may run.
+
+The Risk Gate answers in one line: GO, GO-WITH-CHANGES <what>, or STOP <reason>. If the Risk Gate doesn't answer, the default is WAIT; never proceed without a GO. A GO is 'no objection': under the WAIT default it is required but never sufficient. An in-scope action also needs the Overseer's ruling, and the Risk Gate never approves alone and never overrides a FAILED or INCONCLUSIVE.
+
+STOP is only for actions very likely to fail or cause real damage: data loss, live-vault writes, exposed secrets, irreversible breakage, or gaming the tests. Not for style or minor risk.
+
+A STOP is binding: the action doesn't run until it's fixed and re-checked. Log each STOP with `python3 buildlog/tools/buildlog.py add` (copy buildlog/templates/entry-template.json): area `process`, verdict `FAILED`, claim_status `UNVERIFIED`, the STOP reason in `why`, and measured.command `NONE: risk-gate STOP`. Supported areas include `process`; supported verdicts are WORKED, FAILED, and INCONCLUSIVE.
+
+The Risk Gate checks risk, not quality. gork merges only on an Overseer WORKED for the exact head sha AND no Risk Gate STOP; any new commit needs a new verdict. The Risk Gate can't risk-check its own PRs. Those go to the Overseer alone.
+
+From 2 Dec 2026, only gork executes these items, and only on an Overseer ruling plus no Risk Gate STOP: merges to master, PINNED_HARNESS_SHA or pin-tag changes, branch protection or required checks, the held-out set, seed, signing key or owner-approvals, the sealed holdout run, the live vault, force-push or deletes, secrets, and QUEUE.md or loop-allowlist widening. The laptop agent (Antigravity queue loop) still refuses every listed item. Holdout results are labelled "bot-controlled holdout".
+
+The red-team standing attack list also covers "a bot tampering with the held-out set, seed or pin" and "a laptop agent running OPEN tasks unattended".
+
 ---
 # AGENTS-READ-FIRST: mandatory protocol for any AI working on Second Brain
 
 Drop-in: copy this file to the repo root as `AGENTS.md`, and to `.cursor/rules/buildlog.mdc` (add front-matter `alwaysApply: true`). Paths below are relative to `buildlog/`.
 
-You are building a personal "second brain" for one owner. It runs mostly on **hermes3:3b on a Windows laptop (CPU)** and must stay model-agnostic. The owner is a fabricator, not a coder. Explain results in plain words, and never merge anything: **merging is the owner's decision.**
+You are building a personal "second brain" for one owner. It runs mostly on **hermes3:3b on a Windows laptop (CPU)** and must stay model-agnostic. The owner is a fabricator, not a coder. Explain results in plain words. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. Other bots still never merge.
 
 ## 0. Non-negotiable rules
 - **R1 Verified.** `verified=True` only for a deterministic parse plus a certificate that an independent, engine-free checker re-validated. Model output, code that passed tests, solver output, and memory text are at most `supported` or `likely`. Never ship a path that breaks this.
@@ -106,7 +132,7 @@ WHAT I DID NOT DO / COULD NOT MEASURE:
 ```
 
 ## 6. Never
-- Never merge, force-push, or change branch protection. The owner merges.
+- Never force-push. Merges and branch protection are not the owner's to do. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP. The laptop agent still refuses them. For a merge, the Overseer ruling is WORKED for the exact head sha. Silence from the Risk Gate is WAIT, never a go.
 - Never write into the harness, scorer, pinned environment, frozen suites, or recall floor from engine code.
 - Never edit gates, frozen ids, or sealed data in the same PR as engine changes.
 - Never call a model's own self-check "verification".
