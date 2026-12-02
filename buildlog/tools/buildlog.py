@@ -3,6 +3,7 @@
 
   python tools/buildlog.py check            # validate every entry + the hash chain
   python tools/buildlog.py add entry.json   # append one new entry (fills id, prev_hash, hash)
+  python tools/buildlog.py add --from-draft buildlog/ledger-drafts/Q-1-slug.json
   python tools/buildlog.py render           # rebuild LEDGER.md from ledger/entries.jsonl
   python tools/buildlog.py search WORD...   # find prior attempts before you start
 
@@ -11,11 +12,16 @@ entry, append a new one with "supersedes": "L-00NN" and explain why.
 Each entry carries the sha256 of the previous entry, so any edit or deletion
 breaks `check`.
 """
-import hashlib, json, sys, pathlib, datetime
+import hashlib, json, re, sys, pathlib, datetime
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "ledger" / "entries.jsonl"
 OUT = ROOT / "LEDGER.md"
+DRAFT_DIR = ROOT / "ledger-drafts"
+DRAFT_KEYS = {"author", "date", "area", "hypothesis", "tried", "measured", "result",
+              "verdict", "why", "do_not_retry_unless", "evidence", "claim_status", "supersedes"}
+KEEPER = "Ledger Keeper"
+_MD_BREAK = re.compile(r"(?m)^\s*#|\||<\s*/?\s*[A-Za-z][^>\n]*>")
 
 VERDICTS = {"WORKED", "FAILED", "INCONCLUSIVE"}
 CLAIM = {"REPRODUCED", "UNVERIFIED"}
@@ -91,17 +97,49 @@ def check(entries=None):
             print(f"{e.get('id', '?')}: {err}")
             bad += 1
         prev = e.get("hash", "")
+    for msg in _draft_hits(entries):
+        print(msg)
+        bad += 1
     print(f"{len(entries)} entries, {bad} problems")
     return bad == 0
 
 
-def add(path):
-    entries = load()
-    if not check(entries):
-        sys.exit("ledger is broken; fix the chain before adding")
-    e = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+def _qid(name):
+    m = re.match(r"(Q-\d+)", name)
+    return m.group(1) if m else None
+
+
+def _has_qid(e, qid):
+    if e.get("queue_id") == qid:
+        return True
+    blob = json.dumps(e, ensure_ascii=False)
+    return re.search(r"(?<![A-Za-z0-9])" + re.escape(qid) + r"(?!\d)", blob) is not None
+
+
+def _strings(v):
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from _strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from _strings(x)
+
+
+def _draft_hits(entries):
+    if not DRAFT_DIR.is_dir():
+        return []
+    hits = []
+    for p in sorted(DRAFT_DIR.glob("Q-*.json")):
+        qid = _qid(p.name)
+        if qid and any(_has_qid(e, qid) for e in entries):
+            hits.append(f"{p.name}: {qid} already has a ledger entry")
+    return hits
+
+
+def _commit(e, entries):
     e["id"] = f"L-{len(entries) + 1:04d}"
-    e.setdefault("date", datetime.datetime.now().astimezone().isoformat(timespec="minutes"))
     e["prev_hash"] = entries[-1]["hash"] if entries else "GENESIS"
     e["hash"] = ""
     e["hash"] = h(e)
@@ -110,7 +148,50 @@ def add(path):
         sys.exit("not added:\n  " + "\n  ".join(errs))
     with open(LEDGER, "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
-    print(f"added {e['id']}")
+    return e["id"]
+
+
+def add_from_draft(path):
+    p = pathlib.Path(path).resolve()
+    qid = _qid(p.name)
+    if DRAFT_DIR.resolve() not in p.parents or p.suffix.lower() != ".json" or not qid:
+        sys.exit("not added: draft must be Q-<id>-*.json inside ledger-drafts")
+    entries = load()
+    if any(_has_qid(e, qid) for e in entries):
+        sys.exit(f"not added: {qid} already has a ledger entry")
+    if not check(entries):
+        sys.exit("ledger is broken; fix the chain before adding")
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as ex:
+        sys.exit(f"not added: {ex}")
+    if not isinstance(raw, dict):
+        sys.exit("not added: draft must be a JSON object")
+    bad = sorted(set(raw) - DRAFT_KEYS)
+    if bad:
+        sys.exit("not added: unknown field " + ",".join(bad))
+    e = {k: v for k, v in raw.items() if k not in ("author", "date")}
+    claim, verdict = str(e.get("claim_status", "")), str(e.get("verdict", ""))
+    if claim != "UNVERIFIED" or verdict not in ("FAILED", "INCONCLUSIVE"):
+        sys.exit("not added: draft cannot claim WORKED, REPRODUCED or VERIFIED")
+    if any(_MD_BREAK.search(s) for s in _strings(e)):
+        sys.exit("not added: markdown break in a text field")
+    e["author"] = KEEPER
+    e["date"] = datetime.datetime.now().astimezone().isoformat(timespec="minutes")
+    e["queue_id"] = qid
+    added = _commit(e, entries)
+    render()
+    p.unlink()
+    print(f"added {added} from draft")
+
+
+def add(path):
+    entries = load()
+    if not check(entries):
+        sys.exit("ledger is broken; fix the chain before adding")
+    e = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    e.setdefault("date", datetime.datetime.now().astimezone().isoformat(timespec="minutes"))
+    print(f"added {_commit(e, entries)}")
     render()
 
 
@@ -157,6 +238,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] == "check":
         sys.exit(0 if check() else 1)
+    elif a[0] == "add" and len(a) == 3 and a[1] == "--from-draft":
+        add_from_draft(a[2])
     elif a[0] == "add" and len(a) == 2:
         add(a[1])
     elif a[0] == "render":

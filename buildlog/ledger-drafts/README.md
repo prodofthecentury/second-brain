@@ -10,4 +10,4 @@ The file uses the same fields as `buildlog/templates/entry-template.json`. It ha
 
 `python buildlog/tools/buildlog.py check` does not read this folder. It only reads `buildlog/ledger/entries.jsonl`.
 
-The Brain Ledger Keeper assigns the id and the chain at merge time: run `python buildlog/tools/buildlog.py add` on the draft (the tool fills `id`, `prev_hash` and `hash`, then rewrites `LEDGER.md`), then delete the draft in that same commit. One draft becomes one chain entry. The handoff is in `buildlog/BOTS.md`, section 5.
+The Brain Ledger Keeper assigns the id and the chain at merge time with `python buildlog/tools/buildlog.py add --from-draft` on that file only. Plain `add` must not be used on a draft. The tool fills `id`, `prev_hash` and `hash`, forces the author and the date, refuses WORKED, REPRODUCED and VERIFIED, rewrites `LEDGER.md`, and deletes the draft. One draft becomes one chain entry. The handoff is in `buildlog/BOTS.md`, section 5.
