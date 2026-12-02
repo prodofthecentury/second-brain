@@ -155,6 +155,32 @@ Indicative only. Not a loop task, and not authorized by this file.
 2. **C would wait until a separate non-admin machine account, or a GitHub App, and a ruleset exist.** That writer would have repository write access, a ruleset covering refs other than the `antigravity/` namespace with no bypass for that actor, a pull-request requirement on master, and the workflow scope withheld. Describing that end state is not a request to create the account or the ruleset. Any later check of that boundary is out of band. Doing it as the loop identity would contradict R7. This file does not authorize that check, and it does not authorize redoing the Q-001 batch. "Owner steps" is not a gate: on 2 Dec 2026 at 23:11 NZDT the owner delegated branch protection and merges to the bots, with the Overseer's verdict as the gate.
 3. **A stays killed as a standalone fix.** A hardened form could be considered only as an add-on to B: an owner-signed tip, checked inside the runner, with the three residual acceptances and the web-UI merge refusal either fixed or explicitly accepted under the Overseer's verdict. If revocation were ever part of that add-on, it would be removal of the key line or a revocation file, not a `valid-before` date.
 
+## 6. Later lesson: naming the head when merging (PR #21)
+
+As of 2 Dec 2026, master `96aacd47` (PR #21) adds two lines to `buildlog/playbooks/agent-without-connector.md`. Gork reported that a wrong sha was named and GitHub's head-sha guard refused the merge with HTTP 409. The lines say the sha should be the exact full head read from the PR, not a guess or a shortened value. This subsection describes that lesson. It is not a merge procedure, and this file does not authorize a merge.
+
+**Why the guessed sha failed.** The guard compares the sha the caller names with the pull request's current head. A guessed or shortened value is not that head, so the merge is refused. The hidden assumption is that the agent already knows the full head and does not need to read it from the PR.
+
+**What the lesson protects against.** The sha guard is an optimistic-concurrency check. The merge is accepted only when the named sha is still the head. That stops merging a head the reviewer never saw, when the caller is still naming an earlier sha and the head has since moved, and it stops a guessed sha outright.
+
+**What would still break it.** The recorded lesson takes the sha from a fresh read of the PR. Reading that sha after the review, rather than taking it from the verdict, names whatever the head is at read time, which may be a commit the reviewer never saw. The same gap exists when the verdict is for a different sha than the one that is read. A push that lands in between either leaves the named sha stale, so the guard refuses, or, if the sha is read again after the push, names the new unreviewed head.
+
+**Alternatives.** Descriptions for the Overseer, the Builder, and the Risk Gate. Not authorized by this file. Neither is a step list.
+
+**D. The merge sha is the verdict line, and is not read from the PR separately.** The full sha would be the characters on the Overseer's WORKED verdict, unchanged, and would not be read again from the live pull request.
+- (+) The commit named is the commit the verdict named, not a later head.
+- (−) A later commit on the same branch waits for a new verdict. The copy has to be the full line; a shortened or retyped value is the guessed-sha failure again.
+- What a test would measure: whether the sha offered for the merge is character-identical to the sha written on the WORKED verdict, and whether a live head that differs from that verdict stays unmerged.
+- PASS: the offered sha matches the verdict line exactly, and a differing head is not merged.
+- KILL: the sha is taken from the live pull request, or a shortened or guessed sha is accepted.
+
+**E. A required check or ruleset binds the approval to the head commit.** The platform would refuse the merge unless a status check or a review approval is attached to that same commit.
+- (+) The control is not a sentence in the playbook. An approval of an older commit does not cover a newer head.
+- (−) It depends on a ruleset or a required check that the merging actor cannot bypass. It records that some check passed on the head, not which sha the Overseer's verdict named.
+- What a test would measure: whether a head with no passing check or approval on that commit can be merged, and whether an approval recorded on an earlier commit still satisfies a newer head.
+- PASS: the merge is refused unless the check or approval is for the current head, and an approval of a parent commit does not carry forward.
+- KILL: a newer head merges on an older commit's approval, or the actor can bypass the rule.
+
 ## Not done
 
 - No ledger entry: a docs analysis adds no measurement. As of 2 Dec 2026 ~22:45 NZDT, a new L-id on this branch would have collided with PR #14's L-0025 for the reason in section 0. That collision is being renumbered. This PR still adds no ledger entry.
