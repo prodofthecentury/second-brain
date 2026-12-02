@@ -18,6 +18,12 @@ Second Brain is the owner's personal knowledge vault plus a deep reasoning engin
 - Knowledge packs: defensive security only, nothing classified, no illegal how-to.
 - Memory never uses online models.
 
+Before saying a normal task can't be done, search buildlog/playbooks and the ledger (`python buildlog/tools/buildlog.py search <idea>`) for an existing workaround.
+
+Do not search for, invent, or use a workaround for safety checks, owner approvals, sign-in or permission blocks, or owner-only actions (held-out set, secret seed, PINNED_HARNESS_SHA, branch protection, signing key / owner-approvals.json, merges). Those stay "can't" until the owner does them.
+
+After a new workaround, draft a playbook (problem, dead ends, solution, outcome) as UNVERIFIED/PENDING. It is not proven until the Overseer reviews it and a different bot reproduces it.
+
 ## 4. How work is done here
 Every change is one bet: write a hypothesis card with its pass/fail tests BEFORE code (buildlog/templates/hypothesis-card.md), make the smallest PR, measure with a fixed command, then it is attacked by the Red-team and reviewed by the Brain Overseer (which rejects by default). At most 2 fix rounds per bet; then log it FAILED and move on. Current step and exit tests are in buildlog/PLAN.md. Other AIs (gork's bots: Overseer, Builder, Red-team, Measurer, Ledger Keeper) work on this same repo, so pull first and don't redo work already in progress on open PRs.
 
@@ -25,7 +31,24 @@ Every change is one bet: write a hypothesis card with its pass/fail tests BEFORE
 Before starting: read buildlog/AGENTS-READ-FIRST.md, buildlog/known-dead-ends.md, buildlog/proven-patterns.md, and search the ledger (`python buildlog/tools/buildlog.py search <idea>`). After EVERY attempt, win or fail: `python buildlog/tools/buildlog.py add`. Never edit or delete ledger entries; corrections are new entries with "supersedes". Mark your own numbers UNVERIFIED.
 
 ## 6. Work queue
-Tasks for Antigravity and other outside AIs live in buildlog/QUEUE.md. gork keeps it topped up. Take the top OPEN task, claim it in a commit first, never take `gork-only` tasks, and re-read this file and the queue before every task, because rules and tasks get added while you work.
+Tasks for Antigravity and other outside AIs live in buildlog/QUEUE.md. gork keeps it topped up.
+
+OWNER RISK ACCEPTANCE (2 Dec 2026, 22:14 NZDT; the owner's decision, relayed by gork; it takes effect only if the owner merges this PR). This is the owner's accepted deviation from the Brain Overseer's P0 list, not an Overseer approval: Antigravity may run any OPEN queue task without per-item owner approval. The owner accepts the risk that anyone who can land a commit on master can queue work for the laptop. Every REQUIRED step below still applies, and owner-only items stay forbidden.
+
+REQUIRED steps (not optional; if any one cannot be done, do not run the loop):
+- R1 (owner step, before the loop ever runs): branch protection is on for `master`, so only owner-merged PRs can change buildlog/QUEUE.md or buildlog/loop-allowlist.txt. If `master` is not protected, do not run the loop.
+- R2 (before every task and every step): if `buildlog/HALT` exists, in the working tree or in `git show origin/master:buildlog/HALT`, stop at once, write a HALTED line to STATUS.md, and do nothing else.
+- R3 (before every task): read tasks only from origin/master: `git fetch origin master` then `git show origin/master:buildlog/QUEUE.md`. Never use a bare `git pull` to get tasks.
+- R4 (before every task): read `git show origin/master:buildlog/loop-allowlist.txt` and check the task against it. Refuse anything not on it: write STATUS BLOCKED "not on allowlist" and skip the task.
+  Script rule for laptop-measure (R4): long term, tools/measure_laptop.py is Overseer-reviewed and merged to master, buildlog/loop-allowlist.txt pins its sha256, and the laptop checks that hash against `git show origin/master:tools/measure_laptop.py` before every run and refuses on a mismatch. Until then, Q-001 may run only a copy the laptop agent wrote locally itself in that same session, never one fetched from any remote branch (antigravity/* is unprotected).
+  Script rule for benchmark-local and test-vault-copy (R4): run only from a clean, detached checkout of origin/master (`git worktree add --detach <tmp> origin/master`, run there, then `git worktree remove <tmp>`), never from the task branch or main working tree.
+- R5 (before every task): refuse owner-only items (held-out set, secret seed, PINNED_HARNESS_SHA, branch protection, signing key / owner-approvals.json, merges). Stop and wait for the owner on any owner-only or approval step.
+- R6 (every commit): no secrets, tokens, vault paths or held-out material in STATUS, QUEUE or any public branch; check `git diff --cached --stat` first.
+- R7 (always): claims go only as CLAIMED lines in STATUS.md on `antigravity/status`. The laptop never pushes to `master`; work goes on feature branches and PRs.
+
+ENFORCEMENT IS UNVERIFIED: nothing in this repo enforces R2-R7. The laptop watcher/loop runs outside the repo and has not been inspected, so R2-R7 are instructions, not proven controls. They stay UNVERIFIED until the owner or a second reader inspects the watcher (or it is committed to this repo) and confirms each one.
+
+Only after R1-R5 pass: take the top OPEN task, never take `gork-only` tasks, claim it only with a CLAIMED line in STATUS.md (R7, never a commit to master), and re-read this file and the queue from origin/master before every task.
 Live status is mandatory: push a STATUS.md line to branch `antigravity/status` at the start of every task, after every meaningful step, and at least every 10 minutes (format and rules in buildlog/ANTIGRAVITY-LOOP-GOAL.md). gork can't see your screen; this file is the only way it knows what you're doing. Push your work branch after every step too.
 
 ---
@@ -87,6 +110,7 @@ WHAT I DID NOT DO / COULD NOT MEASURE:
 - Never write into the harness, scorer, pinned environment, frozen suites, or recall floor from engine code.
 - Never edit gates, frozen ids, or sealed data in the same PR as engine changes.
 - Never call a model's own self-check "verification".
+- Never run the Antigravity queue loop without the REQUIRED steps R1-R7 in §6 Work queue.
 
 ## Speed and reliability (all AIs)
-Search the build log and dead-ends before coding; one task per small PR; timebox at 2 fix rounds then log FAILED and move on; run tests before every push and paste the exact command and result; never block on the owner (write the question to buildlog/open-questions.md and take the next task); never force-push or touch another AI's branch; never commit vault data or secrets; record versions and machine specs with every measurement; after any restart, pull and resume from STATUS.md. Full list in buildlog/ANTIGRAVITY-LOOP-GOAL.md.
+Search the build log and dead-ends before coding; one task per small PR; timebox at 2 fix rounds then log FAILED and move on; run tests before every push and paste the exact command and result; Stop and wait for the owner on any owner-only or approval step; never force-push or touch another AI's branch; never commit vault data or secrets; record versions and machine specs with every measurement; after any restart, do R2 and R3 (fetch, never a bare pull for tasks) and resume from STATUS.md. Full list in buildlog/ANTIGRAVITY-LOOP-GOAL.md.

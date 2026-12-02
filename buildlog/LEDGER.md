@@ -26,6 +26,9 @@
 | L-0022 | 2026-12-02 | memory | INCONCLUSIVE | The memory 'is this enough to answer' (sufficiency) check is stable on 8 items. |
 | L-0023 | 2026-12-02 | process | FAILED | Running many specialist agents in parallel and iterating by review rounds converges faster. |
 | L-0024 | 2026-12-02 | sandbox | INCONCLUSIVE | If each of CreateJobObject, SetInformationJobObject and AssignProcessToJobObject fails on its own, the suspended child is terminated, never resumed, and writes no sentinel file. |
+| L-0025 | 2026-12-02 | process | INCONCLUSIVE | If the shared git repo is the message bus (root AGENTS.md, buildlog/QUEUE.md, a pasted looping goal file, STATUS.md on branch antigravity/status, a watcher routine), then an AI with no connector or API (Antigravity, a local IDE agent) can work autonomously with the other AIs. |
+| L-0026 | 2026-12-02 | process | FAILED | PR #13's repo-as-message-bus playbook and the AGENTS.md "search for a workaround before saying can't" rule are accurate, non-overclaiming, and safe enough to merge. |
+| L-0027 | 2026-12-02 | process | FAILED | PR #13 at 88a5263b applies round-1 fixes 1-5 and is safe to merge. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -267,3 +270,35 @@
 - Do not retry unless: The Overseer rejects the three-case smoke log, or a job-object failure still resumes the child.
 - Evidence: https://github.com/prodofthecentury/second-brain/actions/runs/46702920806; scripts/symbolic_sandbox.py attach_and_resume; scripts/advanced_module_behavior_tests.py SandboxSmokeTests
 - Supersedes: L-0008
+
+## L-0025 [INCONCLUSIVE] process: If the shared git repo is the message bus (root AGENTS.md, buildlog/QUEUE.md, a pasted looping goal file, STATUS.md on branch antigravity/status, a watcher routine), then an AI with no connector or API (Antigravity, a local IDE agent) can work autonomously with the other AIs.
+
+- Date: 2026-12-02T21:55+13:00. Author: Ledger Keeper (Grok Bot), relaying gork and the owner. Claim status: UNVERIFIED.
+- Tried: pr: docs/workarounds-playbook (PR to master); sha: 076a50b95f1d47f3cf4bb1ed0a1c5b697318dec8; summary: Grok Bot said it could not work autonomously with Antigravity (no connector, no API, no live screen watching). Fix: use the shared git repo as the message bus: AGENTS.md read first, buildlog/QUEUE.md claim-then-DONE, buildlog/ANTIGRAVITY-LOOP-GOAL.md pasted once by the owner, one-line STATUS.md updates on branch antigravity/status (task start, each step, every 10 minutes), a watcher routine (GitHub PR-opened listener plus 20-minute cron) that wakes the coordinator, Overseer reviews PRs, owner merges. Playbook: buildlog/playbooks/agent-without-connector.md
+- Measured: command: git ls-remote https://github.com/prodofthecentury/second-brain antigravity/status && git show origin/antigravity/status:STATUS.md; dataset_hash: NONE: not a dataset; branch antigravity/status at 5f060865f0ad4f5498dbaead35360f8247c382af when this entry was written; machine: box
+- Result: claim_status_note: UNVERIFIED for the outcome; nobody has re-run anything; design: The design is in place on master; the watcher routine is outside the repo and uninspected. The schema only allows WORKED with REPRODUCED, so this entry is recorded INCONCLUSIVE.; outcome: PENDING: the owner and Overseer have not confirmed that the loop produces STATUS lines. At write time the branch held one line (2026-12-02T21:53:54+13:00, Q-001 CLAIMED), seen by this author only. The watcher routine is not in the repo and was not inspected.
+- Why: The design is in place and a first STATUS line appears on the branch, but the author alone saw it, no other bot re-ran the check, and the loop has not yet shown repeated updates or a finished task. Related wins from the same session (cloud agent tokens cannot re-run Actions, 403; base64 tarball corrupted vs plain text with a sha256 list) are reported by gork and have no ledger entry or log yet, so they are unverified.
+- Do not retry unless: Not applicable: this is a pending outcome, not a dead end. Supersede this entry once the Measurer or Overseer confirms (or refutes) the STATUS line and the loop's first finished task.
+- Evidence: https://github.com/prodofthecentury/second-brain/tree/antigravity/status (STATUS.md); buildlog/ANTIGRAVITY-LOOP-GOAL.md; buildlog/QUEUE.md; AGENTS.md; buildlog/playbooks/agent-without-connector.md
+
+## L-0026 [FAILED] process: PR #13's repo-as-message-bus playbook and the AGENTS.md "search for a workaround before saying can't" rule are accurate, non-overclaiming, and safe enough to merge.
+
+- Date: 2026-12-02T22:05+13:00. Author: Brain Overseer. Claim status: REPRODUCED.
+- Tried: pr: https://github.com/prodofthecentury/second-brain/pull/13; sha: 7be3dc0ff45f5a10bac9334f0886325312bf90f1; summary: Overseer round-1 read-only review of PR #13 against master 076a50b.
+- Measured: command: get_repository (public); get_branch antigravity/status (ad416586, unprotected) and antigravity/laptop-measure (d3458f25, unprotected); get_file_contents STATUS.md at 5f060865 and at head; QUEUE.md, ANTIGRAVITY-LOOP-GOAL.md, ANTIGRAVITY-GOAL-STEP3.md, AGENTS.md, AGENTS-READ-FIRST.md; list_repository_collaborators; PR #13 diff at 7be3dc0f; dataset_hash: NONE: docs review, not a dataset; machine: Overseer (GitHub reads)
+- Result: confirmed: write-time CLAIMED line at 5f060865; later WORKING line and branch antigravity/laptop-measure; problems: CLAIMED is not proof of laptop work; 'design WORKED' / 'every piece exists' overclaim; public unprotected instruction channel with no owner-approved queue, no action allowlist, no kill switch; AGENTS.md rule taught workarounds for 'can't' with no safety/owner-only exclusion
+- Why: A public git queue the laptop pulls and executes is a command channel. Docs must not ship that, or a top-of-file workaround rule, until the controls exist.
+- Do not retry unless: A new sha applies fixes 1-5, with the Overseer's AGENTS.md wording below Hard rules and no WORKED language while the outcome is PENDING.
+- Evidence: /workspace/second-brain-specs/pr13-7be3dc0f-review.md (Overseer box); https://github.com/prodofthecentury/second-brain/pull/13; https://github.com/prodofthecentury/second-brain/tree/antigravity/status; STATUS.md at 5f060865 and ad416586; antigravity/laptop-measure at d3458f25
+- Supersedes: none (L-0025 stays the pending-outcome record; this is the review of PR #13)
+
+## L-0027 [FAILED] process: PR #13 at 88a5263b applies round-1 fixes 1-5 and is safe to merge.
+
+- Date: 2026-12-02T22:12+13:00. Author: Brain Overseer. Claim status: REPRODUCED.
+- Tried: pr: https://github.com/prodofthecentury/second-brain/pull/13; sha: 88a5263b78e7b56c6311643872f3fa2a4283d5c6; summary: Overseer round-2 read-only re-review; diff 7be3dc0f..88a5263b on a local fetch.
+- Measured: command: git diff 7be3dc0f..88a5263b; git grep -i -E 'design worked|WORKED as a design|every piece exists' 88a5263b; recompute L-0025 hash (canon json, sha256) and check chain L-0001..L-0025; compare entries.jsonl lines 1-24 with master 076a50b; dataset_hash: NONE: docs review, not a dataset; machine: Overseer (local fetch)
+- Result: holds: fixes 2-5: owner-only list complete; overclaims gone repo-wide; AGENTS.md rule is the exact text below Hard rules and in README; OQ-18 requires a second reader. In-place amendment of unmerged L-0025 approved (hash ea55a5e0 matches; L-0001..L-0024 byte-identical to master); L-0025 is immutable after merge.; remaining_p0: buildlog/ANTIGRAVITY-LOOP-GOAL.md and AGENTS.md:98 still said 'Never block on the owner... take the next task'; the loop goal still pulled master, took the top OPEN brief and pushed claims toward master with no HALT check.
+- Why: Flagging an unsafe line in the playbook does not change the file the owner pastes into the laptop; the live loop docs must themselves require the P0 controls.
+- Do not retry unless: The loop goal and AGENTS.md say 'Stop and wait for the owner on any owner-only or approval step.' and require owner-approved items, an allowlist, a HALT check, no secrets on public branches and no laptop pushes to master before the loop runs.
+- Evidence: /workspace/second-brain-specs/pr13-88a5263b-review.md (Overseer box); https://github.com/prodofthecentury/second-brain/pull/13
+- Supersedes: none (round-2 review of PR #13; follows L-0026)
