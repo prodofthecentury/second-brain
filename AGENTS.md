@@ -51,6 +51,32 @@ ENFORCEMENT IS UNVERIFIED: nothing in this repo enforces R2-R7. The laptop watch
 Only after R1-R5 pass: take the top OPEN task, never take `gork-only` tasks, claim it only with a CLAIMED line in STATUS.md (R7, never a commit to master), and re-read this file and the queue from origin/master before every task.
 Live status is mandatory: push a STATUS.md line to branch `antigravity/status` at the start of every task, after every meaningful step, and at least every 10 minutes (format and rules in buildlog/ANTIGRAVITY-LOOP-GOAL.md). gork can't see your screen; this file is the only way it knows what you're doing. Push your work branch after every step too.
 
+## 7. Risk Gate
+The owner asked on 2 Dec 2026 at 23:14 NZ for a risk-assessment bot that stops very risky actions before they run. The Brain Red-team bot (agent id 37b9b8cf) holds this role, alongside its red-team work.
+
+Before execution, every bot (the coordinator gork included) must send the Risk Gate any risky Second Brain action:
+- merges to master;
+- PINNED_HARNESS_SHA or tag changes;
+- branch protection or required-check changes;
+- the held-out set, seed, signing key or owner-approvals;
+- the sealed holdout run;
+- anything touching the live vault (not a copy);
+- force-push or deletes;
+- secrets;
+- QUEUE.md or loop-allowlist changes that widen what the laptop agent (Antigravity) may run.
+
+The Risk Gate answers in one line: GO, GO-WITH-CHANGES <what>, or STOP <reason>. If the Risk Gate doesn't answer, the default is WAIT; never proceed without a GO.
+
+STOP is only for actions very likely to fail or cause real damage: data loss, live-vault writes, exposed secrets, irreversible breakage, or gaming the tests. Not for style or minor risk.
+
+A STOP is binding: the action doesn't run until it's fixed and re-checked. Each STOP is logged in the buildlog ledger, as a row in the "Risk Gate STOPs" table at the end of buildlog/LEDGER.md. That table is hand-kept. `python buildlog/tools/buildlog.py render` rewrites LEDGER.md from ledger/entries.jsonl and drops the table, so paste it back after a render.
+
+The Risk Gate checks risk, not quality. The Overseer's WORKED verdict stays the quality and merge gate. The Risk Gate can't risk-check its own PRs. Those go to the Overseer alone.
+
+Owner approvals are delegated to the bots from 2 Dec 2026, so holdout results are labelled "bot-controlled holdout".
+
+The red-team standing attack list also covers "a bot tampering with the held-out set, seed or pin" and "a laptop agent running OPEN tasks unattended".
+
 ---
 # AGENTS-READ-FIRST: mandatory protocol for any AI working on Second Brain
 
