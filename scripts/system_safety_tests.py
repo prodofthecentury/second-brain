@@ -2587,6 +2587,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "release_and_benchmark_tests",
             "live_runtime_integration_tests",
             "scale_benchmark_1500",
+            "measure_laptop_guards",
         }
         self.assertEqual(suite_ids, expected_suites)
         for _sid, _desc, cmd_args in test_all.SUITES:

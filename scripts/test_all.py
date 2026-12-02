@@ -273,6 +273,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "End-to-end vault intake, grounding, lexical & dense recall smoke test (scripts/smoke_test.py)",
         (str(SCRIPTS_DIR / "smoke_test.py"),),
     ),
+    (
+        "measure_laptop_guards",
+        "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
+    ),
 )
 
 

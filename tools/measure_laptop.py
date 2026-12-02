@@ -7,7 +7,7 @@ Subprocesses: ollama --version, ollama ps, ollama list. Nothing else.
 """
 from __future__ import annotations
 
-import argparse, datetime, hashlib, json, math, os, pathlib, platform
+import argparse, datetime, hashlib, json, math, os, pathlib, platform, shutil, struct
 import statistics, subprocess, sys, threading, time, urllib.error, urllib.request
 from zoneinfo import ZoneInfo
 
@@ -15,7 +15,9 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 MEASUREMENTS_DIR = REPO_ROOT / "buildlog" / "measurements"
 OLLAMA_URL = "http://127.0.0.1:11434"
 GEN_MODEL, EMBED_MODEL = "hermes3:3b", "nomic-embed-text"
-N_TRIALS = 20
+N_TRIALS = 30
+N_ONNX_TRIALS = 40
+_RELATION_PROCESSOR_CORE = 0
 VAULT_COPY_MARKER = ".sb-vault-copy"
 _ALLOWED_HTTP = {"/api/tags", "/api/ps", "/api/generate", "/api/embed"}
 _ALLOWED_OLLAMA = (("ollama", "--version"), ("ollama", "ps"), ("ollama", "list"))
@@ -46,9 +48,39 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError(f"refusing Ollama redirect to {newurl}")
 
 
+def path_key(value: str | pathlib.Path) -> str:
+    """Case-folded path key. Windows-style paths that differ only in case compare equal."""
+    text = str(value).strip().replace("\\", "/")
+    if len(text) >= 2 and text[1] == ":" and text[0].isalpha():
+        parts: list[str] = []
+        for part in text[2:].split("/"):
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if parts:
+                    parts.pop()
+                continue
+            parts.append(part)
+        return (text[0] + ":/" + "/".join(parts)).casefold()
+    expanded = os.path.expanduser(text)
+    if not os.path.isabs(expanded):
+        expanded = os.path.abspath(expanded)
+    return os.path.normpath(expanded).replace("\\", "/").casefold()
+
+
+def same_path(left: str | pathlib.Path, right: str | pathlib.Path) -> bool:
+    return path_key(left) == path_key(right)
+
+
+def path_contains(parent: str | pathlib.Path, child: str | pathlib.Path) -> bool:
+    """True when child is strictly inside parent."""
+    parent_key = path_key(parent).rstrip("/")
+    child_key = path_key(child).rstrip("/")
+    return child_key.startswith(parent_key + "/")
+
+
 def _inside(child: pathlib.Path, parent: pathlib.Path) -> bool:
-    c, p = os.path.normcase(str(child)), os.path.normcase(str(parent))
-    return c == p or c.startswith(p + os.sep)
+    return same_path(child, parent) or path_contains(parent, child)
 
 
 def _cycle(items: list[str], n: int, pad: str) -> list[str]:
@@ -62,8 +94,9 @@ def stats_summary(vals: list[float]) -> dict[str, float | int]:
     s = sorted(vals)
     p95_idx = min(len(s) - 1, max(0, math.ceil(0.95 * len(s)) - 1))
     return {
-        "n": len(s), "p50": round(float(statistics.median(s)), 3), "p95": round(float(s[p95_idx]), 3),
-        "mean": round(float(statistics.fmean(s)), 3), "min": round(float(s[0]), 3), "max": round(float(s[-1]), 3),
+        "n": len(s), "p50": round(float(statistics.median(s)), 3),
+        "p95": round(float(s[p95_idx]), 3), "max": round(float(s[-1]), 3),
+        "mean": round(float(statistics.fmean(s)), 3), "min": round(float(s[0]), 3),
     }
 
 
@@ -163,9 +196,64 @@ def get_cpu_info() -> dict[str, str | int | None]:
             pairs.add((phys_id, core_id))
         if pairs:
             physical = len(pairs)
-    if model is None and sys.platform == "win32":
-        model = os.environ.get("PROCESSOR_IDENTIFIER") or None
+    if sys.platform == "win32":
+        win_model, win_cores = windows_cpu_model_and_cores()
+        model = win_model or model
+        physical = win_cores if win_cores is not None else physical
     return {"model": model, "physical_cores": physical, "logical_cores": logical}
+
+
+def count_processor_cores_ex(blob: bytes) -> int | None:
+    """Count RelationProcessorCore records in a GetLogicalProcessorInformationEx buffer.
+
+    Each record starts with Relationship (DWORD) and Size (DWORD). Size covers the whole record.
+    """
+    offset = 0
+    cores = 0
+    if len(blob) < 8:
+        return None
+    while offset + 8 <= len(blob):
+        relationship, size = struct.unpack_from("<II", blob, offset)
+        if size < 8 or offset + size > len(blob):
+            return None
+        if relationship == _RELATION_PROCESSOR_CORE:
+            cores += 1
+        offset += size
+    return cores or None
+
+
+def windows_cpu_model_and_cores() -> tuple[str | None, int | None]:
+    """CPU brand from winreg ProcessorNameString and physical cores from kernel32. No subprocess."""
+    if sys.platform != "win32":
+        return None, None
+    model = None
+    try:
+        import winreg
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+        ) as key:
+            value, _kind = winreg.QueryValueEx(key, "ProcessorNameString")
+        text = str(value).strip()
+        model = text or None
+    except OSError:
+        model = None
+    cores = None
+    try:
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetLogicalProcessorInformationEx.argtypes = [
+            ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong),
+        ]
+        kernel.GetLogicalProcessorInformationEx.restype = ctypes.c_int
+        length = ctypes.c_ulong(0)
+        kernel.GetLogicalProcessorInformationEx(_RELATION_PROCESSOR_CORE, None, ctypes.byref(length))
+        if length.value >= 8:
+            buf = ctypes.create_string_buffer(length.value)
+            if kernel.GetLogicalProcessorInformationEx(_RELATION_PROCESSOR_CORE, buf, ctypes.byref(length)):
+                cores = count_processor_cores_ex(buf.raw[: length.value])
+    except (OSError, AttributeError):
+        cores = None
+    return model, cores
 
 
 def get_os_summary() -> str | None:
@@ -214,11 +302,47 @@ def http_stream_lines(path: str, payload: dict, timeout: float = 180.0):
             yield raw_line
 
 
+def _path_is_cwd_or_inside(path: pathlib.Path) -> bool:
+    cwd = pathlib.Path.cwd()
+    return same_path(path, cwd) or path_contains(cwd, path) or path_contains(REPO_ROOT, path) or same_path(path, REPO_ROOT)
+
+
+def resolve_ollama_executable() -> str | None:
+    """Absolute ollama from PATH, never a cwd-relative or repo-local shadow."""
+    cwd_key = path_key(pathlib.Path.cwd())
+    kept: list[str] = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not entry or entry == os.curdir:
+            continue
+        try:
+            if path_key(entry) == cwd_key:
+                continue
+        except OSError:
+            continue
+        kept.append(entry)
+    found = shutil.which("ollama", path=os.pathsep.join(kept))
+    if not found:
+        return None
+    candidate = pathlib.Path(found)
+    if not candidate.is_absolute():
+        return None
+    try:
+        resolved = candidate.resolve()
+    except OSError:
+        return None
+    if _path_is_cwd_or_inside(resolved):
+        return None
+    return str(resolved)
+
+
 def ollama_cmd(args: tuple[str, ...]) -> str | None:
     if args not in _ALLOWED_OLLAMA:
         raise RuntimeError(f"refusing subprocess: {args}")
+    exe = resolve_ollama_executable()
+    if exe is None:
+        return None
     try:
-        out = subprocess.check_output(list(args), text=True, timeout=10, stderr=subprocess.DEVNULL)
+        out = subprocess.check_output([exe, *args[1:]], text=True, timeout=10, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
     text = out.strip()
@@ -240,7 +364,10 @@ def _sha_from_packed_refs(git_dir: pathlib.Path, ref: str) -> str | None:
 
 def read_git_state(repo: pathlib.Path) -> dict[str, str | None]:
     """Read HEAD from .git files. Dirty stays null (no git subprocess)."""
-    note = "git_dirty is null: not computed without a git subprocess"
+    note = (
+        "git_dirty is null. A clean tree is proved by a detached origin/master worktree, "
+        "and git_sha must equal that origin/master tip."
+    )
     try:
         git_path = repo / ".git"
         if git_path.is_file():
@@ -302,26 +429,55 @@ def require_installed_models() -> None:
         )
 
 
-def resolve_vault_copy(raw: str) -> pathlib.Path:
-    """Resolve symlinks, then refuse in-repo paths and copies with no marker file."""
+def default_installed_vault_dirs() -> list[pathlib.Path]:
+    """Platform vault locations from scripts.config, including an editable checkout.
+
+    config._default_installed_vault() returns None when pyproject.toml exists. The
+    wheel default (%LOCALAPPDATA%\\SecondBrain\\brain, or the XDG/macOS equivalent)
+    is still a live vault and must be refused.
+    """
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home() / "AppData" / "Local")
+        return [pathlib.Path(base) / "SecondBrain" / "brain"]
+    if sys.platform == "darwin":
+        return [pathlib.Path.home() / "Library" / "Application Support" / "SecondBrain" / "brain"]
+    base = os.environ.get("XDG_DATA_HOME") or str(pathlib.Path.home() / ".local" / "share")
+    return [pathlib.Path(base) / "second-brain" / "brain"]
+
+
+def live_vault_candidates(read_persisted=None) -> list[pathlib.Path]:
+    found: list[pathlib.Path] = [REPO_ROOT / "brain", *default_installed_vault_dirs()]
+    if read_persisted is not None:
+        persisted = read_persisted()
+        if persisted:
+            found.append(pathlib.Path(persisted))
+    return found
+
+
+def refuse_vault_relations(vault: pathlib.Path, lives: list[pathlib.Path]) -> None:
+    if same_path(vault, REPO_ROOT) or path_contains(REPO_ROOT, vault):
+        sys.exit("Refusing in-repo --vault-copy (R2)")
+    if path_contains(vault, REPO_ROOT):
+        sys.exit("Refusing --vault-copy that is an ancestor of the repo (R2)")
+    for live in lives:
+        if same_path(vault, live):
+            sys.exit("Refusing --vault-copy that is the live vault (R2), including via a symlink")
+        if path_contains(vault, live):
+            sys.exit("Refusing --vault-copy that contains the live vault (R2)")
+        if path_contains(live, vault):
+            sys.exit("Refusing --vault-copy inside the live vault (R2)")
+
+
+def resolve_vault_copy(raw: str, lives: list[pathlib.Path] | None = None) -> pathlib.Path:
+    """Resolve symlinks, then refuse in-repo, ancestor, live-vault, and unmarked copies."""
     vault = pathlib.Path(raw).expanduser().resolve()
     if not vault.is_dir():
         sys.exit("Refusing --vault-copy: not a directory after resolving symlinks")
-    if _inside(vault, REPO_ROOT):
-        sys.exit("Refusing in-repo --vault-copy (R2)")
+    refuse_vault_relations(vault, lives or [])
     marker = vault / VAULT_COPY_MARKER
     if not marker.is_file() or marker.is_symlink():
         sys.exit("Refusing --vault-copy without a .sb-vault-copy marker file")
     return vault
-
-
-def refuse_persisted_live_vault(vault: pathlib.Path, read_persisted) -> None:
-    persisted = read_persisted()
-    if not persisted:
-        return
-    live = pathlib.Path(persisted).resolve()
-    if live == vault:
-        sys.exit("Refusing persisted live vault path (R2), including via a symlink")
 
 
 def sanitize_text(raw: str) -> str:
@@ -360,6 +516,7 @@ def run_bench_suite(embed_src: list[str], atom_texts: list[str], lex_idx: str, a
     from scripts.lexical_store import search_lexical_index
     from scripts.notes_store import search_notes
     queries = _cycle(QUERIES, N_TRIALS, QUERIES[0])
+    onnx_queries = _cycle(QUERIES, N_ONNX_TRIALS, QUERIES[0])
     embed_ms, lex_ms, notes_ms, onnx_ms, inter_ms = [], [], [], [], []
     for txt in _cycle(embed_src, N_TRIALS, _EMBED_PAD):
         t0 = time.perf_counter()
@@ -376,7 +533,7 @@ def run_bench_suite(embed_src: list[str], atom_texts: list[str], lex_idx: str, a
     docs50 = (atom_texts or [_CE_PAD])[:50]
     if onnx_enc is not None:
         cross_mod._ONNX_PAIR_SCORE_MEMO.clear()
-        for q in queries:
+        for q in onnx_queries:
             t0 = time.perf_counter()
             onnx_enc.score_pairs(q, docs12)
             onnx_ms.append((time.perf_counter() - t0) * 1000.0)
@@ -387,6 +544,7 @@ def run_bench_suite(embed_src: list[str], atom_texts: list[str], lex_idx: str, a
         inter_ms.append((time.perf_counter() - t0) * 1000.0)
     return {
         "n_trials": N_TRIALS,
+        "n_onnx_trials": N_ONNX_TRIALS,
         "nomic_embed_ms": with_raw(embed_ms),
         "bm25_atoms_fts5_ms": with_raw(lex_ms),
         "bm25_notes_fts5_ms": with_raw(notes_ms),
@@ -419,12 +577,12 @@ def main(argv: list[str] | None = None) -> pathlib.Path:
     ap = argparse.ArgumentParser(description="Second Brain laptop measurement baseline (Step 3)")
     ap.add_argument("--vault-copy", required=True)
     args = ap.parse_args(argv)
-    vault_copy = resolve_vault_copy(args.vault_copy)
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
-    os.environ["BRAIN_VAULT_DIR"] = str(vault_copy)
+    os.environ.pop("BRAIN_VAULT_DIR", None)
     import scripts.config as sb_cfg
-    refuse_persisted_live_vault(vault_copy, sb_cfg.read_persisted_vault_dir)
+    vault_copy = resolve_vault_copy(args.vault_copy, live_vault_candidates(sb_cfg.read_persisted_vault_dir))
+    os.environ["BRAIN_VAULT_DIR"] = str(vault_copy)
 
     git_state = read_git_state(REPO_ROOT)
     ollama_version = ollama_cmd(("ollama", "--version"))
