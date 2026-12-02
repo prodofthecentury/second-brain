@@ -69,7 +69,7 @@ The Risk Gate answers in one line: GO, GO-WITH-CHANGES <what>, or STOP <reason>.
 
 STOP is only for actions very likely to fail or cause real damage: data loss, live-vault writes, exposed secrets, irreversible breakage, or gaming the tests. Not for style or minor risk.
 
-A STOP is binding: the action doesn't run until it's fixed and re-checked. Each STOP is logged in the buildlog ledger, as a row in the "Risk Gate STOPs" table at the end of buildlog/LEDGER.md. That table is hand-kept. `python buildlog/tools/buildlog.py render` rewrites LEDGER.md from ledger/entries.jsonl and drops the table, so paste it back after a render.
+A STOP is binding: the action doesn't run until it's fixed and re-checked. Log each STOP with `python3 buildlog/tools/buildlog.py add` (copy buildlog/templates/entry-template.json): area `process`, verdict `FAILED`, claim_status `UNVERIFIED`, the STOP reason in `why`, and measured.command `NONE: risk-gate STOP`. Supported areas include `process`; supported verdicts are WORKED, FAILED, and INCONCLUSIVE.
 
 The Risk Gate checks risk, not quality. The Overseer's WORKED verdict stays the quality and merge gate. The Risk Gate can't risk-check its own PRs. Those go to the Overseer alone.
 
