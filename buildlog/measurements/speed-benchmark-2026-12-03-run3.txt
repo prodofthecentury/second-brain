@@ -1,0 +1,11 @@
+{
+  "texts": 200,
+  "uncached_double_embed_ms": 6.242,
+  "uncached_vectors": 400,
+  "cache_fill_and_read_ms": 2047.648,
+  "cache_hit_ms": 254.503,
+  "jobs_enqueued": 50,
+  "enqueue_ms": 379.992,
+  "jobs_claimed": 50,
+  "claim_ms": 374.572
+}
