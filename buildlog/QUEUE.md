@@ -1,6 +1,6 @@
 # Work queue (gork adds tasks here; Antigravity takes them top-down)
 
-Rules: follow the REQUIRED steps R1-R7 in AGENTS.md §6 first. Read this file only from origin/master (`git fetch origin master` then `git show origin/master:buildlog/QUEUE.md`, never a bare `git pull`). Claim the top OPEN task only with a `CLAIMED` line in STATUS.md on branch `antigravity/status`, never with a commit to master; mark it `DONE <PR link>` or `FAILED <ledger id>` inside that task's PR. Never take a task marked `gork-only`. Never reorder, delete or edit task text; only gork adds tasks.
+Rules: follow the REQUIRED steps R1-R7 in AGENTS.md §6 first. Read this file only from origin/master (`git fetch origin master` then `git show origin/master:buildlog/QUEUE.md`, never a bare `git pull`). Claim the top OPEN task only with a `CLAIMED` line in STATUS.md on branch `antigravity/status`, never with a commit to master. Mark it `DONE <PR link>` or `FAILED <draft path>` inside that task's PR. The draft path is `buildlog/ledger-drafts/<Q-id>-<short-slug>.json`. Do not write a ledger id, `prev_hash`, `buildlog/ledger/entries.jsonl` or `buildlog/LEDGER.md`. The Ledger Keeper assigns the id and the chain at merge time and deletes the draft. Never take a task marked `gork-only`. Never reorder, delete or edit task text; only gork adds tasks.
 
 ## Q-001 DONE https://github.com/prodofthecentury/second-brain/pull/24: Laptop measurement baseline (PLAN Step 3)
 See buildlog/ANTIGRAVITY-GOAL-STEP3.md for the full brief and done-checklist.
