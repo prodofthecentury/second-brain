@@ -28,7 +28,7 @@ After a new workaround, draft a playbook (problem, dead ends, solution, outcome)
 Every change is one bet: write a hypothesis card with its pass/fail tests BEFORE code (buildlog/templates/hypothesis-card.md), make the smallest PR, measure with a fixed command, then it is attacked by the Red-team and reviewed by the Brain Overseer (which rejects by default). At most 2 fix rounds per bet; then log it FAILED and move on. Current step and exit tests are in buildlog/PLAN.md. Other AIs (gork's bots: Overseer, Builder, Red-team, Measurer, Ledger Keeper) work on this same repo, so pull first and don't redo work already in progress on open PRs.
 
 ## 5. Build log (mandatory)
-Before starting: read buildlog/AGENTS-READ-FIRST.md, buildlog/known-dead-ends.md, buildlog/proven-patterns.md, and search the ledger (`python buildlog/tools/buildlog.py search <idea>`). After EVERY attempt, win or fail: `python buildlog/tools/buildlog.py add`. Never edit or delete ledger entries; corrections are new entries with "supersedes". Mark your own numbers UNVERIFIED.
+Before starting: read buildlog/AGENTS-READ-FIRST.md, buildlog/known-dead-ends.md, buildlog/proven-patterns.md, and search the ledger (`python buildlog/tools/buildlog.py search <idea>`). After every attempt, win or fail, run `python buildlog/tools/buildlog.py add`, except the Antigravity queue worker. The queue worker writes one draft, `buildlog/ledger-drafts/<Q-id>-<short-slug>.json`, and never runs `add` or `render`. It does not pick an id or `prev_hash`. The Ledger Keeper assigns the id and the chain at merge time and deletes the draft. Never edit or delete ledger entries; corrections are new entries with "supersedes". Mark your own numbers UNVERIFIED.
 
 ## 6. Work queue
 Tasks for Antigravity and other outside AIs live in buildlog/QUEUE.md. gork keeps it topped up.
@@ -120,6 +120,7 @@ You are building a personal "second brain" for one owner. It runs mostly on **he
 3. Always fill in `do_not_retry_unless` with a concrete condition, or "Never".
 4. **Never edit or delete an entry.** Corrections are new entries with `"supersedes": "L-00NN"`.
 5. Commit `ledger/entries.jsonl` and `LEDGER.md` in the same PR as the work.
+6. **Antigravity queue worker only:** do not do steps 1 or 5, and do not choose an id or `prev_hash`. Write one file `ledger-drafts/<Q-id>-<short-slug>.json` as `ANTIGRAVITY-LOOP-GOAL.md` says (same fields as an entry, no `id`, no `prev_hash`, no `hash`). The Ledger Keeper runs `add` at merge time, which assigns the id and the chain, then deletes the draft.
 
 ## 5. Report format (to the Overseer or the owner)
 ```
