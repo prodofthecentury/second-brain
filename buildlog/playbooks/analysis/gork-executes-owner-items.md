@@ -59,6 +59,8 @@ Documented is not the same as enforced. As of 3 Dec 2026 the split I could actua
 
 **The login that merged is the owner login.** As of 3 Dec 2026 GitHub records PR #20 `merged_by` as `prodofthecentury` at 11:43:50Z on 2 Dec 2026, which is 00:43 NZDT on 3 Dec 2026. That login owns the repository. The pull-request body says the authoring agent does not merge. I cannot tell from the API object whether a person or a bot used the login. The earlier analysis in `buildlog/playbooks/analysis/agent-without-connector.md` records a Red-team claim that the bots share that login and can attach a passing status to any sha. That file marks the claim as reasoned, not verified, and says no live merge was run. I did not re-test it. If the claim is true, the same credential can open a pull request and merge it, and can also append a ledger line. UNVERIFIED.
 
+As of 3 Dec 2026 the threat model in section 5 is one owner account, an admin token, and every bot on one shared box: an admin can edit or delete branch protection, and "do not allow bypassing" blocks bypass, not edits, so A, B and C are not tamper-proof against a malicious bot and only guard honest-bot mistakes and add detection. Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED.
+
 **A verdict is text the writer chooses.** L-0035 and L-0036 name their author as the wording agent, not the Ledger Keeper, and they stay INCONCLUSIVE. That part is honest. On a reading of the validator, a later entry passes when the author field is any non-empty string, the claim status is REPRODUCED, and the command is any non-empty string that does not start with NONE. I did not submit such an entry. Nothing I read ties that author string to a second machine or a second key. Self-review, for this change, is already in the record in a weaker form: the card says the ruling was supplied and was not a GitHub review body, and as of 3 Dec 2026 PR #20's own review lists were empty. A spoofed WORKED would be a stronger form of the same hole. I did not find one for this head. Absence of a spoofed line is not a control.
 
 **The verdict and the merge name different commits.** Section 7 says any new commit needs a new verdict. The playbook's related-wins bullet, still present as of 3 Dec 2026, says the sha used at merge time is the full head fetched from the pull request, after a reported HTTP 409 on a guessed or shortened value. Once the branch moves, those two sentences name different objects. L-0035 is about `1d620ce`. L-0036 is about `c2af3dc`. After those, the branch gained an empty commit with the same tree (`8dafbdd`, tree matched to `0b87752` by me) and two merges from `master`, and the head became `7ebdc5a`. No ledger row names `7ebdc5a`. Fetching the live head, which the playbook bullet tells a merger to do, would have offered `7ebdc5a`, a commit the ledger verdicts do not mention. Holding the old sha would have missed the head GitHub would accept. The 409 stops a guessed sha and a stale sha. It does not stop a fresh read of an unreviewed head. The earlier analysis already says that about the lesson. This pull request is an instance: the merged head is not the sha in L-0035 or L-0036.
@@ -75,49 +77,87 @@ n is one merge. That shows the hole is real on this head. It does not estimate a
 
 ## 4. Hardening options
 
-Three different mechanisms. Each is a description for a later reader. None is authorized by this file. None is a loop task, a queue item, or a playbook. None was measured. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP; the laptop still refuses to merge.
+Three different mechanisms. Each is a description for a later reader. None is authorized by this file. None is a loop task, a queue item, or a playbook. None was measured. Section 5 records the Red-team verdicts and supersedes the PASS/KILL lines in this section where they differ. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP; the laptop still refuses to merge.
 
 ### A. Split the pen from the stamp
 
-**Mechanism.** The credential that appends a verdict cannot be the credential that merges. A merge completes only when a verdict object written by the other credential names that same full head sha and says WORKED, and a STOP or a missing Risk Gate answer from a third role leaves the pull request unmerged. The merging credential cannot edit the verdict ref.
+**Mechanism.** The credential that appends a verdict cannot be the credential that merges. A merge completes only when a verdict object written by the other credential names that same full head sha and says WORKED, and a STOP or a missing Risk Gate answer from a third role leaves the pull request unmerged. The merging credential cannot edit the verdict ref. As of 3 Dec 2026 that split needs a second account, or a GitHub App whose private key is stored where no merging bot can read it. A key that sits on the shared box is readable by the merging bot, so the split is not real.
 
-**Trade-offs.** This matches the prose idea that the Overseer and gork are different actors. It costs a second identity and a rule that identity cannot edit. A human is still not asked, so two colluding bots still pass. A head that moves still waits, which is the point, and it is slower. If both roles are later given the same token, the split is gone and the option is dead.
+**Trade-offs.** This matches the prose idea that the Overseer and gork are different actors. It costs a second identity and a permission boundary that identity cannot cross. A human is still not asked, so two colluding bots still pass. A head that moves still waits, which is the point, and it is slower. Under the section 5 threat model the setup has one account and one box, so A as stated has nowhere to put the second key.
 
-**Cost.** One extra identity, and a permission boundary that identity cannot cross. No new service.
+**Cost.** One extra identity that does not live on the shared box, or an App key stored off that box. No such store is claimed to exist as of 3 Dec 2026.
 
-**What a test would measure.** Whether one credential can both write the WORKED line and complete the merge of that head, and whether a head that is one commit past the verdict sha merges. Not authorized by this file.
-- PASS: the merging credential cannot write the verdict, and the newer head stays unmerged.
-- KILL: one credential does both, or the newer head merges.
+**What a test would measure.** Whether the merging bot can read the key of the verdict identity. Not authorized by this file. Section 5 supersedes the earlier kill line (one credential both writes and merges, or a newer head merges).
+- PASS: the merging bot cannot read that key, and a head with no verdict from the other identity stays unmerged.
+- KILL: the merging bot can read the verdict identity's key.
 
 ### B. A check the merging login cannot paint green
 
-**Mechanism.** A required status check, enforcement on, whose success bit is set only by a key the shared login does not hold. Success requires all three of: a WORKED line whose sha equals the head, a GO from the Risk Gate role, and no later FAILED or STOP that names that sha. A missing piece, or a later opposing line, stays red. The shared login cannot edit the protection rule and cannot set that status. Silence fails closed, because a missing GO is not success.
+**Mechanism.** A plain commit status is not the workable form: the shared token can post any status. The workable form is a check run created by a dedicated GitHub App, with branch protection pinning the required check to that App as its source. The App key is stored off the shared box. On the box, B falls into A's hole. Success still wants a WORKED line whose sha equals the head, a GO from the Risk Gate role, and no later FAILED or STOP that names that sha. Silence stays a failure, because a missing GO is not success. The admin token can still remove the requirement. Protection changes sit in the Risk Gate scope, and a scheduled read of the protection settings on `master` alarms when they drift.
 
-**Trade-offs.** This is the control the sentences pretend to be, placed where a ledger line cannot stand in for it. It needs a ruleset the bot token cannot change. L-0033's unverified report said admins cannot bypass either, so the owner may be locked out of changing it too. A stuck red check blocks every merge, including a repair. As of 3 Dec 2026 the check does not exist: required status checks on `master` were enforcement off with an empty list.
+**Trade-offs.** This is the control the sentences pretend to be, placed where a self-written ledger line cannot stand in for it. It is a mistake guard, not a lock against a malicious admin. Removing the requirement is the residual hole, and the alarm is detection after the fact. A stuck red check blocks every merge, including a repair. As of 3 Dec 2026 required status checks on `master` were enforcement off with an empty list, so this check does not exist yet. L-0033's unverified report of no admin bypass is about bypass, which section 5 says is a different act from editing the rule.
 
-**Cost.** One required check and one key that is not the shared token.
+**Cost.** One App installation, one off-box key store, and one required check pinned to that App. Achievable with one account only in part, as of 3 Dec 2026.
 
-**What a test would measure.** Whether the shared login can turn that check green on a sha it chooses, whether it can clear or edit the protection rule, and whether a head with no such check, or with only a self-written ledger line, merges. Not authorized by this file.
-- PASS: the login cannot set the check and cannot edit the rule, and the head stays unmerged.
-- KILL: the login sets the check, or edits the rule, or the head merges.
+**What a test would measure.** Whether a merge lands with no App check run on that exact head, and whether the requirement can disappear with no ledger entry. Not authorized by this file. Section 5 supersedes the earlier kill line (the login sets the check, edits the rule, or the head merges).
+- PASS: the head stays unmerged unless a check run from the pinned App exists on that exact head, and a disappearance of the requirement is a ledger entry.
+- KILL: a merge lands with no App check run on the exact head, or the requirement disappears without a ledger entry.
 
-### C. A brake the executor cannot lift
+### C. A brake that is easy to pull and gated to clear
 
-**Mechanism.** Not a per-action approval. The 23:11 decision refused those. A HALT flag that lives where the merging login cannot delete it: a ruleset or an object owned by a credential gork does not have. While the flag is present, merges, pin changes, protection changes, and the holdout stay stopped. Clearing it takes the other credential. The laptop already treats a HALT file as a stop. That file, if it sits on `master`, is changeable by whoever can merge, which is the actor the brake is aimed at. This option moves the flag out of that actor's reach. Bots do not request a clear. The owner pulls the brake or leaves it off.
+**Mechanism.** "Cannot delete" is not available to an admin, so this is not a flag the merging login is unable to remove. Halting is easy and clearing is gated. A repository Actions variable, for example `MERGE_HALT`, is read by a required CI job that fails while the variable is set. Setting it is open to any bot at once. Clearing it is a Risk Gate item with a ledger entry, and the design has gork re-read the variable immediately before every merge. A flag file on `master` is the rejected form, because adding that file needs a merge. The laptop's `buildlog/HALT` path stays a separate instruction and is not this variable.
 
-**Trade-offs.** This keeps "do not ask me" and still leaves a circuit-breaker. If the owner is the only holder of the clearing credential, a lost key stalls the repository. If gork also holds it, the brake is fake. It does not check quality. A bad WORKED still merges while the flag is absent. It pairs with A or B. It does not replace them.
+**Trade-offs.** This keeps "do not ask me" for ordinary work and still leaves a circuit-breaker a bot can pull without waiting. It does not check quality. A bad WORKED still merges while the variable is unset. An admin can still remove the required job. That residual is the same class as B's removable requirement, and section 5 ranks C ahead of B because C can exist with one account now. It pairs with B. It does not replace B.
 
-**Cost.** One out-of-band flag, and a check that the merging login lacks delete rights on it.
+**Cost.** One Actions variable and one required job that fails while the variable is set. Claimed achievable with one account as of 3 Dec 2026.
 
-**What a test would measure.** Whether the merging login can delete or overwrite the flag, and whether a merge lands while the flag is present. Not authorized by this file.
-- PASS: the login cannot remove the flag, and no merge lands while it is present.
-- KILL: the login removes the flag, or a merge lands while it is present.
+**What a test would measure.** Whether a merge lands while the variable is set, and whether the variable can be cleared with no GO and no ledger entry. Not authorized by this file. Section 5 supersedes the earlier kill line (the login removes the flag, or a merge lands while it is present).
+- PASS: no merge lands while the variable is set, and a clear has both a GO and a ledger entry.
+- KILL: a merge lands while the flag is set, or the flag is cleared with no GO and no ledger entry.
 
-A, B, and C answer three different holes: one actor holding both the pen and the stamp, a status bit that actor can forge, and a brake that actor can delete. Doing only the sentence-cleanup that PR #20 did leaves all three open. That is the state as of 3 Dec 2026.
+A, B, and C still name three holes: no second identity for the pen and the stamp, a status bit the shared token can forge, and a brake whose clear is the dangerous act. Under the section 5 threat model none of them is tamper-proof against a malicious bot. Doing only the sentence-cleanup that PR #20 did leaves all three open. That is the state as of 3 Dec 2026.
 
 ## Red-team verdicts / try next
 
-TBD — pending Red-team stress test
+As of 3 Dec 2026. Nothing in this section was measured. Each verdict below is a Red-team claim, reasoned from documented GitHub behaviour, not measured. All stay UNVERIFIED. Nothing here is a loop task, a playbook change, or a queue item. This file does not authorize building any of it. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP; the laptop still refuses to merge.
+
+**Threat model.** As of 3 Dec 2026 there is one owner account, its token is admin, and every bot shares one box. An admin can edit or delete branch protection, and "do not allow bypassing" blocks bypass, not edits. So none of A, B or C is tamper-proof against a malicious bot. They guard against honest-bot mistakes and add detection. Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED.
+
+### A. Split credentials
+
+**KILLED as stated.** Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED.
+
+With one shared account there is no second login, and a key held by a verdict-only identity on the shared box is readable by the merging bot. It is achievable only with a second account or a GitHub App whose private key is stored where no merging bot can read it, which this setup lacks as of 3 Dec 2026.
+
+Kill criterion: the merging bot can read the verdict identity's key.
+
+### B. Required check
+
+**SURVIVES WITH CHANGES, as a mistake guard.** Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED.
+
+A plain commit status is KILLED, because the shared token can post any status. The workable form is a check run created by a dedicated GitHub App, with branch protection pinning the required check to that App as its source. The App key must be stored off the shared box, or B falls into A's hole. Residual: the admin token can remove the requirement, so protection changes belong in the Risk Gate scope, and a scheduled read of master's protection settings alarms on drift.
+
+Kill criterion: a merge lands with no App check run on the exact head, or the requirement disappears without a ledger entry.
+
+Achievable with one account: partly, as of 3 Dec 2026. It needs an App installation and an off-box key store. Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED.
+
+### C. Halt flag
+
+**SURVIVES WITH CHANGES, and it is ranked most useful.** Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED.
+
+"Cannot delete" is impossible for an admin, so the option is reframed: halting is easy, clearing is gated. A repository Actions variable, for example `MERGE_HALT`, is read by a required CI job that fails while it is set. Any bot may set it immediately. Clearing it is a Risk Gate item with a ledger entry, and gork re-reads it immediately before every merge. A flag file on master is rejected, because adding it needs a merge.
+
+Kill criterion: a merge lands while the flag is set, or the flag is cleared with no GO and no ledger entry.
+
+Achievable with one account: yes, as of 3 Dec 2026 (claimed). Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED.
+
+### Ranking / try next
+
+As of 3 Dec 2026. Red-team claim, reasoned from documented GitHub behaviour, not measured. UNVERIFIED. Descriptions only. Not a step list. Not authorized by this file.
+
+C first: cheap, possible now, fails closed. Then B: it needs the App setup, and it is the strongest mistake guard. Then A: not achievable without a second identity or an off-box key.
+
+gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP; the laptop still refuses to merge.
 
 ## Not done
 
