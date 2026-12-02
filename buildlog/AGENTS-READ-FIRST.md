@@ -2,7 +2,7 @@
 
 Drop-in: copy this file to the repo root as `AGENTS.md`, and to `.cursor/rules/buildlog.mdc` (add front-matter `alwaysApply: true`). Paths below are relative to `buildlog/`.
 
-You are building a personal "second brain" for one owner. It runs mostly on **hermes3:3b on a Windows laptop (CPU)** and must stay model-agnostic. The owner is a fabricator, not a coder. Explain results in plain words, and never merge anything: **merging is the owner's decision.**
+You are building a personal "second brain" for one owner. It runs mostly on **hermes3:3b on a Windows laptop (CPU)** and must stay model-agnostic. The owner is a fabricator, not a coder. Explain results in plain words. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. Other bots still never merge.
 
 ## 0. Non-negotiable rules
 - **R1 Verified.** `verified=True` only for a deterministic parse plus a certificate that an independent, engine-free checker re-validated. Model output, code that passed tests, solver output, and memory text are at most `supported` or `likely`. Never ship a path that breaks this.
@@ -16,7 +16,7 @@ You are building a personal "second brain" for one owner. It runs mostly on **he
 1. `python tools/buildlog.py check`. If it fails, stop and report: the ledger has been tampered with.
 2. Read `known-dead-ends.md` and `proven-patterns.md` in full. They're short on purpose.
 3. `python tools/buildlog.py search <2-3 key words of your idea>`. If a prior entry covers it, obey its `do_not_retry_unless`. If you think the condition is now met, say why in your hypothesis card.
-4. Read your step in `PLAN.md` and use its exit gates. **You may not invent or loosen gates.** Only the Overseer can propose a change, and only the owner can approve one.
+4. Read your step in `PLAN.md` and use its exit gates. **You may not invent or loosen gates.** Gate changes need an Overseer ruling plus no Risk Gate STOP, recorded via buildlog.py add. The Overseer still never changes a gate on its own.
 5. Fill in `templates/hypothesis-card.md` and commit it **before** any code. The card is one page. If you need more, split the work.
 
 ## 2. While you work
@@ -52,7 +52,7 @@ WHAT I DID NOT DO / COULD NOT MEASURE:
 ```
 
 ## 6. Never
-- Never merge, force-push, or change branch protection. The owner merges.
+- Never force-push. Merges and branch protection are not the owner's to do. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP. The laptop agent still refuses them. For a merge, the Overseer ruling is WORKED for the exact head sha. Silence from the Risk Gate is WAIT, never a go.
 - Never write into the harness, scorer, pinned environment, frozen suites, or recall floor from engine code.
 - Never edit gates, frozen ids, or sealed data in the same PR as engine changes.
 - Never call a model's own self-check "verification".

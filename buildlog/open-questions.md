@@ -11,7 +11,7 @@
 | OQ-6 (Q8) | Local-only logging of shown/cited facts, plus a 5% order-shuffle experiment? | Off |
 | OQ-7 (Q6) | Laptop RAM (and CPU model)? This decides whether the embedder, cross-encoder and 3B model can stay loaded together. | Assume they can't |
 | OQ-8 | Knowledge-pack subject list (GOR-8)? | No packs built |
-| OQ-9 | Will you write the owner held-out sets (questions in your own words; see PLAN step 3)? Nothing can be called "world-leading" without them. | Gates stay "provisional" |
+| OQ-9 | Will you write the owner held-out sets (questions in your own words; see PLAN step 3)? Nothing can be called "world-leading" without them. | Gates stay "provisional". 2 Dec 2026: owner delegated these to bots (L-0029); holdout results now labelled bot-controlled holdout |
 
 ## Technical unknowns
 | id | Question | How we'd find out |
