@@ -1,0 +1,19 @@
+# Q-011 provenance header (worktree 5/5, position 4/5)
+# worktree: <tmp> (clean detached checkout of origin/master)
+# worktree_number: 5
+# position: 4
+# origin_master_short_sha: ade80c0 (SHORT sha from `git worktree add --detach` output; `git rev-parse`/`git log` not run per Q-011)
+# start_timestamp_iso: 2026-12-03T11:57:17+13:00
+# end_timestamp_iso: 2026-12-03T11:57:22+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-011 because no allowlisted command reports them)
+{
+  "texts": 200,
+  "uncached_double_embed_ms": 4.52,
+  "uncached_vectors": 400,
+  "cache_fill_and_read_ms": 2122.088,
+  "cache_hit_ms": 258.398,
+  "jobs_enqueued": 50,
+  "enqueue_ms": 469.771,
+  "jobs_claimed": 50,
+  "claim_ms": 380.466
+}
