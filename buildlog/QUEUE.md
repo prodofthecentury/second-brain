@@ -6,4 +6,4 @@ Rules: follow the REQUIRED steps R1-R7 in AGENTS.md §6 first. Read this file on
 See buildlog/ANTIGRAVITY-GOAL-STEP3.md for the full brief and done-checklist.
 
 ## Q-002 OPEN: 3 controlled laptop re-runs of measure_laptop (AC power, fixed power plan, no background apps)
-Save raw trial arrays with n>=20 per metric. Blocked until the measure_laptop.py safety fixes from the PR #14 review are merged and the script is pinned (L-0029).
+Save raw trial arrays with n>=20 per metric. Blocked until the measure_laptop.py safety fixes from the PR #14 review are merged and the script is pinned (L-0030).
