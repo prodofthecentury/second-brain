@@ -11,11 +11,12 @@ Do not run. The state token is BLOCKED, so the loop must not pick this task up (
 This task can be unblocked only by a reviewed, merged allowlist change that gives benchmark-local a vault-copy BRAIN_DIR. Do not widen the allowlist in this or any queue-only PR. Until that allowlist change is merged, leave this task BLOCKED.
 Intended work, only after that unblock: action benchmark-local, command exactly `python scripts/evaluate_retrieval.py` with no extra arguments, run from a clean detached origin/master worktree (`git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run inside <tmp>, then `git worktree remove <tmp>`). Three runs. Capture stdout (the script prints JSON) to the task branch as `buildlog/measurements/evaluate-retrieval-<date>-runN.txt` and commit with feature-branch-pr; do not pass `--output`. Do not set BRAIN_VAULT_DIR unless the merged allowlist then authorizes it for this action. Results would be INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed output files (OQ-18). Never merge; never push to master.
 
-## Q-004 OPEN: benchmark-local — 3 runs of speed_benchmark.py
+## Q-004 DONE https://github.com/prodofthecentury/second-brain/pull/30: benchmark-local — 3 runs of speed_benchmark.py
 Action: benchmark-local only. Allowed command, exactly, no extra arguments: `python scripts/speed_benchmark.py`.
 Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse.
 Do 3 runs. For each run, record in the STATUS line whether AC power is on or off and what background apps are present (status-update). Capture each run's stdout (the script prints JSON) to the task branch as `buildlog/measurements/speed-benchmark-<date>-runN.txt` and commit those files with feature-branch-pr. Do not pass any extra arguments. Same output-path gap as Q-003: benchmark-local does not name an output path; do not widen the allowlist.
 Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed output files (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
+Note (3 Dec 2026): DONE means the 3 runs were captured; the baseline is still INCONCLUSIVE.
 
 ## Q-005 DONE https://github.com/prodofthecentury/second-brain/pull/31: test-vault-copy — smoke_test.py against a fresh vault copy
 Action: test-vault-copy only. Allowed command, exactly, no extra arguments: `python scripts/smoke_test.py`.
@@ -27,3 +28,4 @@ Before the run, make a real recursive copy of the vault as a NEW randomly named 
 - Never commit vault data. STATUS and the PR may record only pass/fail and counts (exit code, SMOKE_TEST_OK or the failure, and test counts). No vault paths, filenames or file contents.
 Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse. No bare `python -m pytest`.
 Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed PR evidence (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
+Note (3 Dec 2026): DONE means the smoke test was captured (30/30 on a temp copy); the claim is still UNVERIFIED.

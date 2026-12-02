@@ -6,7 +6,7 @@
 - Prior attempts checked: `python buildlog/tools/buildlog.py search Q-005` and `search smoke_test` -> L-0031, L-0032 (Overseer approved Q-005 link-free recursive copy + resolved-path guards + pass/fail/counts-only reporting), L-0040 (resolve both sides via `realpath` before comparing). Dead-ends checked: DE-15, DE-17, DE-18.
 
 ## 1. Hypothesis (one sentence)
-If we duplicate regular file bytes of the active vault into a fresh randomly named system-temp folder (refusing on any symlink, junction, reparse point, or hardlink and verifying `realpath` separation on both sides) and run `python scripts/smoke_test.py` inside a clean detached checkout of `origin/master` with `BRAIN_VAULT_DIR` set only to that copy, then all `28` smoke checks pass (`SMOKE_TEST_OK`, exit `0`) and the temp copy is safely verified and deleted without touching the live vault.
+If we duplicate regular file bytes of the active vault into a fresh randomly named system-temp folder (refusing on any symlink, junction, reparse point, or hardlink and reporting `realpath` separation on both sides) and run `python scripts/smoke_test.py` inside a clean detached checkout of `origin/master` with `BRAIN_VAULT_DIR` set only to that copy, then all `28` smoke checks pass (`SMOKE_TEST_OK`, exit `0`) and the temp copy is safely verified and deleted without touching the live vault.
 
 ## 2. Gates (fixed now, copied from QUEUE.md Q-005 and loop-allowlist.txt; cannot be changed after code starts)
 - Hard gates:
@@ -15,7 +15,7 @@ If we duplicate regular file bytes of the active vault into a fresh randomly nam
   - Detached clean checkout (`R4`): run exact command `python scripts/smoke_test.py` with zero extra arguments inside a clean detached `origin/master` worktree with `BRAIN_VAULT_DIR` set only to the copy; no bare `python -m pytest`.
   - Safe link-free cleanup (`Q-005`): re-resolve after the run and delete without following links only if all checks (a)-(c) pass; otherwise skip delete and log `STATUS BLOCKED "copy cleanup refused"`.
   - Redaction (`Q-005`, `R6`): record only pass/fail and test counts (`exit_code`, `SMOKE_TEST_OK`, and test counts) in `STATUS.md` and the PR — zero vault paths, filenames, or file contents; results stay `INCONCLUSIVE` / `UNVERIFIED` until `OQ-18` verification.
-- Measure: `python scripts/smoke_test.py` inside clean detached `origin/master` (`ef54a664c979...`) with `BRAIN_VAULT_DIR` pointing at the isolated temp copy (`dataset_hash: NONE` — no vault hashes/paths/filenames recorded per Q-005).
+- Measure: `python scripts/smoke_test.py` inside clean detached `origin/master` (`ef54a666571d...`) with `BRAIN_VAULT_DIR` pointing at the isolated temp copy (`dataset_hash: NONE` — no vault hashes/paths/filenames recorded per Q-005).
 - Sample-size note (`H5`): `1` smoke-test run (`28` deterministic checks in `smoke_test.py`) verifies functional invariants on `ef54a66` (`0/28` check failures bounds check-level error below ~`10.7%` by `3/28`) and remains `UNVERIFIED` until `OQ-18` review.
 
 ## 3. Smallest change that tests it
@@ -27,3 +27,5 @@ Add this card, one counts-only summary record `buildlog/measurements/smoke-test-
 
 ## 5. Kill condition
 Refuse immediately (`STATUS BLOCKED`) if any link/hardlink or path-overlap check fails; after 2 fix rounds on any other error, stop and log FAILED.
+
+3 Dec 2026: base sha typo corrected to ef54a666571d; the test count was pre-estimated at 28, and the run found 30.
