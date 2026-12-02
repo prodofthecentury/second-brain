@@ -1,7 +1,7 @@
 # buildlog/loop-allowlist.txt: the ONLY actions the Antigravity queue loop may take.
 # Read it from origin/master before every task (`git show origin/master:buildlog/loop-allowlist.txt`).
 # A task that needs anything not listed here is refused: write STATUS BLOCKED "not on allowlist" and skip it.
-# This file changes only through an owner-merged PR. Owner-only items are never allowed, whatever this file says.
+# This file changes only through a reviewed, merged PR. Risk-Gate items are never laptop actions, whatever this file says. The rule is: formerly owner-only items are executed by gork only on an Overseer ruling plus no Risk Gate STOP.
 # Global limits for every action: no package installs (no pip/npm/winget/choco install, no `ollama pull`), and no network except
 # local Ollama at http://localhost:11434 and git to origin (github.com/prodofthecentury/second-brain).
 # Enforcement of this file is UNVERIFIED (see AGENTS.md §6).

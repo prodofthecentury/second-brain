@@ -11,7 +11,7 @@
 | OQ-6 (Q8) | Local-only logging of shown/cited facts, plus a 5% order-shuffle experiment? | Off |
 | OQ-7 (Q6) | Laptop RAM (and CPU model)? This decides whether the embedder, cross-encoder and 3B model can stay loaded together. | Assume they can't |
 | OQ-8 | Knowledge-pack subject list (GOR-8)? | No packs built |
-| OQ-9 | Will you write the owner held-out sets (questions in your own words; see PLAN step 3)? Nothing can be called "world-leading" without them. | Gates stay "provisional" |
+| OQ-9 | Will you write the owner held-out sets (questions in your own words; see PLAN step 3)? Nothing can be called "world-leading" without them. | Gates stay "provisional". 2 Dec 2026: owner delegated these to bots (L-0029); holdout results now labelled bot-controlled holdout |
 
 ## Technical unknowns
 | id | Question | How we'd find out |
@@ -25,3 +25,4 @@
 | OQ-16 | Does identity-based dedupe (same text + same note + same position) fix the "Meeting moved to 3pm." over-merge? | Generated DUP family test |
 | OQ-17 | What retrieval recall@k does the vault COPY actually get with the current embedder? This is the base for "finding what's needed". | Owner-written retrieval questions with known answer notes |
 | OQ-18 | Does the Antigravity repo-bus loop produce real laptop work? An outcome counts only when a second reader matches STATUS lines to committed work artifacts. A CLAIMED line only proves a status line was written, not that work happened on the laptop: commits are unsigned, and the author is "Second Brain System <secondbrain@local>". See L-0025 (still INCONCLUSIVE) and playbooks/agent-without-connector.md. | A second reader matches STATUS lines on `antigravity/status` to the commits that are the work artifacts |
+| OQ-19 | Are PRs #2–4 against `main` to be closed or retargeted to `master`? Reported by gork (L-0033, UNVERIFIED): `main` was locked at 23:32 NZDT and those PRs are now unmergeable. | Undecided; do not merge them to `main`. |
