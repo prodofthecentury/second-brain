@@ -18,11 +18,11 @@ Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lin
 
 ## Q-005 OPEN: test-vault-copy — smoke_test.py against a fresh vault copy
 Action: test-vault-copy only. Allowed command, exactly, no extra arguments: `python scripts/smoke_test.py`.
-Before the run, make a real recursive copy of the vault into a fresh temp folder outside the repo and outside the live vault:
+Before the run, make a real recursive copy of the vault as a NEW randomly named folder under the system temp dir:
 - Duplicate file data only. Do not create or follow symlinks, junctions, reparse points or hardlinks. If the source contains any of those, refuse (STATUS BLOCKED) rather than copy them or dereference them.
-- Resolve the destination path fully. Refuse if that resolved path is the live vault, contains the live vault, is inside the live vault, is the repo, contains the repo, or is inside the repo. Never set BRAIN_VAULT_DIR to the live vault.
+- Record the copy's exact resolved path once. Refuse if that resolved path is the live vault, contains the live vault, is inside the live vault, is the repo, contains the repo, or is inside the repo. Never set BRAIN_VAULT_DIR to the live vault.
 - Run with BRAIN_VAULT_DIR set only to that copy.
-- After the run, delete the copy.
+- After the run, re-resolve the recorded path. Delete the copy only if all of these hold: (a) it equals the recorded path; (b) it is under the system temp dir; (c) it is not, does not contain, and is not inside the live vault, the repo, or any configured BRAIN_DIR. If any check fails, skip the delete, write STATUS BLOCKED "copy cleanup refused", and leave the copy in place. Delete without following links (no symlink, junction or reparse-point traversal). Never delete the source. Never use an empty or unset variable in a delete command.
 - Never commit vault data. STATUS and the PR may record only pass/fail and counts (exit code, SMOKE_TEST_OK or the failure, and test counts). No vault paths, filenames or file contents.
 Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse. No bare `python -m pytest`.
 Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed PR evidence (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
