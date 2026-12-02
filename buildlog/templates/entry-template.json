@@ -1,0 +1,18 @@
+{
+  "author": "Builder bot (agent id ...) or 'owner'",
+  "area": "reasoning | memory | distiller | harness | sandbox | packs | process | laptop | security | other",
+  "hypothesis": "One sentence: if we do X, metric Y changes by Z.",
+  "tried": {"pr": "#NN", "sha": "full or short commit sha", "summary": "what changed, in one line"},
+  "measured": {
+    "command": "the exact command anyone can re-run, e.g. python scripts/reason_bench.py gates --suite frozen --mode both",
+    "dataset_hash": "sha256 of the suite/dataset used, or the pinned harness sha",
+    "machine": "box | laptop | CI run id"
+  },
+  "result": {"metric_name": "number, with n, e.g. 132/160"},
+  "verdict": "WORKED | FAILED | INCONCLUSIVE",
+  "why": "Plain words: why we think it came out this way.",
+  "do_not_retry_unless": "The concrete condition that would make a retry worth it, or 'Never'.",
+  "evidence": ["paths or URLs to raw output files, CI runs, review notes"],
+  "claim_status": "UNVERIFIED (author only) | REPRODUCED (someone else re-ran the command and got the same numbers)",
+  "supersedes": "optional: L-00NN if this corrects an earlier entry"
+}
