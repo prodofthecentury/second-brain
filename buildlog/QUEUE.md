@@ -5,11 +5,10 @@ Rules: follow the REQUIRED steps R1-R7 in AGENTS.md §6 first. Read this file on
 ## Q-001 CLAIMED by antigravity 2026-12-02: Laptop measurement baseline (PLAN Step 3)
 See buildlog/ANTIGRAVITY-GOAL-STEP3.md for the full brief and done-checklist.
 
-## Q-003 OPEN: benchmark-local — 3 runs of evaluate_retrieval.py
-Action: benchmark-local only. Allowed command, exactly, no extra arguments: `python scripts/evaluate_retrieval.py`.
-Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse.
-Do 3 runs. Capture each run's stdout (the script prints JSON) to the task branch as `buildlog/measurements/evaluate-retrieval-<date>-runN.txt` and commit those files with feature-branch-pr. Do not pass `--output` or any other flag (extra arguments are not allowed). Allowlist gaps, do not widen: benchmark-local does not name an output path, and `buildlog/measurements/` is not on master (it arrives with PR #14); capturing stdout and adding the files on the task branch is the path that stays inside existing actions. This action also does not authorize setting `BRAIN_VAULT_DIR` (that belongs to test-vault-copy only). The script uses the process default `BRAIN_DIR`. If the run needs a flag, an output-path flag, or an env var this action does not list, write STATUS BLOCKED "not on allowlist" and stop.
-Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed output files (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
+## Q-003 BLOCKED: benchmark-local — 3 runs of evaluate_retrieval.py
+Do not run. The state token is BLOCKED, so the loop must not pick this task up (it only takes the top OPEN task). Keep this task BLOCKED whenever BRAIN_DIR would be the live, persisted, or default vault. If BRAIN_DIR would resolve to the live, persisted, or default vault, or if BRAIN_VAULT_DIR is required to point at a copy, write STATUS BLOCKED "not on allowlist" and stop. Do not run against the process default.
+This task can be unblocked only by a reviewed, merged allowlist change that gives benchmark-local a vault-copy BRAIN_DIR. Do not widen the allowlist in this or any queue-only PR. Until that allowlist change is merged, leave this task BLOCKED.
+Intended work, only after that unblock: action benchmark-local, command exactly `python scripts/evaluate_retrieval.py` with no extra arguments, run from a clean detached origin/master worktree (`git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run inside <tmp>, then `git worktree remove <tmp>`). Three runs. Capture stdout (the script prints JSON) to the task branch as `buildlog/measurements/evaluate-retrieval-<date>-runN.txt` and commit with feature-branch-pr; do not pass `--output`. Do not set BRAIN_VAULT_DIR unless the merged allowlist then authorizes it for this action. Results would be INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed output files (OQ-18). Never merge; never push to master.
 
 ## Q-004 OPEN: benchmark-local — 3 runs of speed_benchmark.py
 Action: benchmark-local only. Allowed command, exactly, no extra arguments: `python scripts/speed_benchmark.py`.
@@ -19,6 +18,11 @@ Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lin
 
 ## Q-005 OPEN: test-vault-copy — smoke_test.py against a fresh vault copy
 Action: test-vault-copy only. Allowed command, exactly, no extra arguments: `python scripts/smoke_test.py`.
-Make a fresh copy of the vault in a temp folder outside the repo. Run with `BRAIN_VAULT_DIR` set to that copy, never the live vault, and never commit vault data. Delete the copy when done.
+Before the run, make a real recursive copy of the vault into a fresh temp folder outside the repo and outside the live vault:
+- Duplicate file data only. Do not create or follow symlinks, junctions, reparse points or hardlinks. If the source contains any of those, refuse (STATUS BLOCKED) rather than copy them or dereference them.
+- Resolve the destination path fully. Refuse if that resolved path is the live vault, contains the live vault, is inside the live vault, is the repo, contains the repo, or is inside the repo. Never set BRAIN_VAULT_DIR to the live vault.
+- Run with BRAIN_VAULT_DIR set only to that copy.
+- After the run, delete the copy.
+- Never commit vault data. STATUS and the PR may record only pass/fail and counts (exit code, SMOKE_TEST_OK or the failure, and test counts). No vault paths, filenames or file contents.
 Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse. No bare `python -m pytest`.
-Record the exact command, exit code and stdout (expect `SMOKE_TEST_OK`) in STATUS and in the PR body. Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed PR evidence (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
+Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed PR evidence (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
