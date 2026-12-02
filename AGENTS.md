@@ -1,0 +1,92 @@
+# AGENTS.md: read this fully before doing anything (Antigravity, Cursor, any coding AI)
+
+## 1. What this project is
+Second Brain is the owner's personal knowledge vault plus a deep reasoning engine. The owner is in New Zealand, is a fabricator (not a coder), and mostly runs a small local model (hermes3:3b via Ollama) on a Windows laptop. Everything must be model-agnostic and work on that laptop.
+
+## 2. The goal (far-fetched on purpose; we never stop until it's done)
+1. **Deep reasoning engine (top priority, the main reason the brain exists):** make any small connected model reason far better than it can alone. It breaks problems into steps, retrieves from the vault and knowledge packs, runs real tools (exact maths, sandboxed code, tests), checks answers with an independent checker, votes and abstains ("I don't know") when unsure. Deep mode is the DEFAULT for every AI and chat; fast mode is opt-out only.
+2. **World-leading memory:** knows what is worth writing into the vault and finds exactly what's needed later. Notes are kept word for word with their source; text written by the small model is never citable.
+3. **Expert knowledge packs over MCP:** when the owner asks any plugged-in AI to build something and the brain holds knowledge on it, the AI must pull that knowledge (packs, skills, notes) in first and build top-spec, non-generic work on the first try. Proven by a blind brain-vs-no-brain build comparison.
+
+## 3. Hard rules (never break)
+- **"Verified"** means ONLY a deterministic parse with a certificate an independent checker re-validates. Model output, and code that merely passes supplied tests, is at most "supported" or "likely".
+- Test only on a COPY of the owner's real vault. Never touch the original.
+- Never merge. The owner decides every merge. Never force-push or rewrite history.
+- No item-specific rules or keyword lists to pass a test; every new rule gets a generated family test with must-not-fire neighbours, in both SymPy modes.
+- Never edit gates, frozen ids, the harness, the scorer, pinned environments or sealed data.
+- Never claim a number you didn't measure on the final commit, with the exact command shown.
+- Knowledge packs: defensive security only, nothing classified, no illegal how-to.
+- Memory never uses online models.
+
+## 4. How work is done here
+Every change is one bet: write a hypothesis card with its pass/fail tests BEFORE code (buildlog/templates/hypothesis-card.md), make the smallest PR, measure with a fixed command, then it is attacked by the Red-team and reviewed by the Brain Overseer (which rejects by default). At most 2 fix rounds per bet; then log it FAILED and move on. Current step and exit tests are in buildlog/PLAN.md. Other AIs (gork's bots: Overseer, Builder, Red-team, Measurer, Ledger Keeper) work on this same repo, so pull first and don't redo work already in progress on open PRs.
+
+## 5. Build log (mandatory)
+Before starting: read buildlog/AGENTS-READ-FIRST.md, buildlog/known-dead-ends.md, buildlog/proven-patterns.md, and search the ledger (`python buildlog/tools/buildlog.py search <idea>`). After EVERY attempt, win or fail: `python buildlog/tools/buildlog.py add`. Never edit or delete ledger entries; corrections are new entries with "supersedes". Mark your own numbers UNVERIFIED.
+
+## 6. Work queue
+Tasks for Antigravity and other outside AIs live in buildlog/QUEUE.md. gork keeps it topped up. Take the top OPEN task, claim it in a commit first, never take `gork-only` tasks, and re-read this file and the queue before every task, because rules and tasks get added while you work.
+Live status is mandatory: push a STATUS.md line to branch `antigravity/status` at the start of every task, after every meaningful step, and at least every 10 minutes (format and rules in buildlog/ANTIGRAVITY-LOOP-GOAL.md). gork can't see your screen; this file is the only way it knows what you're doing. Push your work branch after every step too.
+
+---
+# AGENTS-READ-FIRST: mandatory protocol for any AI working on Second Brain
+
+Drop-in: copy this file to the repo root as `AGENTS.md`, and to `.cursor/rules/buildlog.mdc` (add front-matter `alwaysApply: true`). Paths below are relative to `buildlog/`.
+
+You are building a personal "second brain" for one owner. It runs mostly on **hermes3:3b on a Windows laptop (CPU)** and must stay model-agnostic. The owner is a fabricator, not a coder. Explain results in plain words, and never merge anything: **merging is the owner's decision.**
+
+## 0. Non-negotiable rules
+- **R1 Verified.** `verified=True` only for a deterministic parse plus a certificate that an independent, engine-free checker re-validated. Model output, code that passed tests, solver output, and memory text are at most `supported` or `likely`. Never ship a path that breaks this.
+- **R2 Real vault.** Test only on a COPY of the owner's vault. Never read from or write to the original.
+- **R3 Owner data stays local.** Memory never calls online models. Never commit sealed or held-out owner data to the repo.
+- **R4 Knowledge packs:** defensive security only, nothing classified, no illegal how-to.
+- **R5 No item-specific rules.** No keyword blocklists, no strings copied from the test corpus into the engine, no rules that exist only to make a known item pass. Every new rule ships with a **generated family test**, including must-not-fire neighbours.
+- **R6 One worker at a time** unless the owner says otherwise. Don't spin up extra agents.
+
+## 1. Before you start (every task)
+1. `python tools/buildlog.py check`. If it fails, stop and report: the ledger has been tampered with.
+2. Read `known-dead-ends.md` and `proven-patterns.md` in full. They're short on purpose.
+3. `python tools/buildlog.py search <2-3 key words of your idea>`. If a prior entry covers it, obey its `do_not_retry_unless`. If you think the condition is now met, say why in your hypothesis card.
+4. Read your step in `PLAN.md` and use its exit gates. **You may not invent or loosen gates.** Only the Overseer can propose a change, and only the owner can approve one.
+5. Fill in `templates/hypothesis-card.md` and commit it **before** any code. The card is one page. If you need more, split the work.
+
+## 2. While you work
+- Make the smallest change that tests one hypothesis. Aim for under ~300 changed lines per PR.
+- Measure with an exact, re-runnable command, on a recorded dataset hash and a recorded commit sha.
+- A number is valid only for the sha it was measured on. **Re-run after every edit**, including README edits.
+- After **2 fix rounds** that still fail a gate, stop. Log FAILED and write a new card with a different idea. Don't do a third round of narrow patches.
+
+## 3. Honesty rules (an over-claim is worse than a failure)
+- **H1** Every claim has a command, a sha and an output file. No command means no claim.
+- **H2** Your own claims are `UNVERIFIED` until a different bot re-runs them. Only `REPRODUCED` claims can be WORKED.
+- **H3** Report failures and partial results first, in the first lines of your report. Never bury a red gate.
+- **H4** Forecasts and projections are labelled FORECAST and are never gates or results. Being able to express something is not the same as parsing it, and a hand-written example is not a parser.
+- **H5** Say what the sample size can prove. 0 errors on n items only shows the error rate is below about 3/n at 95% confidence (0/160 means under ~1.9%; showing under 1% needs 299+ clean items).
+- **H6** Gates are computed on data the builder didn't write and hasn't seen (sealed owner held-out). Tuning on dev data is fine; judging on it is not.
+- **H7** If you can't measure something (e.g. it needs the laptop), write `NOT MEASURED` and say who can measure it.
+
+## 4. After every attempt (win, lose or draw)
+1. Copy `templates/entry-template.json`, fill it in, then run `python tools/buildlog.py add entry.json`.
+2. Pick the verdict: WORKED (gates passed and reproduced by someone else), FAILED (a gate failed, or the idea is refuted), or INCONCLUSIVE (couldn't measure properly, or the sample was too small).
+3. Always fill in `do_not_retry_unless` with a concrete condition, or "Never".
+4. **Never edit or delete an entry.** Corrections are new entries with `"supersedes": "L-00NN"`.
+5. Commit `ledger/entries.jsonl` and `LEDGER.md` in the same PR as the work.
+
+## 5. Report format (to the Overseer or the owner)
+```
+RESULT: WORKED | FAILED | INCONCLUSIVE   (sha ..., ledger L-00NN)
+RED GATES: <list, or none>
+COMMAND: <exact>     DATASET: <hash>     MACHINE: box | laptop | CI run id
+NUMBERS: <metric = value (n)>  [UNVERIFIED until reproduced]
+REQUIRED-CHANGE CHECKLIST: <each required change -> commit -> test -> output file>
+WHAT I DID NOT DO / COULD NOT MEASURE:
+```
+
+## 6. Never
+- Never merge, force-push, or change branch protection. The owner merges.
+- Never write into the harness, scorer, pinned environment, frozen suites, or recall floor from engine code.
+- Never edit gates, frozen ids, or sealed data in the same PR as engine changes.
+- Never call a model's own self-check "verification".
+
+## Speed and reliability (all AIs)
+Search the build log and dead-ends before coding; one task per small PR; timebox at 2 fix rounds then log FAILED and move on; run tests before every push and paste the exact command and result; never block on the owner (write the question to buildlog/open-questions.md and take the next task); never force-push or touch another AI's branch; never commit vault data or secrets; record versions and machine specs with every measurement; after any restart, pull and resume from STATUS.md. Full list in buildlog/ANTIGRAVITY-LOOP-GOAL.md.
