@@ -29,7 +29,7 @@ Before the run, make a real recursive copy of the vault as a NEW randomly named 
 Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse. No bare `python -m pytest`.
 Results are INCONCLUSIVE/UNVERIFIED until a second reader matches the STATUS lines to the committed PR evidence (OQ-18). Open a PR with feature-branch-pr; never merge; never push to master.
 
-## Q-006 OPEN: benchmark-local — 5 runs of speed_benchmark.py with provenance
+## Q-006 DONE https://github.com/prodofthecentury/second-brain/pull/33: benchmark-local — 5 runs of speed_benchmark.py with provenance
 Action: benchmark-local only. Allowed command, exactly, no extra arguments: `python scripts/speed_benchmark.py`.
 Run only from a clean, detached checkout of origin/master: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run the command inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. If the worktree cannot be created clean, refuse.
 Write and commit the hypothesis card (buildlog/templates/hypothesis-card.md, as AGENTS.md requires) before any run. In the card, state up front the (max-min)/min spread threshold and which JSON keys it applies to. Do not change that threshold after a run.
