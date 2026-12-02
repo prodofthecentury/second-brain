@@ -49,9 +49,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def path_key(value: str | pathlib.Path) -> str:
-    """Case-folded path key. Windows-style paths that differ only in case compare equal."""
+    """Case-folded path key. Both sides resolve symlinks and junctions first.
+
+    Windows drive paths stay lexical on other hosts: Path.resolve would join
+    ``C:/...`` onto the local cwd. On Windows, resolve follows junctions too.
+    """
     text = str(value).strip().replace("\\", "/")
-    if len(text) >= 2 and text[1] == ":" and text[0].isalpha():
+    if os.name != "nt" and len(text) >= 2 and text[1] == ":" and text[0].isalpha():
         parts: list[str] = []
         for part in text[2:].split("/"):
             if part in ("", "."):
@@ -62,10 +66,9 @@ def path_key(value: str | pathlib.Path) -> str:
                 continue
             parts.append(part)
         return (text[0] + ":/" + "/".join(parts)).casefold()
-    expanded = os.path.expanduser(text)
-    if not os.path.isabs(expanded):
-        expanded = os.path.abspath(expanded)
-    return os.path.normpath(expanded).replace("\\", "/").casefold()
+    # realpath, via Path.resolve(strict=False), then the existing case-fold.
+    resolved = pathlib.Path(value).expanduser().resolve(strict=False)
+    return os.path.normpath(str(resolved)).replace("\\", "/").casefold()
 
 
 def same_path(left: str | pathlib.Path, right: str | pathlib.Path) -> bool:

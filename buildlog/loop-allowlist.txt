@@ -25,7 +25,7 @@ laptop-measure: Q-001 only, as written in buildlog/ANTIGRAVITY-GOAL-STEP3.md on 
   Anything else is refused.
   Later runs, once the script is on master, must use a clean detached origin/master worktree, as benchmark-local does: `git fetch origin master`, `git worktree add --detach <tmp> origin/master`, run inside <tmp>, then `git worktree remove <tmp>`. Never run it from the task branch or the main working tree. That detached worktree is the clean-tree proof (git_dirty is not computed). The run's git_sha must equal the origin/master tip.
   Import-closure sha256 (file bytes of the modules loaded when this script imports its dependencies, including the ONNX lazy import of scripts.onnx_models; not the run pin):
-    tools/measure_laptop.py 63b681c4ffe0d80a462300cec55c288a9460a11625c16059b7fbf5dd37d16501
+    tools/measure_laptop.py 765afac2c489fd2869a4f6c7837488f8962771052376b2f0f9c2b04e80a4394d
     scripts/__init__.py bf0988730d76a51b60c25a12b517176444621fb4bf42792aa0b20762f3dda233
     scripts/config.py f77a987b05d124ff991324d3ae4664f71009d70a393588c3d473976d060dfd61
     scripts/cross_encoder.py d1393ce3e08a6198fe7d95c84beb27d19254f5f9116fbffaf4455416116a5925

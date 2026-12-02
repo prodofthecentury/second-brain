@@ -297,6 +297,47 @@ class MeasureLaptopGuardTests(unittest.TestCase):
             ml.main(["--vault-copy", str(link)])
         self.assertIn("live vault", str(ctx.exception))
 
+    def test_symlinked_folder_live_vault_refused_both_ways_sibling_allowed(self) -> None:
+        """Live vault reached through a symlinked folder.
+
+        The copy path is a symlink to the live vault, and the live-vault env
+        path is a symlink while the copy is the real directory. Both refuse.
+        A marked sibling copy is the must-not-fire neighbour.
+        """
+        real_xdg = self.tmp / "real-xdg"
+        live = real_xdg / "second-brain" / "brain"
+        live.mkdir(parents=True)
+        (live / "notes").mkdir()
+        (live / "notes" / "n.md").write_text("note reached through a symlinked folder\n", encoding="utf-8")
+        (live / ".sb-vault-copy").write_text("marker\n", encoding="utf-8")
+        xdg_link = self.tmp / "xdg-link"
+        copy_link = self.tmp / "copy-link"
+        try:
+            xdg_link.symlink_to(real_xdg, target_is_directory=True)
+            copy_link.symlink_to(live, target_is_directory=True)
+        except OSError as exc:
+            if sys.platform.startswith("linux"):
+                raise
+            self.skipTest(f"symlink creation not permitted: {exc}")
+        os.environ["XDG_DATA_HOME"] = str(xdg_link)
+        lives = ml.live_vault_candidates(lambda: None)
+        env_live = xdg_link / "second-brain" / "brain"
+        self.assertIn(env_live, lives)
+
+        with self.assertRaises(SystemExit) as via_copy:
+            ml.resolve_vault_copy(str(copy_link), lives)
+        self.assertIn("live vault", str(via_copy.exception))
+
+        with self.assertRaises(SystemExit) as via_env:
+            ml.resolve_vault_copy(str(live), lives)
+        self.assertIn("live vault", str(via_env.exception))
+
+        sibling = _vault(self.tmp, "sibling-copy")
+        allowed = ml.resolve_vault_copy(str(sibling), lives)
+        self.assertTrue((allowed / ".sb-vault-copy").is_file())
+        self.assertFalse(ml.same_path(allowed, live))
+        self.assertFalse(ml.same_path(allowed, env_live))
+
     def test_refuses_marked_copy_that_is_the_live_vault_without_pointer(self) -> None:
         xdg = self.tmp / "xdg"
         live = xdg / "second-brain" / "brain"
