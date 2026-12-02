@@ -689,11 +689,11 @@ class InterpreterSandboxTests(unittest.TestCase):
 class SealedCloneBaseRefTests(unittest.TestCase):
     """A sealed clone copies refs/heads only. CI's base is a remote-tracking ref."""
 
-    def _detached_remote_base(self) -> tuple[Path, str, str, str]:
+    def _detached_remote_base(self, *, change_engine: bool = False) -> tuple[Path, str, str, str]:
         """Detached HEAD, no local branch, base only at refs/remotes/origin/<name>.
 
-        The second commit is not an engine-surface path. Returns root, base ref,
-        base sha, and the HEAD sha used as the pin.
+        The second commit is not an engine-surface path unless change_engine.
+        Returns root, base ref, base sha, and the HEAD sha used as the pin.
         """
         from scripts.reason_bench import recall_floor_digest
 
@@ -724,10 +724,16 @@ class SealedCloneBaseRefTests(unittest.TestCase):
         git("add", ".")
         git("commit", "-m", "base")
         base_sha = git("rev-parse", "HEAD")
-        (root / "docs").mkdir()
-        (root / "docs" / "not-surface.txt").write_text("not an engine surface\n", encoding="utf-8")
-        git("add", ".")
-        git("commit", "-m", "docs only")
+        if change_engine:
+            engine = root / "scripts" / "reason_engine.py"
+            engine.write_text(engine.read_text(encoding="utf-8") + "engine = 2\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-m", "engine surface")
+        else:
+            (root / "docs").mkdir()
+            (root / "docs" / "not-surface.txt").write_text("not an engine surface\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-m", "docs only")
         pin = git("rev-parse", "HEAD")
         base_ref = "origin/cursor/reason-core-2e0f"
         git("update-ref", f"refs/remotes/{base_ref}", base_sha)
@@ -763,6 +769,31 @@ class SealedCloneBaseRefTests(unittest.TestCase):
             code = gate_main(root, base_ref, pin)
         self.assertEqual(code, 2, stderr.getvalue())
         self.assertIn(f"baseline fingerprint missing at {base_sha}:", stderr.getvalue())
+
+    def test_changed_engine_still_goes_to_absolute_zero(self) -> None:
+        """Must-not-fire neighbour: an engine diff does not take the no-change read."""
+        from scripts.reason_bench import gate_main
+
+        root, base_ref, _base_sha, pin = self._detached_remote_base(change_engine=True)
+        with patch("scripts.reason_bench._absolute_zero", return_value=0) as called:
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = gate_main(root, base_ref, pin)
+        self.assertEqual(code, 0, stderr.getvalue())
+        called.assert_called_once()
+        workspace, used_pin = called.call_args.args
+        self.assertEqual(workspace, root)
+        self.assertEqual(used_pin, pin)
+        self.assertIn("engine surface changed", stderr.getvalue())
+
+    def test_unresolvable_base_raises_bench_error(self) -> None:
+        from scripts.reason_bench import gate_main
+
+        root, _base_ref, _base_sha, pin = self._detached_remote_base()
+        with self.assertRaises(BenchError) as caught:
+            gate_main(root, "origin/no-such-base", pin)
+        self.assertIn("origin/no-such-base", str(caught.exception))
+        self.assertIn("does not resolve", str(caught.exception))
 
 
 if __name__ == "__main__":

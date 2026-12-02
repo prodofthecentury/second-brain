@@ -3558,11 +3558,34 @@ def _absolute_zero(workspace: Path, pin: str, *, suite_root: Path | None = None,
             shutil.rmtree(pin_tree, ignore_errors=True)
 
 
+def _resolve_base_commit(repo: Path, base_ref: str) -> str:
+    """Full commit sha in this workspace, before a sealed clone drops remote-tracking names.
+
+    ``git clone`` copies ``refs/heads/*`` and tags, not ``refs/remotes/*``. CI's
+    base is only ``origin/<branch>``. The sha is an ancestor of HEAD, so the
+    clone still has the object.
+    """
+    try:
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "--verify", f"{base_ref}^{{commit}}"],
+            cwd=repo,
+            text=True,
+            stderr=subprocess.DEVNULL,
+            env=_git_env(),
+        ).strip()
+    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+        raise BenchError(f"base ref {base_ref} does not resolve to a commit") from exc
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise BenchError(f"base ref {base_ref} does not resolve to a commit")
+    return sha
+
+
 def gate_main(workspace: Path, base_ref: str, pin: str) -> int:
     """Judge the workspace with the pinned harness. The baseline is regenerated, not trusted."""
+    resolved = _resolve_base_commit(workspace, base_ref)
     open_gate_seal(workspace)
     try:
-        code = _gate_main(workspace, base_ref, pin)
+        code = _gate_main(workspace, resolved, pin)
         verify_gate_seal(workspace)
         return code
     finally:
