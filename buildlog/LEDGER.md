@@ -31,6 +31,7 @@
 | L-0027 | 2026-12-02 | process | FAILED | PR #13 at 88a5263b applies round-1 fixes 1-5 and is safe to merge. |
 | L-0028 | 2026-12-02 | laptop | INCONCLUSIVE | Standalone laptop measurement on an isolated vault copy (with OLLAMA_MAX_LOADED_MODELS=2) records all PLAN Step 3 RAM, CPU, hermes3:3b, nomic-embed-text, BM25, Cross-Encoder, and co-residency metrics across two runs within <=20% drift without modifying the original vault. |
 | L-0029 | 2026-12-02 | laptop | FAILED | PR #14 at f0c8be35 is accurate, non-overclaiming, and safe enough to merge and to pin tools/measure_laptop.py. |
+| L-0030 | 2026-12-02 | laptop | INCONCLUSIVE | If tools/measure_laptop.py can only write under buildlog/measurements/, refuses a vault copy without a marker, and will not generate or embed until hermes3:3b and nomic-embed-text are already installed, then a later controlled laptop re-run is safe to review for a pin. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -325,3 +326,13 @@
 - Do not retry unless: A new head rebases to master as L-0028, closes the pin blockers, drops or evidences 12754.9 ms, lists all p50/p95 exceedances, and marks Q-001 DONE.
 - Evidence: /workspace/second-brain-specs/pr14-f0c8be35-review.md (Overseer box); https://github.com/prodofthecentury/second-brain/pull/14
 - Supersedes: none (review of PR #14 at f0c8be35; follows L-0028)
+
+## L-0030 [INCONCLUSIVE] laptop: If tools/measure_laptop.py can only write under buildlog/measurements/, refuses a vault copy without a marker, and will not generate or embed until hermes3:3b and nomic-embed-text are already installed, then a later controlled laptop re-run is safe to review for a pin.
+
+- Date: 2026-12-02T22:59+13:00. Author: Cursor cloud agent (PR #14 safety fixes). Claim status: UNVERIFIED.
+- Tried: pr: #14; sha: f7ea467e231b6c9d93916582f7db9462c0c8cced; summary: Removed --out, required a .sb-vault-copy marker, preflighted /api/tags, limited subprocesses to ollama --version|ps|list, saved raw n=20 arrays, and listed the import-closure sha256 without pinning measure_laptop_sha256.
+- Measured: command: python3 -m pytest tests/test_measure_laptop_guards.py -q && BRAIN_CI_CODE_ONLY=1 BRAIN_VAULT_DIR=/tmp/sb-ci-vault uv run --frozen python scripts/test_all.py --fail-fast --exclude desktop_ui_tests vscode_extension_tests wheel_packaging_tests && python3 buildlog/tools/buildlog.py check; dataset_hash: NONE: laptop not re-run; no new measurement file; machine: box
+- Result: buildlog_check: 29 entries, 0 problems before this entry; existing_suite: 39/39 suites passed in 146.10s (desktop, vscode, and wheel excluded, same as CI) [UNVERIFIED]; laptop_timings: NOT MEASURED [UNVERIFIED]; pytest_guards: 7 passed [UNVERIFIED]
+- Why: Script safety fixes for the PR #14 review, laptop not re-run.
+- Do not retry unless: The Overseer re-review passes and the laptop re-runs >=3 controlled passes.
+- Evidence: https://github.com/prodofthecentury/second-brain/pull/14; tests/test_measure_laptop_guards.py; tools/measure_laptop.py; buildlog/loop-allowlist.txt
