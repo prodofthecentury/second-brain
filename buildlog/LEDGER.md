@@ -70,6 +70,7 @@
 | L-0066 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 inside a clean detached checkout of origin/master (<tmp>) on the harness temporary vault ends with exit code 0 and hard_failure_count=0, with wall-clock recorded (not gated). |
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
 | L-0068 | 2026-12-03 | reasoning | INCONCLUSIVE | One pinned pr-tier run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 in a clean detached origin/master worktree <tmp> produces items.jsonl (expected 336 records across math/multihop/code/logic x plain/deep/tools_only) and run.json whose per-suite-by-runner tally sums cleanly to run.json's accuracy.accuracy. |
+| L-0069 | 2026-12-03 | process | INCONCLUSIVE | If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -759,3 +760,13 @@
 - Why: Obeying Q-022 ('Set no environment variable yourself' and 'Do not retry with another model, flag, or interpreter'), default PATH python ran 4616s and exited 1 with an unhandled traceback before printing run_dir=, and the wrapper captured only line 1 ('Traceback (most recent call last):') before removing <tmp>. Per Q-022, no rerun was attempted, no tally or TSV was invented, and Q-022 was not marked FAILED.
 - Do not retry unless: reason-bench-local allowlist prose explicitly pins repo .venv\Scripts on PATH (as PR #55/#61 do for smoke_test.py and speed_benchmark.py) and wrapper preserves redacted final traceback line before worktree removal.
 - Evidence: buildlog/cards/H-20261203-q022-reason-bench-tally.md; buildlog/measurements/reason-bench-2026-12-03-q022-tally.txt; https://github.com/prodofthecentury/second-brain/pull/71
+
+## L-0069 [INCONCLUSIVE] process: If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged.
+
+- Date: 2026-12-03T16:44+13:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: opened from cursor/reason-bench-venv-pin-ae66; not merged; sha: e51f3e863bbfb073dee3770329b8bfa424208ffa; summary: Append-only reason-bench PATH pin modelled on allowlist lines 67-69, and Q-009/Q-022 command text. Lines 1-69 stay byte-identical to master. The separate widening commit was reverted per Red-team. Tasks stay BLOCKED.
+- Measured: command: .venv/bin/python buildlog/tools/buildlog.py check; dataset_hash: NONE: allowlist prose; no suite run; origin/master 9b8442bed940cc7a78937d66702d8e42f4180824; machine: box
+- Result: allowlist_lines_1_69: byte-identical to origin/master 9b8442bed940cc7a78937d66702d8e42f4180824; buildlog_check: 68 entries, 0 problems; laptop_run: NOT MEASURED
+- Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change appends allowlist prose and command text. It does not run the bench, so it does not show that the pin explains that exit. Numbers are UNVERIFIED.
+- Do not retry unless: Do not edit allowlist lines 1-69 in place. Those lines stay byte-identical to master 9b8442bed940cc7a78937d66702d8e42f4180824. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
+- Evidence: buildlog/cards/H-20261203-reason-bench-venv-pin.md; buildlog/loop-allowlist.txt; buildlog/QUEUE.md
