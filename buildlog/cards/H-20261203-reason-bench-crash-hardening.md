@@ -32,3 +32,13 @@ A test that raises the error in the test body and never calls `main`. A hang tes
 
 ## 5. Kill condition
 After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card.
+
+## 6. Fix round 1 (Red-team GO-WITH-CHANGES on f3a74ff)
+
+The first mutation note was too narrow. Replacing `reopen()` with `close()` failed the hang test, and that was all the reopen check did. A no-op `reopen()`, a `join()` with the timeout dropped, and a `reopen()` that skips `previous.close()` still passed. Fix round 1 adds assertions that fail for each of those three.
+
+A digest failure still keeps `items.jsonl`, and it writes `run.json` with `not_verified`, `incomplete`, and `digest_check: failed`. It does not write the finished run (no `comparability`, no `accuracy`) before or instead of that marker. A non-empty `--out` exits 2 before any of those files are written. `baseline --write` exits 2 on a run marked not verified, and still writes an unmarked run. `DIGEST_CHECK_FAILED` prints the exception class and a message with URLs and host:port removed. A `ModelClientError` digest mismatch keeps its old message.
+
+Hung workers are not stopped. `reopen()` closes the client the request already bound, and the worker stays a daemon thread until that request ends. Thirty hangs can leave threads alive for the rest of the process. That is not fixed in this round.
+
+reason_bench results from before this harness change and after it are not comparable without a re-baseline. The pin file moves to the commit that contains these harness bytes. The Actions variable is not set here, and no tag is pushed.

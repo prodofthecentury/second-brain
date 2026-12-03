@@ -1,0 +1,17 @@
+# fix round 1 [UNVERIFIED]
+$ uv run --frozen --no-dev python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -q
+----------------------------------------------------------------------
+Ran 7 tests in 0.883s
+
+OK
+wrote /tmp/sb-crash-out-ug_jt0k1/bench-root/baselines/plain.json
+EXIT:0
+$ uv pip uninstall --python .venv/bin/python sympy && uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -q
+Uninstalled 1 package in 27ms
+ - sympy==1.14.0
+----------------------------------------------------------------------
+Ran 7 tests in 0.793s
+
+OK
+wrote /tmp/sb-crash-out-bc_7kei0/bench-root/baselines/plain.json
+EXIT:0

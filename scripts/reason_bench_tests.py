@@ -1025,6 +1025,8 @@ class LiveCrashHardeningTests(unittest.TestCase):
         out = Path(self.out_root) / f"case-{self.case}"
         self.case += 1
         out.mkdir()
+        if probe.get("seed"):
+            (out / "sentinel.txt").write_text("keep", encoding="utf-8")
 
         class ProbeClient(RawChatClient):
             def __init__(self, **kwargs):
@@ -1034,6 +1036,9 @@ class LiveCrashHardeningTests(unittest.TestCase):
 
             def warm(self):
                 self.warm_n += 1
+                if self.warm_n > 1:
+                    run_file = out / "run.json"
+                    probe["run_during_check"] = run_file.read_text(encoding="utf-8") if run_file.is_file() else ""
                 if self.warm_n > 1 and probe.get("digest_exc") is not None:
                     raise probe["digest_exc"]
                 self.digest = "sha256:bbb" if self.warm_n > 1 and probe.get("flip") else "sha256:aaa"
@@ -1047,11 +1052,17 @@ class LiveCrashHardeningTests(unittest.TestCase):
 
             def generate(self, prompt, *, num_predict, temperature=None, seed=None, top_p=None):
                 self.gen_n += 1
+                if self.gen_n == 1:
+                    probe["first_client"] = self.client
+                else:
+                    probe["second_client"] = self.client
                 if self.client.is_closed:
                     probe["closed_at"] = self.gen_n
                     raise RuntimeError("Cannot send a request, as the client has been closed.")
                 if probe.get("hang_first") and self.gen_n == 1:
                     time.sleep(float(probe["hang_s"]))
+                elif probe.get("work_s"):
+                    time.sleep(float(probe["work_s"]))
                 probe["live_at"] = self.gen_n
                 return Generation(
                     text="ANSWER: UNKNOWN",
@@ -1081,6 +1092,7 @@ class LiveCrashHardeningTests(unittest.TestCase):
             "--num-thread", "1", "--cache", "off", "--out", str(out),
         ]
         stdout, stderr = io.StringIO(), io.StringIO()
+        started = time.perf_counter()
         with patch.dict(os.environ, env, clear=False), \
                 patch("scripts.reason_bench_models.RawChatClient", ProbeClient), \
                 patch("scripts.reason_bench._select_tier_items", return_value=self._items(count)), \
@@ -1089,7 +1101,7 @@ class LiveCrashHardeningTests(unittest.TestCase):
                 code = main(argv)
             except Exception as exc:
                 self.fail(f"uncaught {type(exc).__name__}: {exc}\n{stderr.getvalue()}")
-        return code, stdout.getvalue(), stderr.getvalue(), out
+        return code, stdout.getvalue(), stderr.getvalue(), out, time.perf_counter() - started
 
     def _rows(self, out: Path) -> list[dict]:
         path = out / "items.jsonl"
@@ -1106,19 +1118,72 @@ class LiveCrashHardeningTests(unittest.TestCase):
         ]
         for exc in cases:
             with self.subTest(exc=type(exc).__name__):
-                code, stdout, stderr, out = self._run({"digest_exc": exc}, 1)
+                code, stdout, stderr, out, _elapsed = self._run({"digest_exc": exc}, 1)
                 self.assertEqual(code, 2)
                 self.assertIn(f"DIGEST_CHECK_FAILED {type(exc).__name__}", stderr)
                 self.assertNotIn("Traceback", stderr)
                 self.assertNotIn("run_dir=", stdout)
+                self.assertNotIn("127.0.0.1:9", stderr)
                 self.assertTrue((out / "items.jsonl").is_file())
-                self.assertTrue((out / "run.json").is_file())
                 self.assertEqual(len(self._rows(out)), 1)
+                marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
+                self.assertTrue(marked.get("not_verified"))
+                self.assertNotIn("comparability", marked)
+
+    def test_digest_failure_run_json_is_not_a_finished_run(self) -> None:
+        probe = {"digest_exc": httpx.ConnectError("failed http://127.0.0.1:9/api/tags")}
+        code, _stdout, stderr, out, _elapsed = self._run(probe, 1)
+        self.assertEqual(code, 2)
+        self.assertIn("DIGEST_CHECK_FAILED ConnectError", stderr)
+        self.assertNotIn("127.0.0.1:9", stderr)
+        self.assertNotIn("http://", stderr)
+        self.assertNotIn("/api/tags", stderr)
+        marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertTrue(marked.get("not_verified"))
+        self.assertTrue(marked.get("incomplete"))
+        self.assertEqual(marked.get("digest_check"), "failed")
+        self.assertNotIn("comparability", marked)
+        self.assertNotIn("accuracy", marked)
+        self.assertEqual(probe.get("run_during_check"), "")
+        self.assertTrue((out / "items.jsonl").is_file())
+
+    def test_nonempty_out_is_refused_before_any_write(self) -> None:
+        code, _stdout, stderr, out, _elapsed = self._run({"seed": True}, 1)
+        self.assertEqual(code, 2)
+        self.assertIn("refusing to overwrite non-empty --out", stderr)
+        self.assertNotIn("Traceback", stderr)
+        self.assertEqual((out / "sentinel.txt").read_text(encoding="utf-8"), "keep")
+        self.assertFalse((out / "items.jsonl").exists())
+        self.assertFalse((out / "run.json").exists())
+
+    def test_baseline_write_refuses_a_not_verified_run(self) -> None:
+        from scripts.reason_bench import main
+
+        run = Path(self.out_root) / "marked-run"
+        run.mkdir()
+        (run / "run.json").write_text(
+            json.dumps({"not_verified": True, "incomplete": True, "digest_check": "failed"}) + "\n",
+            encoding="utf-8",
+        )
+        bench = Path(self.out_root) / "bench-root"
+        bench.mkdir()
+        stderr = io.StringIO()
+        with patch("scripts.reason_bench.bench_root", return_value=bench), contextlib.redirect_stderr(stderr):
+            code = main(["baseline", str(run), "--runner", "plain", "--write"])
+        self.assertEqual(code, 2)
+        self.assertIn("not verified", stderr.getvalue())
+        self.assertFalse((bench / "baselines" / "plain.json").exists())
+        (run / "run.json").write_text("{}\n", encoding="utf-8")
+        with patch("scripts.reason_bench.bench_root", return_value=bench):
+            code = main(["baseline", str(run), "--runner", "plain", "--write"])
+        self.assertEqual(code, 0)
+        self.assertTrue((bench / "baselines" / "plain.json").is_file())
 
     def test_watchdog_hang_leaves_a_live_client_for_the_next_item(self) -> None:
-        probe = {"hang_first": True, "hang_s": 2.0, "timeout": "0.2"}
-        code, stdout, stderr, out = self._run(probe, 2)
+        probe = {"hang_first": True, "hang_s": 8.0, "timeout": "0.2"}
+        code, stdout, stderr, out, elapsed = self._run(probe, 2)
         self.assertEqual(code, 1)
+        self.assertLess(elapsed, 4.0)
         self.assertNotIn("Traceback", stderr)
         self.assertNotIn("DIGEST_CHECK_FAILED", stderr)
         self.assertIn("run_dir=", stdout)
@@ -1126,18 +1191,23 @@ class LiveCrashHardeningTests(unittest.TestCase):
         self.assertEqual([row["status"] for row in rows], ["hung", "ok"])
         self.assertNotIn("closed_at", probe)
         self.assertEqual(probe.get("live_at"), 2)
+        self.assertIsNot(probe["first_client"], probe["second_client"])
+        self.assertTrue(probe["first_client"].is_closed)
+        self.assertEqual(probe["second_client"].timeout.read, probe["first_client"].timeout.read)
 
     def test_clean_run_still_exits_0(self) -> None:
-        code, stdout, stderr, out = self._run({}, 1)
+        code, stdout, stderr, out, _elapsed = self._run({"work_s": 0.05}, 1)
         self.assertEqual(code, 0)
         self.assertIn("run_dir=", stdout)
         self.assertIn("hard_failure_count=0", stdout)
         self.assertEqual(stderr, "")
         self.assertEqual(self._rows(out)[0]["status"], "ok")
-        self.assertTrue((out / "run.json").is_file())
+        finished = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertNotIn("not_verified", finished)
+        self.assertIn("comparability", finished)
 
     def test_digest_mismatch_keeps_the_old_modelclienterror_message(self) -> None:
-        code, stdout, stderr, out = self._run({"flip": True}, 1)
+        code, stdout, stderr, out, _elapsed = self._run({"flip": True}, 1)
         self.assertEqual(code, 2)
         self.assertEqual(
             stderr.strip(),
@@ -1147,6 +1217,9 @@ class LiveCrashHardeningTests(unittest.TestCase):
         self.assertNotIn("Traceback", stderr)
         self.assertNotIn("run_dir=", stdout)
         self.assertTrue((out / "items.jsonl").is_file())
+        marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertTrue(marked.get("not_verified"))
+        self.assertNotIn("comparability", marked)
 
 
 if __name__ == "__main__":

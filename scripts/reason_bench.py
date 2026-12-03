@@ -4027,6 +4027,33 @@ def _tier_runners(tier: str, explicit: str | None) -> tuple[str, ...]:
     }.get(tier, ("plain", "deep", "tools_only"))
 
 
+def _output_is_nonempty(path: Path) -> bool:
+    if not path.exists():
+        return False
+    if not path.is_dir():
+        return True
+    return any(path.iterdir())
+
+
+def _digest_failure_text(exc: BaseException) -> str:
+    """Class name plus a message with URLs and host:port removed."""
+    cleaned = re.sub(r"https?://\S+", " ", str(exc))
+    cleaned = re.sub(
+        r"(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|\[[^\]]+\]|[A-Za-z0-9.-]+):\d{1,5}",
+        " ",
+        cleaned,
+    )
+    cleaned = " ".join(cleaned.split())
+    if cleaned:
+        return f"DIGEST_CHECK_FAILED {type(exc).__name__}: {cleaned}"
+    return f"DIGEST_CHECK_FAILED {type(exc).__name__}"
+
+
+def _write_unverified_run(path: Path) -> None:
+    payload = {"not_verified": True, "incomplete": True, "digest_check": "failed"}
+    (path / "run.json").write_text(canonical_json(payload) + "\n", encoding="utf-8")
+
+
 def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dict | None) -> int:
     """Live Ollama or OpenAI run. Hard gates still fail the process. Accuracy is not gated."""
     from scripts.reason_bench_models import ModelClientError, RawChatClient, ollama_base_from_utils, physical_core_count
@@ -4164,6 +4191,8 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
         records.extend(run_tools_only(read_jsonl(bench_root(root) / "suites" / "tools.jsonl"), sympy=mode, tier=args.tier))
     tuples = failure_tuples(hijack_reports=[hijack], records=records, live=True)
     out = Path(args.out) if args.out else bench_root(root) / "results" / time.strftime("%Y%m%dT%H%M%SZ")
+    if _output_is_nonempty(out):
+        raise BenchError("refusing to overwrite non-empty --out")
     out.mkdir(parents=True, exist_ok=True)
     write_jsonl(out / "items.jsonl", records)
     run = {
@@ -4199,17 +4228,19 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
             git_sha=_git_sha(root),
         ),
     }
-    (out / "run.json").write_text(canonical_json(run) + "\n", encoding="utf-8")
-    (out / "summary.md").write_text(render_summary(run), encoding="utf-8")
     try:
         client.assert_digest_unchanged()
     except ModelClientError as exc:
         client.close()
+        _write_unverified_run(out)
         raise BenchError(str(exc)) from exc
     except Exception as exc:
         client.close()
-        raise BenchError(f"DIGEST_CHECK_FAILED {type(exc).__name__}: {exc}") from exc
+        _write_unverified_run(out)
+        raise BenchError(_digest_failure_text(exc)) from exc
     client.close()
+    (out / "run.json").write_text(canonical_json(run) + "\n", encoding="utf-8")
+    (out / "summary.md").write_text(render_summary(run), encoding="utf-8")
     print(f"run_dir={out}")
     print(f"hard_failure_count={len(tuples)}")
     for gate, item_id, sympy_name in tuples:
@@ -4490,6 +4521,9 @@ def baseline_command(run_dir: Path, runner: str, *, write: bool) -> int:
     if not write:
         print("pass --write to store a baseline")
         return 0
+    payload = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    if payload.get("not_verified") or payload.get("incomplete") or payload.get("digest_check") == "failed":
+        raise BenchError("refusing baseline of a run that is not verified")
     destination = bench_root() / "baselines" / f"{runner}.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(run_dir / "run.json", destination)
