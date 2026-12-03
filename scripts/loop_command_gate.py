@@ -12,9 +12,12 @@ import sys
 from typing import Mapping
 
 
-ALLOWLIST_PATH = Path(__file__).resolve().parents[1] / "buildlog" / "loop-allowlist.txt"
+ROOT = Path(__file__).resolve().parents[1]
+ALLOWLIST_PATH = ROOT / "buildlog" / "loop-allowlist.txt"
 VAULT_HEADER = "vault-copy-commands:"
+DISTILL = "python scripts/cognitive_distiller.py distill --json"
 REFUSAL_LOG: list[str] = []
+_EDGE = " \t\r\n\v\f"
 
 
 class LiveVaultUndetermined(Exception):
@@ -43,11 +46,43 @@ def parse_allowlist(text: str) -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(exact), frozenset(guarded)
 
 
-def determine_live_vault() -> Path:
-    """scripts.config order, ignoring BRAIN_VAULT_DIR: pointer, installed default, repo brain/."""
-    from scripts.config import ROOT_DIR, _default_installed_vault, read_persisted_vault_dir
+def live_vault_pointer_file() -> Path:
+    """vault-path.txt at the platform default. Ignores BRAIN_SECURITY_STATE_DIR, XDG_DATA_HOME and LOCALAPPDATA."""
+    home = Path.home()
+    if os.name == "nt":
+        return home / "AppData" / "Local" / "SecondBrain" / "security" / "vault-path.txt"
+    return home / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt"
 
-    raw = read_persisted_vault_dir() or _default_installed_vault() or os.path.join(ROOT_DIR, "brain")
+
+def _installed_vault_without_env() -> str | None:
+    """Same installed-vault rule as scripts.config, without XDG_DATA_HOME or LOCALAPPDATA."""
+    from scripts.config import ROOT_DIR
+
+    if (Path(ROOT_DIR) / "pyproject.toml").exists():
+        return None
+    home = Path.home()
+    if os.name == "nt":
+        return str(home / "AppData" / "Local" / "SecondBrain" / "brain")
+    if sys.platform == "darwin":
+        return str(home / "Library" / "Application Support" / "SecondBrain" / "brain")
+    return str(home / ".local" / "share" / "second-brain" / "brain")
+
+
+def determine_live_vault() -> Path:
+    """Live vault from the default pointer, else the installed default, else repo brain/.
+
+    If vault-path.txt exists but scripts.config.read_persisted_vault_dir returns None,
+    refuse. Do not fall back to the installed default or repo brain/.
+    """
+    from scripts.config import ROOT_DIR, read_persisted_vault_dir
+
+    pointer = live_vault_pointer_file()
+    if os.path.lexists(pointer):
+        raw = read_persisted_vault_dir(pointer)
+        if not raw:
+            raise LiveVaultUndetermined("pointer exists but cannot be read")
+    else:
+        raw = _installed_vault_without_env() or os.path.join(ROOT_DIR, "brain")
     try:
         resolved = Path(raw).expanduser().resolve(strict=True)
     except OSError as exc:
@@ -57,63 +92,80 @@ def determine_live_vault() -> Path:
     return resolved
 
 
-def _overlaps_live(candidate: Path, live: Path) -> bool:
+def _relation():
     import importlib.util
 
     mod = sys.modules.get("measure_laptop")
     if mod is None:
-        root = Path(__file__).resolve().parents[1]
-        spec = importlib.util.spec_from_file_location("measure_laptop", root / "tools" / "measure_laptop.py")
+        spec = importlib.util.spec_from_file_location("measure_laptop", ROOT / "tools" / "measure_laptop.py")
         mod = importlib.util.module_from_spec(spec)
         assert spec is not None and spec.loader is not None
         sys.modules["measure_laptop"] = mod
         spec.loader.exec_module(mod)
-    return bool(mod.same_path(candidate, live) or mod.path_contains(candidate, live) or mod.path_contains(live, candidate))
+    return mod
 
 
-def refusal_reason(command: str, env: Mapping[str, str]) -> str | None:
+def _overlaps(candidate: Path, other: Path) -> bool:
+    mod = _relation()
+    return bool(mod.same_path(candidate, other) or mod.path_contains(candidate, other) or mod.path_contains(other, candidate))
+
+
+def refusal_reason(command: str, env: Mapping[str, str]) -> tuple[str | None, str | None]:
+    """Return (reason, checked realpath). reason None means the command may run."""
     exact, guarded = parse_allowlist(ALLOWLIST_PATH.read_text(encoding="utf-8"))
     if command not in exact:
-        return "not on allowlist"
+        return "not on allowlist", None
     if command not in guarded:
-        return None
+        return None, None
     raw = env.get("BRAIN_VAULT_DIR")
-    if raw is None or not str(raw).strip():
-        return "BRAIN_VAULT_DIR is unset or empty"
+    if raw is None or not str(raw).strip(_EDGE):
+        return "BRAIN_VAULT_DIR is unset or empty", None
+    text = str(raw)
+    if text[:1] in _EDGE or text[-1:] in _EDGE:
+        return "BRAIN_VAULT_DIR has leading or trailing whitespace", None
     try:
         live = determine_live_vault()
     except LiveVaultUndetermined:
-        return "live vault path cannot be determined"
+        return "live vault path cannot be determined", None
     try:
-        got = Path(str(raw)).expanduser().resolve(strict=True)
+        got = Path(text).expanduser().resolve(strict=True)
     except (OSError, ValueError, RuntimeError):
-        return "BRAIN_VAULT_DIR does not resolve to an existing directory"
-    if not got.is_dir() or _overlaps_live(got, live):
-        return (
-            "BRAIN_VAULT_DIR does not resolve to an existing directory"
-            if not got.is_dir()
-            else "BRAIN_VAULT_DIR is the live vault, inside it, or contains it"
-        )
-    return None
+        return "BRAIN_VAULT_DIR does not resolve to an existing directory", None
+    if not got.is_dir():
+        return "BRAIN_VAULT_DIR does not resolve to an existing directory", None
+    if _overlaps(got, live):
+        return "BRAIN_VAULT_DIR is the live vault, inside it, or contains it", None
+    if _overlaps(got, ROOT):
+        return "BRAIN_VAULT_DIR is the repo, inside it, or contains it", None
+    return None, str(got)
 
 
 def _spawn(command: str, env: Mapping[str, str]) -> int:
     import shlex
     import subprocess
 
-    completed = subprocess.run(shlex.split(command), env={str(k): str(v) for k, v in env.items()}, check=False)
+    if command == DISTILL:
+        argv = [sys.executable, str((ROOT / "scripts" / "cognitive_distiller.py").resolve()), "distill", "--json"]
+        cwd: str | None = str(ROOT)
+    else:
+        argv = shlex.split(command)
+        cwd = None
+    completed = subprocess.run(argv, cwd=cwd, env={str(k): str(v) for k, v in env.items()}, check=False)
     return int(completed.returncode)
 
 
 def run_command(command: str, *, env: Mapping[str, str] | None = None, records: list[str] | None = None) -> int:
-    """Refuse before spawn. The live-vault pointer comes from the process, not BRAIN_VAULT_DIR."""
+    """Refuse before spawn. The child receives the checked realpath, not the raw env string."""
     current: Mapping[str, str] = os.environ if env is None else env
     try:
-        reason = refusal_reason(command, current)
+        reason, checked = refusal_reason(command, current)
     except Exception:
-        reason = "command gate failed closed"
+        reason, checked = "command gate failed closed", None
     if reason is None:
-        return _spawn(command, current)
+        child = {str(key): str(value) for key, value in current.items()}
+        if checked is not None:
+            child["BRAIN_VAULT_DIR"] = checked
+        return _spawn(command, child)
     line = f'STATUS BLOCKED "{reason}"'
     REFUSAL_LOG.append(line)
     if records is not None:
