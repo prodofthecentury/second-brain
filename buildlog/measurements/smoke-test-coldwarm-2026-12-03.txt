@@ -1,37 +1,37 @@
-﻿# Q-014 provenance header (30 smoke_test.py runs: 5 fresh worktrees x 6 consecutive runs on fresh temp vault copies)
+﻿# Q-014 provenance header (30 smoke_test.py runs: 5 fresh worktrees x 6 consecutive runs on fresh temp vault copies; Fix Round 1/2 with repo .venv on PATH after Try 1 omitted .venv on PATH and exited 1 on 30/30 runs)
 # worktree: <tmp> (5 fresh clean detached checkouts of origin/master, 6 consecutive runs per worktree)
-# origin_master_short_sha: 2ce7d2b (SHORT sha from git worktree add --detach output; git rev-parse/git log not run per Q-014)
-# start_timestamp_iso: 2026-12-03T13:03:43+13:00
-# end_timestamp_iso: 2026-12-03T13:08:37+13:00
+# origin_master_short_sha: 2ce7d2b, 67b4e97 (SHORT sha from git worktree add --detach output; git rev-parse/git log not run per Q-014)
+# start_timestamp_iso: 2026-12-03T13:10:59+13:00
+# end_timestamp_iso: 2026-12-03T13:15:54+13:00
 # omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-014 because no allowlisted command reports them)
 # redaction: counts and tokens only; no stdout/stderr text, vault paths, filenames, file contents, absolute paths, or usernames
-worktree=1 position=1 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:03:49+13:00 end_timestamp_iso=2026-12-03T13:03:52+13:00
-worktree=1 position=2 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:04:00+13:00 end_timestamp_iso=2026-12-03T13:04:01+13:00
-worktree=1 position=3 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:04:09+13:00 end_timestamp_iso=2026-12-03T13:04:11+13:00
-worktree=1 position=4 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:04:19+13:00 end_timestamp_iso=2026-12-03T13:04:20+13:00
-worktree=1 position=5 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:04:28+13:00 end_timestamp_iso=2026-12-03T13:04:30+13:00
-worktree=1 position=6 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:04:37+13:00 end_timestamp_iso=2026-12-03T13:04:39+13:00
-worktree=2 position=1 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:04:53+13:00 end_timestamp_iso=2026-12-03T13:04:55+13:00
-worktree=2 position=2 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:05:02+13:00 end_timestamp_iso=2026-12-03T13:05:04+13:00
-worktree=2 position=3 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:05:11+13:00 end_timestamp_iso=2026-12-03T13:05:12+13:00
-worktree=2 position=4 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:05:20+13:00 end_timestamp_iso=2026-12-03T13:05:21+13:00
-worktree=2 position=5 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:05:28+13:00 end_timestamp_iso=2026-12-03T13:05:29+13:00
-worktree=2 position=6 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:05:37+13:00 end_timestamp_iso=2026-12-03T13:05:38+13:00
-worktree=3 position=1 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:05:53+13:00 end_timestamp_iso=2026-12-03T13:05:54+13:00
-worktree=3 position=2 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:06:01+13:00 end_timestamp_iso=2026-12-03T13:06:03+13:00
-worktree=3 position=3 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:06:10+13:00 end_timestamp_iso=2026-12-03T13:06:12+13:00
-worktree=3 position=4 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:06:19+13:00 end_timestamp_iso=2026-12-03T13:06:20+13:00
-worktree=3 position=5 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:06:27+13:00 end_timestamp_iso=2026-12-03T13:06:29+13:00
-worktree=3 position=6 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:06:36+13:00 end_timestamp_iso=2026-12-03T13:06:37+13:00
-worktree=4 position=1 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:06:51+13:00 end_timestamp_iso=2026-12-03T13:06:53+13:00
-worktree=4 position=2 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:07:00+13:00 end_timestamp_iso=2026-12-03T13:07:01+13:00
-worktree=4 position=3 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:07:09+13:00 end_timestamp_iso=2026-12-03T13:07:10+13:00
-worktree=4 position=4 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:07:18+13:00 end_timestamp_iso=2026-12-03T13:07:19+13:00
-worktree=4 position=5 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:07:26+13:00 end_timestamp_iso=2026-12-03T13:07:27+13:00
-worktree=4 position=6 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:07:35+13:00 end_timestamp_iso=2026-12-03T13:07:37+13:00
-worktree=5 position=1 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:07:52+13:00 end_timestamp_iso=2026-12-03T13:07:53+13:00
-worktree=5 position=2 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:08:00+13:00 end_timestamp_iso=2026-12-03T13:08:02+13:00
-worktree=5 position=3 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:08:09+13:00 end_timestamp_iso=2026-12-03T13:08:10+13:00
-worktree=5 position=4 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:08:17+13:00 end_timestamp_iso=2026-12-03T13:08:19+13:00
-worktree=5 position=5 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:08:26+13:00 end_timestamp_iso=2026-12-03T13:08:27+13:00
-worktree=5 position=6 exit_code=1 result_token=EXIT_1 pass_count=0/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:08:35+13:00 end_timestamp_iso=2026-12-03T13:08:36+13:00
+worktree=1 position=1 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:11:05+13:00 end_timestamp_iso=2026-12-03T13:11:11+13:00
+worktree=1 position=2 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:11:15+13:00 end_timestamp_iso=2026-12-03T13:11:20+13:00
+worktree=1 position=3 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:11:24+13:00 end_timestamp_iso=2026-12-03T13:11:28+13:00
+worktree=1 position=4 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:11:32+13:00 end_timestamp_iso=2026-12-03T13:11:37+13:00
+worktree=1 position=5 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:11:41+13:00 end_timestamp_iso=2026-12-03T13:11:45+13:00
+worktree=1 position=6 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:11:49+13:00 end_timestamp_iso=2026-12-03T13:11:54+13:00
+worktree=2 position=1 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:12:05+13:00 end_timestamp_iso=2026-12-03T13:12:10+13:00
+worktree=2 position=2 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:12:14+13:00 end_timestamp_iso=2026-12-03T13:12:18+13:00
+worktree=2 position=3 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:12:22+13:00 end_timestamp_iso=2026-12-03T13:12:27+13:00
+worktree=2 position=4 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:12:31+13:00 end_timestamp_iso=2026-12-03T13:12:35+13:00
+worktree=2 position=5 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:12:39+13:00 end_timestamp_iso=2026-12-03T13:12:44+13:00
+worktree=2 position=6 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:12:47+13:00 end_timestamp_iso=2026-12-03T13:12:52+13:00
+worktree=3 position=1 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:13:03+13:00 end_timestamp_iso=2026-12-03T13:13:08+13:00
+worktree=3 position=2 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:13:12+13:00 end_timestamp_iso=2026-12-03T13:13:17+13:00
+worktree=3 position=3 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:13:20+13:00 end_timestamp_iso=2026-12-03T13:13:25+13:00
+worktree=3 position=4 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:13:30+13:00 end_timestamp_iso=2026-12-03T13:13:35+13:00
+worktree=3 position=5 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:13:39+13:00 end_timestamp_iso=2026-12-03T13:13:44+13:00
+worktree=3 position=6 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:13:48+13:00 end_timestamp_iso=2026-12-03T13:13:53+13:00
+worktree=4 position=1 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:14:04+13:00 end_timestamp_iso=2026-12-03T13:14:09+13:00
+worktree=4 position=2 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:14:13+13:00 end_timestamp_iso=2026-12-03T13:14:18+13:00
+worktree=4 position=3 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:14:22+13:00 end_timestamp_iso=2026-12-03T13:14:27+13:00
+worktree=4 position=4 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:14:31+13:00 end_timestamp_iso=2026-12-03T13:14:37+13:00
+worktree=4 position=5 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:14:40+13:00 end_timestamp_iso=2026-12-03T13:14:45+13:00
+worktree=4 position=6 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:14:49+13:00 end_timestamp_iso=2026-12-03T13:14:54+13:00
+worktree=5 position=1 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:15:06+13:00 end_timestamp_iso=2026-12-03T13:15:11+13:00
+worktree=5 position=2 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:15:15+13:00 end_timestamp_iso=2026-12-03T13:15:20+13:00
+worktree=5 position=3 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:15:23+13:00 end_timestamp_iso=2026-12-03T13:15:28+13:00
+worktree=5 position=4 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:15:32+13:00 end_timestamp_iso=2026-12-03T13:15:36+13:00
+worktree=5 position=5 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:15:40+13:00 end_timestamp_iso=2026-12-03T13:15:45+13:00
+worktree=5 position=6 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:15:49+13:00 end_timestamp_iso=2026-12-03T13:15:54+13:00
