@@ -1,0 +1,11 @@
+# Q-017 provenance header (pinned pr-tier reason_bench run)
+# worktree: <tmp>
+# origin_master_short_sha: 009cce5 (SHORT sha from git worktree add --detach output; git rev-parse/git log not run per Q-017)
+# start_timestamp_iso: 2026-12-03T13:45:47+13:00
+# end_timestamp_iso: 2026-12-03T14:59:08+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-017 because no allowlisted command reports them)
+# temp_folders_note: sb-reason-bench-* folders created by harness in system temp left untouched (no paths recorded)
+exit_code=1
+run_dir=<RUN_DIR>
+hard_failure_count=1
+hard_gate_count_claimed_verified_wrong=1
