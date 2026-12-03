@@ -92,6 +92,17 @@ def determine_live_vault() -> Path:
     return resolved
 
 
+def _without_extended_prefix(text: str) -> str:
+    """Drop a Windows \\\\?\\ prefix so it compares as the same path."""
+    if os.name != "nt":
+        return text
+    if text.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + text[8:]
+    if text.startswith("\\\\?\\"):
+        return text[4:]
+    return text
+
+
 def _relation():
     import importlib.util
 
@@ -128,7 +139,7 @@ def refusal_reason(command: str, env: Mapping[str, str]) -> tuple[str | None, st
     except LiveVaultUndetermined:
         return "live vault path cannot be determined", None
     try:
-        got = Path(text).expanduser().resolve(strict=True)
+        got = Path(_without_extended_prefix(text)).expanduser().resolve(strict=True)
     except (OSError, ValueError, RuntimeError):
         return "BRAIN_VAULT_DIR does not resolve to an existing directory", None
     if not got.is_dir():

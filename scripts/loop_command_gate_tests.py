@@ -269,7 +269,7 @@ class LoopCommandGateTests(unittest.TestCase):
         if not target.exists():
             target.symlink_to(self.live, target_is_directory=True)
         cases = {
-            "unreadable": lambda: (self.pointer.write_text(good, encoding="utf-8"), self.pointer.chmod(0)),
+            "unreadable": self._make_pointer_unreadable,
             "oversize": lambda: self.pointer.write_bytes(b"a" * 4097),
             "non-utf8": lambda: self.pointer.write_bytes(b"\xff"),
             "empty": lambda: self.pointer.write_bytes(b""),
@@ -285,8 +285,34 @@ class LoopCommandGateTests(unittest.TestCase):
                 try:
                     self._exercise(DISTILL, {"BRAIN_VAULT_DIR": str(self.copy)}, spawn=False, reason=UNKNOWN)
                 finally:
+                    self._release_pointer_lock()
                     self._restore_pointer()
         self.assertTrue((ROOT / "brain").is_dir())
+
+    def _make_pointer_unreadable(self) -> None:
+        self.pointer.write_text(str(self.live.resolve()) + "\n", encoding="utf-8")
+        if os.name != "nt":
+            self.pointer.chmod(0)
+            return
+        import ctypes
+
+        create = ctypes.WINFUNCTYPE(
+            ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+            ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+        )(("CreateFileW", ctypes.windll.kernel32))
+        handle = create(str(self.pointer), 0x80000000, 0, None, 3, 0x80, None)
+        if handle in (None, ctypes.c_void_p(-1).value):
+            raise OSError("could not lock vault-path.txt")
+        self._pointer_lock = handle
+
+    def _release_pointer_lock(self) -> None:
+        handle = getattr(self, "_pointer_lock", None)
+        if not handle:
+            return
+        import ctypes
+
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+        self._pointer_lock = None
 
     def test_decoy_env_does_not_steer_the_live_vault(self) -> None:
         decoy_live = self.root / "decoy-live"
