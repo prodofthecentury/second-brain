@@ -1,0 +1,12 @@
+# Q-022 provenance header (pinned pr-tier reason_bench run; exited 1 with unhandled traceback before printing run_dir=)
+# worktree: <tmp>
+# origin_master_short_sha: 070a1ac (SHORT sha from git worktree add --detach output; git rev-parse/git log not run per Q-022)
+# start_timestamp_iso: 2026-12-03T15:08:28+13:00
+# end_timestamp_iso: 2026-12-03T16:25:24+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-022 because no allowlisted command reports them)
+# temp_folders_note: sb-reason-bench-* folders created by harness in system temp left untouched (no paths recorded)
+exit_code=1
+run_dir=<NONE: process exited 1 with unhandled traceback after 4616s before printing run_dir=>
+hard_failure_count=<NONE>
+items_jsonl=absent_at_worktree_cleanup (no tally or TSV invented per Q-022; wrapper captured only first stderr line 'Traceback (most recent call last):' under default PATH python with zero env vars set)
+status=INCONCLUSIVE
