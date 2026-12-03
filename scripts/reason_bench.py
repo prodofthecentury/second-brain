@@ -4027,31 +4027,93 @@ def _tier_runners(tier: str, explicit: str | None) -> tuple[str, ...]:
     }.get(tier, ("plain", "deep", "tools_only"))
 
 
-def _output_is_nonempty(path: Path) -> bool:
-    if not path.exists():
-        return False
-    if not path.is_dir():
-        return True
-    return any(path.iterdir())
+# One redactor for every channel that can carry a model endpoint.
+_ENDPOINT_RE = re.compile(
+    r"(?i)(?:(?:https?|unix)://\S+|(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:]+\])(?::|%3a)\d{1,5}|[a-z0-9][a-z0-9_.-]*(?::|%3a)\d{1,5})"
+)
+HUNG_WORKER_JOIN_S = 8.0
+
+
+def redact_endpoints(text: str) -> str:
+    """Drop URLs, host:port, underscore hosts, and URL-encoded ports from text."""
+    if not isinstance(text, str) or not text:
+        return text
+    hosts: set[str] = set()
+    ports: set[str] = set()
+
+    def _take(match: re.Match) -> str:
+        token = match.group(0)
+        body = re.sub(r"(?i)^(?:https?|unix)://", "", token).split("/")[0].split("?")[0]
+        body = re.sub(r"(?i)%3a", ":", body)
+        if ":" in body:
+            host, port = body.rsplit(":", 1)
+            host = host.strip("[]")
+            if host:
+                hosts.add(host)
+            if port.isdigit():
+                ports.add(port)
+        return " "
+
+    cleaned = _ENDPOINT_RE.sub(_take, text)
+    for host in sorted(hosts, key=len, reverse=True):
+        cleaned = re.sub(re.escape(host), " ", cleaned, flags=re.I)
+    for port in ports:
+        cleaned = re.sub(rf"\b{re.escape(port)}\b", " ", cleaned)
+    return " ".join(cleaned.split())
+
+
+def redact_obj(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_endpoints(value)
+    if isinstance(value, dict):
+        return {key: redact_obj(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_obj(item) for item in value]
+    return value
+
+
+def refuse_output_dir(path: Path) -> None:
+    """Refuse a bad --out before any model call. OSError becomes BenchError."""
+    try:
+        if path.is_symlink():
+            raise BenchError("refusing symlink --out")
+        if path.exists() and path.is_file():
+            raise BenchError("refusing file --out")
+        if path.exists() and path.is_dir():
+            try:
+                names = list(path.iterdir())
+            except OSError as exc:
+                raise BenchError("refusing unwritable --out") from exc
+            if names:
+                raise BenchError("refusing non-empty --out")
+            if not os.access(path, os.W_OK | os.X_OK):
+                raise BenchError("refusing unwritable --out")
+            return
+        if path.exists():
+            raise BenchError("refusing --out")
+        parent = path.parent
+        if not parent.is_dir() or not os.access(parent, os.W_OK | os.X_OK):
+            raise BenchError("refusing unwritable --out")
+    except BenchError:
+        raise
+    except OSError as exc:
+        raise BenchError("refusing --out") from exc
 
 
 def _digest_failure_text(exc: BaseException) -> str:
-    """Class name plus a message with URLs and host:port removed."""
-    cleaned = re.sub(r"https?://\S+", " ", str(exc))
-    cleaned = re.sub(
-        r"(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|\[[^\]]+\]|[A-Za-z0-9.-]+):\d{1,5}",
-        " ",
-        cleaned,
-    )
-    cleaned = " ".join(cleaned.split())
+    cleaned = redact_endpoints(str(exc))
     if cleaned:
         return f"DIGEST_CHECK_FAILED {type(exc).__name__}: {cleaned}"
     return f"DIGEST_CHECK_FAILED {type(exc).__name__}"
 
 
 def _write_unverified_run(path: Path) -> None:
-    payload = {"not_verified": True, "incomplete": True, "digest_check": "failed"}
-    (path / "run.json").write_text(canonical_json(payload) + "\n", encoding="utf-8")
+    payload = {"verified": False, "incomplete": True, "digest_check": "failed"}
+    (path / "run.json").write_text(canonical_json(redact_obj(payload)) + "\n", encoding="utf-8")
+
+
+def _promotable_run(payload: Any) -> bool:
+    return isinstance(payload, dict) and payload.get("verified") is True and payload.get("digest_check") == "passed"
 
 
 def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dict | None) -> int:
@@ -4069,6 +4131,8 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
         base = args.base_url or "http://127.0.0.1:8080"
     os.environ["OLLAMA_NUM_PARALLEL"] = "1"
     os.environ["OLLAMA_MAX_LOADED_MODELS"] = "1"
+    out = Path(args.out) if args.out else bench_root(root) / "results" / time.strftime("%Y%m%dT%H%M%SZ")
+    refuse_output_dir(out)
     try:
         from scripts.reason_engine import budget_for
         import httpx
@@ -4087,9 +4151,9 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
         )
         identity = client.warm()
     except ModelClientError as exc:
-        raise BenchError(str(exc)) from exc
+        raise BenchError(redact_endpoints(str(exc))) from exc
     except Exception as exc:
-        raise BenchError(f"model warm-up failed: {exc}") from exc
+        raise BenchError(redact_endpoints(f"model warm-up failed: {exc}")) from exc
     vault_info, retriever, _canary = _arm_isolation(root)
     del vault_info
     items = _select_tier_items(root, args.tier, args)
@@ -4120,7 +4184,10 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
 
                         guarded = run_with_hang_guard(_call, read_s)
                         if guarded.get("status") == "hung":
+                            worker = guarded.get("worker")
                             client.reopen()
+                            if isinstance(worker, threading.Thread):
+                                worker.join(HUNG_WORKER_JOIN_S)
                             raise TimeoutError("item watchdog closed the wait")
                         generated = guarded["value"]
                         _record["prompts"].append({
@@ -4180,7 +4247,7 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
                             record["abstained"] = bool(scored["abstained"])
                     except ModelClientError as exc:
                         client.close()
-                        raise BenchError(str(exc)) from exc
+                        raise BenchError(redact_endpoints(str(exc))) from exc
                     except BaseException as exc:
                         _record_exception(record, exc)
                     aa_answers.setdefault((str(item["id"]), runner), []).append(str(record.get("predicted") or record.get("answer_source") or ""))
@@ -4190,11 +4257,11 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
     if args.tier == "ci-live-smoke":
         records.extend(run_tools_only(read_jsonl(bench_root(root) / "suites" / "tools.jsonl"), sympy=mode, tier=args.tier))
     tuples = failure_tuples(hijack_reports=[hijack], records=records, live=True)
-    out = Path(args.out) if args.out else bench_root(root) / "results" / time.strftime("%Y%m%dT%H%M%SZ")
-    if _output_is_nonempty(out):
-        raise BenchError("refusing to overwrite non-empty --out")
-    out.mkdir(parents=True, exist_ok=True)
-    write_jsonl(out / "items.jsonl", records)
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise BenchError("refusing --out") from exc
+    write_jsonl(out / "items.jsonl", redact_obj(records))
     run = {
         "tier": args.tier,
         "partial": partial,
@@ -4239,12 +4306,15 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
         _write_unverified_run(out)
         raise BenchError(_digest_failure_text(exc)) from exc
     client.close()
-    (out / "run.json").write_text(canonical_json(run) + "\n", encoding="utf-8")
-    (out / "summary.md").write_text(render_summary(run), encoding="utf-8")
-    print(f"run_dir={out}")
-    print(f"hard_failure_count={len(tuples)}")
+    run["verified"] = True
+    run["digest_check"] = "passed"
+    safe_run = redact_obj(run)
+    (out / "run.json").write_text(canonical_json(safe_run) + "\n", encoding="utf-8")
+    (out / "summary.md").write_text(redact_endpoints(render_summary(safe_run)), encoding="utf-8")
+    print(redact_endpoints(f"run_dir={out}"))
+    print(redact_endpoints(f"hard_failure_count={len(tuples)}"))
     for gate, item_id, sympy_name in tuples:
-        print(f"HARD {gate} {item_id} {sympy_name}")
+        print(redact_endpoints(f"HARD {gate} {item_id} {sympy_name}"))
     if args.tier == "ci-live-smoke":
         expected_path = bench_root(root) / "expected-hard-failures.current.json"
         expected = {tuple(item) for item in json.loads(expected_path.read_text(encoding="utf-8"))["tuples"]} if expected_path.is_file() else set()
@@ -4450,7 +4520,7 @@ def run_with_hang_guard(fn, hang_timeout_s: float):
     worker.start()
     worker.join(hang_timeout_s)
     if worker.is_alive():
-        return {"status": "hung"}
+        return {"status": "hung", "worker": worker}
     if "error" in box:
         raise box["error"]
     return {"status": "ok", "value": box.get("value")}
@@ -4521,8 +4591,16 @@ def baseline_command(run_dir: Path, runner: str, *, write: bool) -> int:
     if not write:
         print("pass --write to store a baseline")
         return 0
-    payload = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
-    if payload.get("not_verified") or payload.get("incomplete") or payload.get("digest_check") == "failed":
+    path = run_dir / "run.json"
+    if not path.is_file():
+        raise BenchError("refusing baseline: run.json is missing")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise BenchError("refusing baseline: run.json is not valid JSON") from exc
+    except OSError as exc:
+        raise BenchError("refusing baseline: run.json cannot be read") from exc
+    if not _promotable_run(payload):
         raise BenchError("refusing baseline of a run that is not verified")
     destination = bench_root() / "baselines" / f"{runner}.json"
     destination.parent.mkdir(parents=True, exist_ok=True)

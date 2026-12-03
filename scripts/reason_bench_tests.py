@@ -1018,13 +1018,37 @@ class LiveCrashHardeningTests(unittest.TestCase):
             for index in range(count)
         ]
 
-    def _run(self, probe: dict, count: int):
+    def _prepare_out(self, kind: str) -> Path:
+        out = Path(self.out_root) / f"out-{self.case}"
+        self.case += 1
+        if kind == "empty":
+            out.mkdir()
+        elif kind == "hidden":
+            out.mkdir()
+            (out / ".hidden").write_text("x", encoding="utf-8")
+        elif kind == "file":
+            out.write_text("x", encoding="utf-8")
+        elif kind == "dangling":
+            out.symlink_to(Path(self.out_root) / "missing-target")
+        elif kind == "symlink":
+            real = Path(self.out_root) / f"real-{self.case}"
+            real.mkdir()
+            out.symlink_to(real, target_is_directory=True)
+        elif kind == "unwritable":
+            out.mkdir()
+            out.chmod(0o555)
+        else:
+            raise AssertionError(kind)
+        return out
+
+    def _run(self, probe: dict, count: int, *, out: Path | None = None):
         from scripts.reason_bench import main
         from scripts.reason_bench_models import Generation, RawChatClient
 
-        out = Path(self.out_root) / f"case-{self.case}"
-        self.case += 1
-        out.mkdir()
+        if out is None:
+            out = Path(self.out_root) / f"case-{self.case}"
+            self.case += 1
+            out.mkdir()
         if probe.get("seed"):
             (out / "sentinel.txt").write_text("keep", encoding="utf-8")
 
@@ -1033,9 +1057,12 @@ class LiveCrashHardeningTests(unittest.TestCase):
                 super().__init__(**kwargs)
                 self.warm_n = 0
                 self.gen_n = 0
+                probe["built"] = int(probe.get("built") or 0) + 1
 
             def warm(self):
                 self.warm_n += 1
+                if self.warm_n == 1 and probe.get("warm_fail") is not None:
+                    raise probe["warm_fail"]
                 if self.warm_n > 1:
                     run_file = out / "run.json"
                     probe["run_during_check"] = run_file.read_text(encoding="utf-8") if run_file.is_file() else ""
@@ -1052,6 +1079,8 @@ class LiveCrashHardeningTests(unittest.TestCase):
 
             def generate(self, prompt, *, num_predict, temperature=None, seed=None, top_p=None):
                 self.gen_n += 1
+                stop = self._stop
+                probe.setdefault("clients", []).append(self.client)
                 if self.gen_n == 1:
                     probe["first_client"] = self.client
                 else:
@@ -1059,10 +1088,16 @@ class LiveCrashHardeningTests(unittest.TestCase):
                 if self.client.is_closed:
                     probe["closed_at"] = self.gen_n
                     raise RuntimeError("Cannot send a request, as the client has been closed.")
-                if probe.get("hang_first") and self.gen_n == 1:
-                    time.sleep(float(probe["hang_s"]))
+                hangs = int(probe.get("hangs") or (1 if probe.get("hang_first") else 0))
+                if self.gen_n <= hangs:
+                    stop.wait(12)
+                    if probe.get("linger"):
+                        time.sleep(1.2)
+                    probe["worker_done"] = int(probe.get("worker_done") or 0) + 1
                 elif probe.get("work_s"):
                     time.sleep(float(probe["work_s"]))
+                if probe.get("item_exc") is not None and self.gen_n == 1:
+                    raise probe["item_exc"]
                 probe["live_at"] = self.gen_n
                 return Generation(
                     text="ANSWER: UNKNOWN",
@@ -1088,9 +1123,11 @@ class LiveCrashHardeningTests(unittest.TestCase):
         }
         argv = [
             "run", "--tier", "pr", "--models", "hermes3:3b", "--backend", "ollama",
-            "--runners", "plain", "--base-url", "http://127.0.0.1:9",
+            "--runners", "plain", "--base-url", str(probe.get("base_url") or "http://127.0.0.1:9"),
             "--num-thread", "1", "--cache", "off", "--out", str(out),
         ]
+        if probe.get("allow_remote"):
+            argv.append("--allow-remote-endpoint")
         stdout, stderr = io.StringIO(), io.StringIO()
         started = time.perf_counter()
         with patch.dict(os.environ, env, clear=False), \
@@ -1127,7 +1164,7 @@ class LiveCrashHardeningTests(unittest.TestCase):
                 self.assertTrue((out / "items.jsonl").is_file())
                 self.assertEqual(len(self._rows(out)), 1)
                 marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
-                self.assertTrue(marked.get("not_verified"))
+                self.assertIs(marked.get("verified"), False)
                 self.assertNotIn("comparability", marked)
 
     def test_digest_failure_run_json_is_not_a_finished_run(self) -> None:
@@ -1139,7 +1176,7 @@ class LiveCrashHardeningTests(unittest.TestCase):
         self.assertNotIn("http://", stderr)
         self.assertNotIn("/api/tags", stderr)
         marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
-        self.assertTrue(marked.get("not_verified"))
+        self.assertIs(marked.get("verified"), False)
         self.assertTrue(marked.get("incomplete"))
         self.assertEqual(marked.get("digest_check"), "failed")
         self.assertNotIn("comparability", marked)
@@ -1148,41 +1185,186 @@ class LiveCrashHardeningTests(unittest.TestCase):
         self.assertTrue((out / "items.jsonl").is_file())
 
     def test_nonempty_out_is_refused_before_any_write(self) -> None:
-        code, _stdout, stderr, out, _elapsed = self._run({"seed": True}, 1)
+        probe = {"seed": True}
+        code, _stdout, stderr, out, _elapsed = self._run(probe, 1)
         self.assertEqual(code, 2)
-        self.assertIn("refusing to overwrite non-empty --out", stderr)
+        self.assertIn("refusing non-empty --out", stderr)
         self.assertNotIn("Traceback", stderr)
         self.assertEqual((out / "sentinel.txt").read_text(encoding="utf-8"), "keep")
         self.assertFalse((out / "items.jsonl").exists())
         self.assertFalse((out / "run.json").exists())
+        self.assertEqual(probe.get("built", 0), 0)
 
-    def test_baseline_write_refuses_a_not_verified_run(self) -> None:
+    def _refuse(self, kind: str, token: str) -> None:
+        out = self._prepare_out(kind)
+        probe: dict = {}
+        try:
+            code, _stdout, stderr, _same, _elapsed = self._run(probe, 1, out=out)
+            self.assertEqual(code, 2)
+            self.assertIn(token, stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertNotIn("FileExistsError", stderr)
+            self.assertEqual(probe.get("built", 0), 0)
+        finally:
+            if kind == "unwritable" and out.is_dir() and not out.is_symlink():
+                out.chmod(0o755)
+
+    def test_out_refuses_hidden_file_only_before_the_model(self) -> None:
+        self._refuse("hidden", "refusing non-empty --out")
+
+    def test_out_refuses_plain_file_before_the_model(self) -> None:
+        self._refuse("file", "refusing file --out")
+
+    def test_out_refuses_dangling_symlink_before_the_model(self) -> None:
+        self._refuse("dangling", "refusing symlink --out")
+
+    def test_out_refuses_live_symlink_before_the_model(self) -> None:
+        self._refuse("symlink", "refusing symlink --out")
+
+    def test_out_refuses_unwritable_directory_before_the_model(self) -> None:
+        self._refuse("unwritable", "refusing unwritable --out")
+
+    def test_reopen_works_for_a_second_hang(self) -> None:
+        probe = {"hangs": 2, "timeout": "0.2"}
+        code, _stdout, stderr, out, elapsed = self._run(probe, 3)
+        self.assertEqual(code, 1)
+        self.assertLess(elapsed, 4.0)
+        self.assertNotIn("Traceback", stderr)
+        rows = self._rows(out)
+        self.assertEqual([row["status"] for row in rows], ["hung", "hung", "ok"])
+        self.assertEqual(probe.get("worker_done"), 2)
+        clients = probe["clients"]
+        self.assertEqual(len(clients), 3)
+        self.assertEqual(len({id(item) for item in clients}), 3)
+        self.assertTrue(clients[0].is_closed)
+        self.assertTrue(clients[1].is_closed)
+        self.assertNotIn("closed_at", probe)
+
+    def test_every_output_channel_hides_the_endpoint(self) -> None:
+        host = "zz_probe_host.invalid"
+        port = "39441"
+        forms = [
+            f"HTTP://{host}:{port}/api/tags",
+            f"http://{host}:{port}/v1",
+            f"{host}:{port}",
+            f"203.0.113.9:{port}",
+            f"unix://{host}",
+            f"{host}%3A{port}",
+        ]
+        leak = " ".join(forms)
+        underscore_only = f"a_:{port}"
+        chunks = []
+
+        def _grab(code, stdout, stderr, out):
+            chunks.append(stdout)
+            chunks.append(stderr)
+            for name in ("run.json", "items.jsonl", "summary.md"):
+                path = out / name
+                if path.is_file():
+                    chunks.append(path.read_text(encoding="utf-8"))
+
+        warm = self._run(
+            {
+                "warm_fail": __import__("httpx").ConnectError(leak),
+                "base_url": f"http://{host}:{port}",
+                "allow_remote": True,
+            },
+            1,
+        )
+        _grab(*warm[:4])
+        self.assertIn("model warm-up failed:", warm[2])
+        digest = self._run(
+            {
+                "item_exc": RuntimeError(underscore_only),
+                "digest_exc": __import__("httpx").ConnectError(leak),
+                "base_url": f"http://{host}:{port}",
+                "allow_remote": True,
+            },
+            1,
+        )
+        _grab(*digest[:4])
+        blob = "\n".join(chunks).casefold()
+        self.assertNotIn(host.casefold(), blob)
+        self.assertNotIn("a_:", blob)
+        self.assertNotIn(port, blob)
+        self.assertNotIn("%3a", blob)
+        self.assertNotIn("http://", blob)
+        self.assertNotIn("unix://", blob)
+
+    def _baseline(self, text: str | None, *, missing: bool = False) -> tuple[int, str]:
         from scripts.reason_bench import main
 
-        run = Path(self.out_root) / "marked-run"
+        run = Path(self.out_root) / f"base-{self.case}"
+        self.case += 1
         run.mkdir()
-        (run / "run.json").write_text(
-            json.dumps({"not_verified": True, "incomplete": True, "digest_check": "failed"}) + "\n",
-            encoding="utf-8",
-        )
-        bench = Path(self.out_root) / "bench-root"
+        if not missing:
+            (run / "run.json").write_text(text or "", encoding="utf-8")
+        bench = Path(self.out_root) / f"broot-{self.case}"
         bench.mkdir()
         stderr = io.StringIO()
         with patch("scripts.reason_bench.bench_root", return_value=bench), contextlib.redirect_stderr(stderr):
-            code = main(["baseline", str(run), "--runner", "plain", "--write"])
+            try:
+                code = main(["baseline", str(run), "--runner", "plain", "--write"])
+            except Exception as exc:
+                self.fail(f"uncaught {type(exc).__name__}: {exc}")
+        self.assertNotIn("Traceback", stderr.getvalue())
+        return code, stderr.getvalue()
+
+    def test_baseline_refuses_empty_object(self) -> None:
+        code, err = self._baseline("{}")
         self.assertEqual(code, 2)
-        self.assertIn("not verified", stderr.getvalue())
-        self.assertFalse((bench / "baselines" / "plain.json").exists())
-        (run / "run.json").write_text("{}\n", encoding="utf-8")
-        with patch("scripts.reason_bench.bench_root", return_value=bench):
-            code = main(["baseline", str(run), "--runner", "plain", "--write"])
-        self.assertEqual(code, 0)
-        self.assertTrue((bench / "baselines" / "plain.json").is_file())
+        self.assertIn("not verified", err)
+
+    def test_baseline_refuses_missing_verified_field(self) -> None:
+        code, err = self._baseline('{"digest_check": "passed", "tier": "pr"}')
+        self.assertEqual(code, 2)
+        self.assertIn("not verified", err)
+
+    def test_baseline_refuses_verified_false(self) -> None:
+        code, err = self._baseline('{"verified": false, "digest_check": "passed"}')
+        self.assertEqual(code, 2)
+        self.assertIn("not verified", err)
+
+    def test_baseline_refuses_stripped_markers(self) -> None:
+        code, err = self._baseline('{"tier": "pr", "accuracy": {"accuracy": 1}}')
+        self.assertEqual(code, 2)
+        self.assertIn("not verified", err)
+
+    def test_baseline_refuses_digest_failed(self) -> None:
+        code, err = self._baseline('{"verified": true, "digest_check": "failed"}')
+        self.assertEqual(code, 2)
+        self.assertIn("not verified", err)
+
+    def test_baseline_refuses_digest_skipped(self) -> None:
+        code, err = self._baseline('{"verified": true, "digest_check": "skipped"}')
+        self.assertEqual(code, 2)
+        self.assertIn("not verified", err)
+
+    def test_baseline_refuses_a_list(self) -> None:
+        code, err = self._baseline("[1, 2]")
+        self.assertEqual(code, 2)
+        self.assertIn("not verified", err)
+
+    def test_baseline_refuses_bad_json(self) -> None:
+        code, err = self._baseline("{")
+        self.assertEqual(code, 2)
+        self.assertIn("not valid JSON", err)
+
+    def test_baseline_refuses_missing_file(self) -> None:
+        code, err = self._baseline(None, missing=True)
+        self.assertEqual(code, 2)
+        self.assertIn("missing", err)
+
+    def test_baseline_accepts_only_verified_passed(self) -> None:
+        code, err = self._baseline('{"verified": true, "digest_check": "passed"}')
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("refusing", err)
 
     def test_watchdog_hang_leaves_a_live_client_for_the_next_item(self) -> None:
-        probe = {"hang_first": True, "hang_s": 8.0, "timeout": "0.2"}
+        probe = {"hang_first": True, "linger": True, "timeout": "0.2"}
         code, stdout, stderr, out, elapsed = self._run(probe, 2)
         self.assertEqual(code, 1)
+        self.assertGreaterEqual(elapsed, 0.9)
         self.assertLess(elapsed, 4.0)
         self.assertNotIn("Traceback", stderr)
         self.assertNotIn("DIGEST_CHECK_FAILED", stderr)
@@ -1193,7 +1375,10 @@ class LiveCrashHardeningTests(unittest.TestCase):
         self.assertEqual(probe.get("live_at"), 2)
         self.assertIsNot(probe["first_client"], probe["second_client"])
         self.assertTrue(probe["first_client"].is_closed)
+        self.assertNotIn("closed_at", probe)
         self.assertEqual(probe["second_client"].timeout.read, probe["first_client"].timeout.read)
+        self.assertEqual(probe.get("worker_done"), 1)
+        self.assertEqual(probe.get("built"), 1)
 
     def test_clean_run_still_exits_0(self) -> None:
         code, stdout, stderr, out, _elapsed = self._run({"work_s": 0.05}, 1)
@@ -1203,7 +1388,8 @@ class LiveCrashHardeningTests(unittest.TestCase):
         self.assertEqual(stderr, "")
         self.assertEqual(self._rows(out)[0]["status"], "ok")
         finished = json.loads((out / "run.json").read_text(encoding="utf-8"))
-        self.assertNotIn("not_verified", finished)
+        self.assertIs(finished.get("verified"), True)
+        self.assertEqual(finished.get("digest_check"), "passed")
         self.assertIn("comparability", finished)
 
     def test_digest_mismatch_keeps_the_old_modelclienterror_message(self) -> None:
@@ -1218,7 +1404,7 @@ class LiveCrashHardeningTests(unittest.TestCase):
         self.assertNotIn("run_dir=", stdout)
         self.assertTrue((out / "items.jsonl").is_file())
         marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
-        self.assertTrue(marked.get("not_verified"))
+        self.assertIs(marked.get("verified"), False)
         self.assertNotIn("comparability", marked)
 
 

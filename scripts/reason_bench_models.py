@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Iterator
@@ -177,6 +178,7 @@ class RawChatClient:
         self.seed = seed
         self.timeout = timeout or httpx.Timeout(connect=10.0, read=30.0, write=30.0, pool=10.0)
         self.client = httpx.Client(timeout=self.timeout)
+        self._stop = threading.Event()
         self.digest: str | None = None
         self.quantization: str | None = None
         self.parameter_size: str | None = None
@@ -195,6 +197,8 @@ class RawChatClient:
         The in-flight request keeps the object it already bound.
         """
         previous = self.client
+        self._stop.set()
+        self._stop = threading.Event()
         self.client = httpx.Client(timeout=self.timeout)
         previous.close()
 
@@ -229,6 +233,8 @@ class RawChatClient:
             early_stop=early_stop,
         )
         intended = sha256_text(prompt)
+        if self._stop.is_set():
+            raise TimeoutError("model call abandoned")
         if self.backend == "ollama":
             return self._ollama(prompt, options, intended, early_stop)
         if self.backend == "openai":
@@ -300,9 +306,12 @@ class RawChatClient:
         first_token_at = None
         last_token_at = None
         transport = self.client
+        stop = self._stop
         with transport.stream("POST", f"{self.base_url}/api/chat", json=body) as response:
             response.raise_for_status()
             for line in response.iter_lines():
+                if stop.is_set():
+                    raise TimeoutError("model call abandoned")
                 if not line:
                     continue
                 event = json.loads(line)
@@ -392,9 +401,12 @@ class RawChatClient:
         first_token_at = None
         last_token_at = None
         transport = self.client
+        stop = self._stop
         with transport.stream("POST", f"{self.base_url}/v1/chat/completions", json=body, headers=headers) as response:
             response.raise_for_status()
             for line in response.iter_lines():
+                if stop.is_set():
+                    raise TimeoutError("model call abandoned")
                 if not line or not line.startswith("data:"):
                     continue
                 data = line[len("data:"):].strip()
