@@ -1,0 +1,29 @@
+# reason_bench crash hardening [UNVERIFIED]
+# measured on 45ec18b7c203491a30e4b36513ca31968227ad66
+# machine: box. dataset: NONE (generated fakes, not the 160-item suite)
+
+$ uv run --frozen --no-dev python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v
+test_clean_run_still_exits_0 (scripts.reason_bench_tests.LiveCrashHardeningTests.test_clean_run_still_exits_0) ... ok
+test_digest_mismatch_keeps_the_old_modelclienterror_message (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_mismatch_keeps_the_old_modelclienterror_message) ... ok
+test_digest_transport_and_runtime_errors_exit_2_and_keep_items (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_transport_and_runtime_errors_exit_2_and_keep_items) ... ok
+test_watchdog_hang_leaves_a_live_client_for_the_next_item (scripts.reason_bench_tests.LiveCrashHardeningTests.test_watchdog_hang_leaves_a_live_client_for_the_next_item) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.010s
+
+OK
+EXIT:0
+
+$ uv pip uninstall --python .venv/bin/python sympy && uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v
+Uninstalled 1 package in 20ms
+ - sympy==1.14.0
+test_clean_run_still_exits_0 (scripts.reason_bench_tests.LiveCrashHardeningTests.test_clean_run_still_exits_0) ... ok
+test_digest_mismatch_keeps_the_old_modelclienterror_message (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_mismatch_keeps_the_old_modelclienterror_message) ... ok
+test_digest_transport_and_runtime_errors_exit_2_and_keep_items (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_transport_and_runtime_errors_exit_2_and_keep_items) ... ok
+test_watchdog_hang_leaves_a_live_client_for_the_next_item (scripts.reason_bench_tests.LiveCrashHardeningTests.test_watchdog_hang_leaves_a_live_client_for_the_next_item) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.672s
+
+OK
+EXIT:0
