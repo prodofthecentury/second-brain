@@ -1,0 +1,17 @@
+# Q-015 speed provenance header (worktree=1, position=6)
+# worktree: <tmp> (worktree_number=1, position=6)
+# origin_master_short_sha: 67b4e97 (SHORT sha from git worktree add --detach output; git rev-parse/git log not run per Q-015)
+# start_timestamp_iso: 2026-12-03T13:24:51+13:00
+# end_timestamp_iso: 2026-12-03T13:24:55+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-015 because no allowlisted command reports them)
+{
+  "texts": 200,
+  "uncached_double_embed_ms": 2.924,
+  "uncached_vectors": 400,
+  "cache_fill_and_read_ms": 2033.962,
+  "cache_hit_ms": 244.437,
+  "jobs_enqueued": 50,
+  "enqueue_ms": 418.406,
+  "jobs_claimed": 50,
+  "claim_ms": 439.955
+}
