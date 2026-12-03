@@ -1,0 +1,26 @@
+# Hypothesis card (one page max; write it BEFORE any run)
+
+- Card id: H-20261203-q029-smoke-warm-pos
+- Author bot: pre-registered before the laptop run
+- Area: laptop
+- Prior attempts checked: L-0065 retries only as Q-023 and compares position 1 with positions 2-6. This card does not compute that COLD ratio and does not read Q-023. Dead-ends checked: DE-17.
+
+## 1. Hypothesis (one sentence)
+Across 36 worktrees, the median command wall at position 6 shifts by no more than 20 percent from the median command wall at position 2.
+
+## 2. Gates (fixed now; cannot be changed after run 1)
+- Exact command: `python scripts/smoke_test.py`, allowlist line 53, six times in one detached worktree, each on its own fresh vault copy. 36 worktrees, 216 runs, or fewer if the 60-minute stop fires.
+- WARM = |median(36 position-6 command_s) - median(36 position-2 command_s)| / median(position-2). Median of 36 is (v18 + v19) / 2.
+- Pass (Supported): all 36 worktrees finish 6 runs, both medians are at least 5, and WARM <= 0.20. This is no shift above 20 percent between those two positions. It is not a cold-start result.
+- Fail (Not-supported): the sample is complete, medians are at least 5, and WARM > 0.20.
+- Inconclusive: fewer than 36 worktrees, or either median is under 5. failed_runs=N does not decide WARM.
+- Estimate: 216/80 × 1025 s = 2767.5 s, about 46 minutes, from the Q-013 span. ESTIMATED.
+
+## 3. Smallest change that tests it
+This card, then one counts-only summary. No source edits.
+
+## 4. How it could fool us
+Putting position 1 into either median.
+
+## 5. Kill condition
+Stop rule and no-replace rule from Q-029 only. No fix-rounds clause.
