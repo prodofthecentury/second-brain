@@ -70,6 +70,7 @@
 | L-0066 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 inside a clean detached checkout of origin/master (<tmp>) on the harness temporary vault ends with exit code 0 and hard_failure_count=0, with wall-clock recorded (not gated). |
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
 | L-0068 | 2026-12-03 | reasoning | INCONCLUSIVE | One pinned pr-tier run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 in a clean detached origin/master worktree <tmp> produces items.jsonl (expected 336 records across math/multihop/code/logic x plain/deep/tools_only) and run.json whose per-suite-by-runner tally sums cleanly to run.json's accuracy.accuracy. |
+| L-0069 | 2026-12-03 | laptop | INCONCLUSIVE | Across 20 fresh clean detached origin/master <tmp> runs of python scripts/speed_benchmark.py (when pre-flight passes), the median claim_ms to median enqueue_ms ratio stays within 0.90 through 1.10 inclusive. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -759,3 +760,13 @@
 - Why: Obeying Q-022 ('Set no environment variable yourself' and 'Do not retry with another model, flag, or interpreter'), default PATH python ran 4616s and exited 1 with an unhandled traceback before printing run_dir=, and the wrapper captured only line 1 ('Traceback (most recent call last):') before removing <tmp>. Per Q-022, no rerun was attempted, no tally or TSV was invented, and Q-022 was not marked FAILED.
 - Do not retry unless: reason-bench-local allowlist prose explicitly pins repo .venv\Scripts on PATH (as PR #55/#61 do for smoke_test.py and speed_benchmark.py) and wrapper preserves redacted final traceback line before worktree removal.
 - Evidence: buildlog/cards/H-20261203-q022-reason-bench-tally.md; buildlog/measurements/reason-bench-2026-12-03-q022-tally.txt; https://github.com/prodofthecentury/second-brain/pull/71
+
+## L-0069 [INCONCLUSIVE] laptop: Across 20 fresh clean detached origin/master <tmp> runs of python scripts/speed_benchmark.py (when pre-flight passes), the median claim_ms to median enqueue_ms ratio stays within 0.90 through 1.10 inclusive.
+
+- Date: 2026-12-03T16:40+13:00. Author: Antigravity (laptop queue worker). Claim status: UNVERIFIED.
+- Tried: pr: #72; sha: b331ea2; summary: Q-025: committed hypothesis card H-20261203-q025-speed-queue-ratio.md (b331ea2) before pre-flight, checked origin/master:buildlog/loop-allowlist.txt, and halted cleanly at preflight=blocked_no_pin_prose with runs=0 (no allowlist PATH-pin block for line 49 speed_benchmark.py).
+- Measured: command: NONE: preflight=blocked_no_pin_prose (runs=0); dataset_hash: NONE (runs=0); machine: laptop
+- Result: preflight: blocked_no_pin_prose; runs: 0; task_state: BLOCKED not-run (not FAILED)
+- Why: origin/master:buildlog/loop-allowlist.txt line 49 matches python scripts/speed_benchmark.py, and lines 67-69 authorize a .venv\Scripts PATH prepend only for line 53 (python scripts/smoke_test.py), not line 49. Per Q-025's Stop rule, wrote STATUS BLOCKED not-run (preflight=blocked_no_pin_prose, runs=0), did not read .venv, did not prepend PATH, executed zero runs, and did not mark Q-025 FAILED.
+- Do not retry unless: Both are required, not either one: (1) a reviewed, merged PR adds benchmark-local .venv\Scripts PATH-pin prose for line 49 (python scripts/speed_benchmark.py) on origin/master:buildlog/loop-allowlist.txt, AND (2) a live-vault isolation guard that replaces the failed and closed #66/#67 (see their FAILED ledger entries) has an Overseer WORKED, is merged on origin/master, and covers this benchmark run.
+- Evidence: buildlog/cards/H-20261203-q025-speed-queue-ratio.md; https://github.com/prodofthecentury/second-brain/pull/72
