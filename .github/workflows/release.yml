@@ -80,7 +80,9 @@ jobs:
             exit 1
           fi
           uv run --frozen python scripts/make_icons.py
-          export BRAIN_VAULT_DIR="${RUNNER_TEMP}/sb-release-vault"
+          SB_SYS_TEMP="$(uv run --frozen python -c 'import tempfile; print(tempfile.gettempdir())' | tr -d '\r')"
+          export BRAIN_VAULT_DIR="${SB_SYS_TEMP}/sb-release-vault"
+          mkdir -p "${BRAIN_VAULT_DIR}"
           uv run --frozen second-brain install
           # Run every suite except desktop_ui_tests (run per-OS in build-* jobs) and wheel_packaging_tests (run after build below):
           # automatically covers doctor, goal4_sync_and_ui_tests, bugfix_1a_regression_tests, parity_1c_tests,

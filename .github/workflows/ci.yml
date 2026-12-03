@@ -120,7 +120,9 @@ jobs:
         env:
           BRAIN_CI_CODE_ONLY: "1"
         run: |
-          export BRAIN_VAULT_DIR="${RUNNER_TEMP}/sb-ci-vault"
+          SB_SYS_TEMP="$(uv run --frozen python -c 'import tempfile; print(tempfile.gettempdir())' | tr -d '\r')"
+          export BRAIN_VAULT_DIR="${SB_SYS_TEMP}/sb-ci-vault"
+          mkdir -p "${BRAIN_VAULT_DIR}"
           uv run --frozen second-brain install
           # Ollama, ONNX weights, faster-whisper, PyAV, and Pillow are optional.
           # live_runtime_integration_tests skips those cases when the dependency is

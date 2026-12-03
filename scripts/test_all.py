@@ -279,6 +279,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (str(SCRIPTS_DIR / "archive_manifest_canary.py"),),
     ),
     (
+        "smoke_vault_guard_tests",
+        "smoke_test refuses a resolved vault that is not a temp copy off the saved pointer (scripts/smoke_vault_guard_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "smoke_vault_guard_tests.py")),
+    ),
+    (
         "smoke_test",
         "End-to-end vault intake, grounding, lexical & dense recall smoke test (scripts/smoke_test.py)",
         (str(SCRIPTS_DIR / "smoke_test.py"),),
