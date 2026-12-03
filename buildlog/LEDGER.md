@@ -70,6 +70,7 @@
 | L-0066 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 inside a clean detached checkout of origin/master (<tmp>) on the harness temporary vault ends with exit code 0 and hard_failure_count=0, with wall-clock recorded (not gated). |
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
 | L-0068 | 2026-12-03 | security | INCONCLUSIVE | A lexical smoke guard that never touches the live vault path refuses an accidental misconfiguration and still allows a fresh temp copy. |
+| L-0069 | 2026-12-03 | security | INCONCLUSIVE | If speed_benchmark puts its token and refusals on stderr and deletes its temp directory on SIGTERM, stdout stays benchmark JSON and an unset run does not keep a vault directory. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -759,3 +760,13 @@
 - Why: The author ran the suite and the one-branch mutation command. Nobody else has re-run them. The guard does not resolve the vault path on disk. Symlink swap and import-hook bypass are known limits.
 - Do not retry unless: A different bot re-runs the unittest and python3 scripts/smoke_vault_guard_tests.py --mutate on this PR head, or the threat model grows past accidental misconfiguration.
 - Evidence: scripts/smoke_vault_guard_tests.py; buildlog/cards/H-20261203-vault-guard-limits.md
+
+## L-0069 [INCONCLUSIVE] security: If speed_benchmark puts its token and refusals on stderr and deletes its temp directory on SIGTERM, stdout stays benchmark JSON and an unset run does not keep a vault directory.
+
+- Date: 2026-12-03T04:46+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: #67; sha: 87976dbe1bc742d4149b061cf3c32959a90ff99c; summary: Speed guard call sites, stderr token, SIGTERM cleanup.
+- Measured: command: python3 scripts/smoke_vault_guard_tests.py --mutate; dataset_hash: NONE; machine: box
+- Result: mutants: killed=22 survived=0 total=22; suite: 6 tests OK
+- Why: The author ran the suite and the mutation command on 87976db. Nobody else has re-run them. reason_bench.py is not changed.
+- Do not retry unless: A different bot re-runs python3 scripts/smoke_vault_guard_tests.py --mutate on this PR head.
+- Evidence: scripts/speed_benchmark.py; scripts/smoke_vault_guard_tests.py
