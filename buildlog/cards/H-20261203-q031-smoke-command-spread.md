@@ -14,7 +14,7 @@ On 220 fresh vault copies, (max command_s - min command_s) / min command_s is at
 - Pass (Supported): n is 220, median command_s is at least 5, min is not 0, and SPREAD <= 0.20.
 - Fail (Not-supported): n is 220, median is at least 5, and SPREAD > 0.20.
 - Inconclusive: n is not 220, median is under 5, or min is 0. failed_runs=N does not decide SPREAD. This is not a half-split and not COLD.
-- Estimate: 220/80 × 1025 s = 2818.75 s, about 47 minutes, from the Q-013 span. ESTIMATED.
+- Estimate: 220/80 × 1025 s = 2818.75 s, about 47 minutes, from the Q-013 span. ESTIMATED. The 220-runs-in-60-min figure is UNVERIFIED.
 
 ## 3. Smallest change that tests it
 This card, then one counts-only summary. No source edits.
@@ -23,4 +23,6 @@ This card, then one counts-only summary. No source edits.
 Dropping the min or the max.
 
 ## 5. Kill condition
-Stop rule and no-replace rule from Q-031 only. No fix-rounds clause.
+Stop rule: If the pre-flight does not pass, write STATUS BLOCKED not-run, do zero runs, and do not mark the task FAILED. Do not retry the pre-flight on the global interpreter. If wall-clock from the ISO start of run 1 reaches 60 minutes, finish the run already started and do not start another. If a worktree cannot be created clean, the source contains a symlink, junction, reparse point, or hardlink, or any path guard or copy cleanup is refused, stop at once, write STATUS BLOCKED, make no further copies and no further runs, and report the runs so far as INCONCLUSIVE.
+No-replace rule: No run may be excluded or replaced. Failures are kept. Do not drop a failed run and start again. Do not change PATH and replace the sequence.
+The 220-runs-in-60-min figure is UNVERIFIED.

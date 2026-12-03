@@ -13,7 +13,7 @@ On 220 fresh vault copies, the median cleanup span of runs 181-220 shifts by no 
 - cleanup_s = cleanup_end minus command_end, whole seconds. FIRST runs 1-40. LAST runs 181-220. DRIFT as in Q-027.
 - Pass (Supported): n is 220, both medians are at least 5, and DRIFT <= 0.20. Not a claim that the windows are one population.
 - Fail (Not-supported): n is 220, medians are at least 5, and DRIFT > 0.20.
-- Inconclusive: n is not 220, or either median is under 5. Cleanup spans in prior files are NOT MEASURED. Sitting length is ESTIMATED: 220/80 × 1025 s = 2818.75 s, about 47 minutes.
+- Inconclusive: n is not 220, or either median is under 5. Cleanup spans in prior files are NOT MEASURED. Sitting length is ESTIMATED: 220/80 × 1025 s = 2818.75 s, about 47 minutes. The 220-runs-in-60-min figure is UNVERIFIED.
 - failed_runs=N is separate and does not decide DRIFT.
 
 ## 3. Smallest change that tests it
@@ -23,4 +23,6 @@ This card, then one counts-only summary. No source edits.
 Including the next worktree's git time in cleanup_s. cleanup_s ends when cleanup reaches DELETED_VERIFIED or the refusal decision.
 
 ## 5. Kill condition
-Stop rule and no-replace rule from Q-030 only. No fix-rounds clause.
+Stop rule: If the pre-flight does not pass, write STATUS BLOCKED not-run, do zero runs, and do not mark the task FAILED. Do not retry the pre-flight on the global interpreter. If wall-clock from the ISO start of run 1 reaches 60 minutes, finish the run already started and do not start another. If a worktree cannot be created clean, the source contains a symlink, junction, reparse point, or hardlink, or any path guard or copy cleanup is refused, stop at once, write STATUS BLOCKED, make no further copies and no further runs, and report the runs so far as INCONCLUSIVE.
+No-replace rule: No run may be excluded or replaced. Failures are kept. Do not drop a failed run and start again. Do not change PATH and replace the sequence.
+The 220-runs-in-60-min figure is UNVERIFIED.

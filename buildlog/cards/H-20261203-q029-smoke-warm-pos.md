@@ -14,7 +14,7 @@ Across 36 worktrees, the median command wall at position 6 shifts by no more tha
 - Pass (Supported): all 36 worktrees finish 6 runs, both medians are at least 5, and WARM <= 0.20. This is no shift above 20 percent between those two positions. It is not a cold-start result.
 - Fail (Not-supported): the sample is complete, medians are at least 5, and WARM > 0.20.
 - Inconclusive: fewer than 36 worktrees, or either median is under 5. failed_runs=N does not decide WARM.
-- Estimate: 216/80 × 1025 s = 2767.5 s, about 46 minutes, from the Q-013 span. ESTIMATED.
+- Estimate: 216/80 × 1025 s = 2767.5 s, about 46 minutes, from the Q-013 span. ESTIMATED. The 220-runs-in-60-min figure is UNVERIFIED.
 
 ## 3. Smallest change that tests it
 This card, then one counts-only summary. No source edits.
@@ -23,4 +23,6 @@ This card, then one counts-only summary. No source edits.
 Putting position 1 into either median.
 
 ## 5. Kill condition
-Stop rule and no-replace rule from Q-029 only. No fix-rounds clause.
+Stop rule: If the pre-flight does not pass, write STATUS BLOCKED not-run, do zero runs, and do not mark the task FAILED. Do not retry the pre-flight on the global interpreter. If wall-clock from the ISO start of run 1 reaches 60 minutes, finish the run already started and do not start another. If a worktree cannot be created clean, the source contains a symlink, junction, reparse point, or hardlink, or any path guard or copy cleanup is refused, stop at once, write STATUS BLOCKED, make no further copies and no further runs, and report the runs so far as INCONCLUSIVE.
+No-replace rule: No run may be excluded or replaced. Failures are kept. Do not drop a failed run and start again. Do not change PATH and replace the sequence.
+The 220-runs-in-60-min figure is UNVERIFIED.

@@ -14,7 +14,7 @@ On 220 fresh vault copies, the median command wall of runs 181-220 shifts by no 
 - Pass (Supported): n is 220, both medians are at least 5, median(FIRST) is not 0, and DRIFT <= 0.20. This is no shift above 20 percent. It does not mean the windows are the same population.
 - Fail (Not-supported): n is 220, the resolution check passes, and DRIFT > 0.20.
 - Inconclusive: n is not 220, or either median is under 5, or median(FIRST) is 0. Still write failed_runs=N with run numbers. A failed smoke run stays in its window and does not decide DRIFT.
-- Estimate: Q-013 file `buildlog/measurements/smoke-test-flake-2026-12-03.txt` spans 1025 seconds for 80 runs (12.8125 s each). 220/80 × 1025 = 2818.75 s, about 47 minutes. ESTIMATED. Command walls in that file are 4 to 6 seconds, median 5. That split is NOT this sample.
+- Estimate: Q-013 file `buildlog/measurements/smoke-test-flake-2026-12-03.txt` spans 1025 seconds for 80 runs (12.8125 s each). 220/80 × 1025 = 2818.75 s, about 47 minutes. ESTIMATED. Command walls in that file are 4 to 6 seconds, median 5. That split is NOT this sample. The 220-runs-in-60-min figure is UNVERIFIED.
 
 ## 3. Smallest change that tests it
 This card, then one counts-only summary. No source edits.
@@ -23,4 +23,6 @@ This card, then one counts-only summary. No source edits.
 Dropping a slow run, or treating a smoke failure as the drift verdict.
 
 ## 5. Kill condition
-Stop rule and no-replace rule from Q-027 only. No fix-rounds clause.
+Stop rule: If the pre-flight does not pass, write STATUS BLOCKED not-run, do zero runs, and do not mark the task FAILED. Do not retry the pre-flight on the global interpreter. If wall-clock from the ISO start of run 1 reaches 60 minutes, finish the run already started and do not start another. If a worktree cannot be created clean, the source contains a symlink, junction, reparse point, or hardlink, or any path guard or copy cleanup is refused, stop at once, write STATUS BLOCKED, make no further copies and no further runs, and report the runs so far as INCONCLUSIVE.
+No-replace rule: No run may be excluded or replaced. Failures are kept. Do not drop a failed run and start again. Do not change PATH and replace the sequence.
+The 220-runs-in-60-min figure is UNVERIFIED.
