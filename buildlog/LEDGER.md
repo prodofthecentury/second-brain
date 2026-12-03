@@ -69,6 +69,7 @@
 | L-0065 | 2026-12-03 | laptop | INCONCLUSIVE | Across 30 runs of python scripts/smoke_test.py on fresh temporary vault copies (5 fresh clean detached origin/master worktrees x 6 consecutive runs per worktree), all 30 runs pass (exit_code=0, SMOKE_TEST_OK, copy_cleanup=DELETED_VERIFIED), warm median wall time is >= 5s, and first-run (cold, position 1) vs repeat-run (warm, positions 2-6) wall time satisfies COLD <= 0.20. |
 | L-0066 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 inside a clean detached checkout of origin/master (<tmp>) on the harness temporary vault ends with exit code 0 and hard_failure_count=0, with wall-clock recorded (not gated). |
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
+| L-0068 | 2026-12-03 | security | INCONCLUSIVE | If smoke_test resolves the vault only after a guard that refuses an unset BRAIN_VAULT_DIR and refuses a caller-set path whose realpath overlaps the live vault, the installed default, the repo, or the main checkout brain directory, then an unattended smoke run cannot open the owner's vault. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -748,3 +749,13 @@
 - Why: Red gate (Not supported): the live pr-tier hermes3:3b run finished in 4401s with exit_code=1, hard_failure_count=1, and hard_gate_count_claimed_verified_wrong=1 (refuting hard_failure_count=0 on this run; reported without rerunning per Q-017). Per Q-017, RESULT stays INCONCLUSIVE and claim_status UNVERIFIED until a second reader matches STATUS.md to the committed output (OQ-18).
 - Do not retry unless: A second reader audits PR #62 against antigravity/status (OQ-18), a separate queue item (such as Q-022) requests a per-suite/runner tally, or an engine fix addresses claimed_verified_wrong on hermes3:3b.
 - Evidence: buildlog/cards/H-20261203-q017-reason-bench.md; buildlog/measurements/reason-bench-2026-12-03-q017.txt; https://github.com/prodofthecentury/second-brain/pull/62
+
+## L-0068 [INCONCLUSIVE] security: If smoke_test resolves the vault only after a guard that refuses an unset BRAIN_VAULT_DIR and refuses a caller-set path whose realpath overlaps the live vault, the installed default, the repo, or the main checkout brain directory, then an unattended smoke run cannot open the owner's vault.
+
+- Date: 2026-12-03T03:25+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: unnumbered; sha: cb9e7443f73585208607784e67e8ac8c22003fb3; summary: Shared helper plus smoke_test preamble. speed_benchmark wiring and the reason_bench pin are not in this commit.
+- Measured: command: python3 -m unittest scripts.smoke_vault_guard_tests -v; dataset_hash: NONE; machine: box
+- Result: family_rows: 24 constructed cases, both SymPy modes, strings matched; sample: constructed cases only, not a rate; smoke_subprocess: unset pointer, exit 2, scripts.config absent, decoy stat/open/listdir hits 0
+- Why: The author ran the unittest on this machine after the helper commit. SymPy 1.14 was importable in the natural pass and the forced-off pass raised ImportError. Nobody else has re-run it. The diff is larger than 300 lines because the family tests were not cut. speed_benchmark and reason_bench are a separate change.
+- Do not retry unless: A different bot re-runs the unittest on the PR head, or the pointer reader starts statting the target.
+- Evidence: scripts/smoke_vault_guard_tests.py; command: python3 -m unittest scripts.smoke_vault_guard_tests -v
