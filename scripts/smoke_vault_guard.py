@@ -118,9 +118,46 @@ def installed_default_path() -> str:
     return str(Path(base).expanduser() / "second-brain" / "brain")
 
 
+_CASEFOLD_CACHE: dict[str, bool] = {}
+
+
+def _volume_folds_case(parent: str) -> bool:
+    """True on Windows and on volumes where Vault and vault are one directory.
+
+    Looks at the parent listing and one differently cased sibling name. It does
+    not stat the path being compared.
+    """
+    if os.name == "nt":
+        return True
+    key = os.path.normcase(os.path.normpath(parent))
+    cached = _CASEFOLD_CACHE.get(key)
+    if cached is not None:
+        return cached
+    folded = False
+    try:
+        entries = os.listdir(parent)
+    except OSError:
+        _CASEFOLD_CACHE[key] = False
+        return False
+    seen = set(entries)
+    for entry in entries:
+        flipped = entry.swapcase()
+        if not flipped or flipped == entry or flipped in seen:
+            continue
+        try:
+            folded = os.path.lexists(os.path.join(parent, flipped))
+        except OSError:
+            folded = False
+        break
+    _CASEFOLD_CACHE[key] = folded
+    return folded
+
+
 def _relation(candidate_real: str, other: str) -> str:
     """equal, inside, contains, or distinct. `other` is lexical, not realpath'd."""
     left, right = candidate_real, _lex(other)
+    if _volume_folds_case(os.path.dirname(left)) or _volume_folds_case(os.path.dirname(right)):
+        left, right = left.casefold(), right.casefold()
     if left == right:
         return "equal"
     try:
