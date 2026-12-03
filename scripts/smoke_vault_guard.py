@@ -153,11 +153,23 @@ def _volume_folds_case(parent: str) -> bool:
     return folded
 
 
+def _other_key(path: str) -> str:
+    """Resolve a pointer, including a symlinked leaf and Windows 8.3 names.
+
+    ``realpath`` stats that path. It does not list or open files inside it.
+    """
+    try:
+        resolved = os.path.realpath(os.path.expanduser(path))
+    except OSError:
+        resolved = os.path.abspath(os.path.expanduser(path))
+    return os.path.normcase(os.path.normpath(resolved))
+
+
 def _relation(candidate_real: str, other: str) -> str:
-    """equal, inside, contains, or distinct. `other` is lexical, not realpath'd."""
-    left, right = candidate_real, _lex(other)
+    """equal, inside, contains, or distinct."""
+    left, right = candidate_real, _other_key(other)
     if _volume_folds_case(os.path.dirname(left)) or _volume_folds_case(os.path.dirname(right)):
-        left, right = left.casefold(), right.casefold()
+        left, right = left.casefold(), right.casefold()  # mut:casefold
     if left == right:
         return "equal"
     try:
@@ -226,28 +238,28 @@ def _overlap(candidate_real: str, repo_root: str) -> str | None:
     if pointer:
         relation = _relation(candidate_real, pointer)
         if relation == "equal":
-            return "equals_live_vault"
+            return "equals_live_vault"  # mut:equals_live
         if relation == "inside":
-            return "inside_live_vault"
+            return "inside_live_vault"  # mut:inside_live
         if relation == "contains":
-            return "contains_live_vault"
+            return "contains_live_vault"  # mut:contains_live
     relation = _relation(candidate_real, installed_default_path())
     if relation in {"equal", "inside", "contains"}:
-        return "installed_default"
+        return "installed_default"  # mut:installed
     try:
         repo_real = _real(repo_root)
     except OSError:
         return "repo_root"
     if _relation(candidate_real, repo_real) in {"equal", "inside", "contains"}:
-        return "repo_root"
+        return "repo_root"  # mut:repo_root
     main = main_checkout_root(repo_root)
     if main:
         try:
             brain = os.path.join(_real(main), "brain")
         except OSError:
-            return "main_brain"
+            return "main_brain"  # mut:main_oserror
         if _relation(candidate_real, brain) in {"equal", "inside", "contains"}:
-            return "main_brain"
+            return "main_brain"  # mut:main_brain
     return None
 
 
@@ -260,53 +272,146 @@ def _strict_inside(child_real: str, parent_real: str) -> bool:
         return False
 
 
-def _temp_roots() -> list[str]:
-    """Temp directories a caller-set vault may live in. Ancestor symlinks included."""
-    raw_roots = [tempfile.gettempdir()]
-    for key in ("RUNNER_TEMP", "TMPDIR", "TEMP", "TMP"):
-        value = (os.environ.get(key) or "").strip()
-        if value:
-            raw_roots.append(value)
-    found: list[str] = []
-    for raw in raw_roots:
-        try:
-            real = _real(raw)
-        except OSError:
-            continue
-        if real not in found:
-            found.append(real)
+def _fs_root(path: str) -> bool:
+    drive, tail = os.path.splitdrive(os.path.normpath(path))
+    return tail in {"", "/", "\\"}
+
+
+def _home_keys() -> set[str]:
+    found: set[str] = set()
+    for key in ("HOME", "USERPROFILE"):
+        raw = (os.environ.get(key) or "").strip()
+        if raw:
+            found.add(_other_key(raw))
+    try:
+        found.add(_other_key(str(Path.home())))
+    except (OSError, RuntimeError):
+        pass
     return found
 
 
-def caller_refusal(repo_root: str | None = None, *, require_temp: bool) -> str | None:
-    """Refusal code for a caller-set BRAIN_VAULT_DIR. None means allow."""
+def _trusted_temp_root(raw: str, repo_root: str, vault_key: str | None) -> str | None:
+    """Resolved temp root, or None when the value must not widen the allow set."""
+    text = (raw or "").strip()
+    if not text or not os.path.isabs(os.path.expanduser(text)):
+        return None  # mut:temp_relative
+    expanded = os.path.abspath(os.path.expanduser(text))
+    if not os.path.isdir(expanded):
+        return None  # mut:temp_missing
+    try:
+        resolved = _real(expanded)
+    except OSError:
+        return None  # mut:temp_oserror
+    if _fs_root(resolved):
+        return None  # mut:temp_fs_root
+    if resolved in _home_keys():
+        return None  # mut:temp_home
+    try:
+        repo = _real(repo_root)
+    except OSError:
+        repo = _other_key(repo_root)
+    if resolved == repo or _strict_inside(resolved, repo):
+        return None  # mut:temp_repo
+    main = main_checkout_root(repo_root)
+    if main:
+        try:
+            main_key = _real(main)
+        except OSError:
+            main_key = _other_key(main)
+        if resolved == main_key or _strict_inside(resolved, main_key):
+            return None  # mut:temp_main
+    if vault_key and (resolved == vault_key or _strict_inside(vault_key, resolved)):
+        return None  # mut:temp_vault_ancestor
+    return resolved
+
+
+def _temp_roots(repo_root: str) -> list[str]:
+    vault = read_pointer_text()
+    vault_key = _other_key(vault) if vault else None
+    found: list[str] = []
+    system = _trusted_temp_root(tempfile.gettempdir(), repo_root, None)
+    if system:
+        found.append(system)  # mut:system_temp
+    for key in ("RUNNER_TEMP", "TMPDIR", "TEMP", "TMP"):
+        value = (os.environ.get(key) or "").strip()
+        if not value:
+            continue
+        trusted = _trusted_temp_root(value, repo_root, vault_key)  # mut:env_temp_keys
+        if trusted and trusted not in found:
+            found.append(trusted)
+    return found
+
+
+def _symlink_below_temp(path: str, roots: list[str]) -> bool:
+    """True when a component inside a trusted temp root is a symlink or junction."""
+    current = os.path.abspath(os.path.expanduser(path))
+    while True:
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        if _is_reparse_or_link(current):
+            try:
+                parent_key = _real(parent)
+            except OSError:
+                parent_key = _other_key(parent)
+            if any(parent_key == root or _strict_inside(parent_key, root) for root in roots):
+                return True  # mut:symlink_component
+        current = parent
+
+
+def _config_loaded() -> str | None:
+    if "scripts.config" in sys.modules or "config" in sys.modules:
+        return "config_already_imported"  # mut:config_imported
+    return None
+
+
+def lock_resolved_vault(repo_root: str | None = None, *, require_temp: bool) -> str | None:
+    """Refuse, or set BRAIN_VAULT_DIR to one resolved real directory."""
+    loaded = _config_loaded()
+    if loaded:
+        return loaded
     raw = (os.environ.get("BRAIN_VAULT_DIR") or "").strip()
     if not raw:
-        return "unset"
+        return "unset" if require_temp else None  # mut:unset
     root = repo_root if repo_root else _repo_root()
+    roots = _temp_roots(root)
+    if _symlink_below_temp(raw, roots):
+        return "symlink"  # mut:symlink
     try:
-        candidate = _real(raw)
-        code = _overlap(candidate, root)
-        if code:
-            return code
-        if require_temp and not any(_strict_inside(candidate, root) for root in _temp_roots()):
-            return "not_temp"
+        resolved = os.path.realpath(os.path.expanduser(raw))
     except OSError:
-        return "not_temp" if require_temp else "auto_temp"
+        return "not_temp" if require_temp else "symlink"  # mut:realpath_oserror
+    key = os.path.normcase(os.path.normpath(resolved))
+    code = _overlap(key, root)
+    if code:
+        return code  # mut:overlap
+    if require_temp and not any(_strict_inside(key, item) for item in roots):
+        return "not_temp"  # mut:not_temp
+    os.environ["BRAIN_VAULT_DIR"] = resolved
+    return _recheck(resolved, key, root, require_temp)  # mut:recheck_call
+
+
+def _recheck(resolved: str, key: str, root: str, require_temp: bool) -> str | None:
+    if _is_reparse_or_link(resolved):
+        return "symlink"  # mut:recheck_symlink
+    try:
+        again = os.path.normcase(os.path.normpath(os.path.realpath(resolved)))
+    except OSError:
+        return "symlink"  # mut:recheck_oserror
+    if again != key:
+        return "symlink"  # mut:recheck_moved
+    if require_temp and not any(_strict_inside(again, item) for item in _temp_roots(root)):
+        return "not_temp"  # mut:recheck_temp
     return None
 
 
 def smoke_refusal(repo_root: str | None = None) -> str | None:
-    if not (os.environ.get("BRAIN_VAULT_DIR") or "").strip():
-        return "unset"
-    return caller_refusal(repo_root, require_temp=True)
+    return lock_resolved_vault(repo_root, require_temp=True)
 
 
 def speed_refusal(repo_root: str | None = None) -> str | None:
-    """Overlap check only. Does not create a temp dir."""
-    if not (os.environ.get("BRAIN_VAULT_DIR") or "").strip():
-        return "unset"
-    return caller_refusal(repo_root, require_temp=False)
+    """Overlap check for a caller-set path. Does not create a temp dir."""
+    return lock_resolved_vault(repo_root, require_temp=False)
 
 
 def is_real_empty_dir(path: str) -> bool:
@@ -333,33 +438,37 @@ def _cleanup_auto_dirs() -> None:
         shutil.rmtree(_AUTO_DIRS.pop(), ignore_errors=True)
 
 
-def _exit_refused(code: str) -> None:
-    sys.stdout.write(refusal_line(code) + "\n")
-    sys.stdout.flush()
+def _exit_refused(code: str, stream: object | None = None) -> None:
+    out = stream if stream is not None else sys.stdout
+    out.write(refusal_line(code) + "\n")
+    out.flush()
     raise SystemExit(2)
 
 
 def enforce_smoke_vault_guard() -> None:
     code = smoke_refusal()
     if code:
-        _exit_refused(code)
+        _exit_refused(code)  # mut:smoke_exit
 
 
 def enforce_speed_benchmark_vault() -> None:
-    """Unset becomes a fresh empty temp dir. A caller-set path must not overlap."""
+    """Unset becomes a fresh empty temp dir. The token goes to stderr, not stdout."""
     global _AUTO_HOOK
+    loaded = _config_loaded()
+    if loaded:
+        _exit_refused(loaded, sys.stderr)  # mut:speed_config
     if not (os.environ.get("BRAIN_VAULT_DIR") or "").strip():
         path = tempfile.mkdtemp(prefix="sb-speed-vault-")
         if not is_real_empty_dir(path):
             shutil.rmtree(path, ignore_errors=True)
-            _exit_refused("auto_temp")
-        os.environ["BRAIN_VAULT_DIR"] = path
-        _AUTO_DIRS.append(path)
+            _exit_refused("auto_temp", sys.stderr)  # mut:auto_temp
+        os.environ["BRAIN_VAULT_DIR"] = os.path.realpath(path)
+        _AUTO_DIRS.append(os.environ["BRAIN_VAULT_DIR"])
         if not _AUTO_HOOK:
             atexit.register(_cleanup_auto_dirs)
             _AUTO_HOOK = True
-        sys.stdout.write(AUTO_TOKEN + "\n")
-        sys.stdout.flush()
+        sys.stderr.write(AUTO_TOKEN + "\n")
+        sys.stderr.flush()
     code = speed_refusal()
     if code:
-        _exit_refused(code)
+        _exit_refused(code, sys.stderr)  # mut:speed_caller

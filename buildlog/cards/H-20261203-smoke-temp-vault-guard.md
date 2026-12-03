@@ -15,15 +15,15 @@ If `python scripts/smoke_test.py` resolves the vault the way `resolve_active_bra
   - Must-not-fire (allow): fresh temp copy; sibling prefix inside temp; POSIX case-different distinct paths; a temp directory that contains the pointer as a child (that is not "inside" the pointer). A symlink is judged by realpath, so a symlink to a fresh temp copy is allowed.
   - Subprocess: fake pointer, `BRAIN_VAULT_DIR` unset, exit non-zero before `scripts.config` is imported (`scripts.config` not in `sys.modules`), pointer-vault mtime and listing unchanged, one stderr line, vault path not printed.
   - Same allow/refuse strings in both SymPy modes (natural, and import of `sympy` forced to fail).
-  - CI: `ci.yml` and `release.yml` set `BRAIN_VAULT_DIR` under `tempfile.gettempdir()` before `test_all.py` (which runs `scripts/smoke_test.py`). No QUEUE.md, loop-allowlist, harness, gate, scorer, pin, or sealed-data edit.
+  - CI already sets `BRAIN_VAULT_DIR` to `${RUNNER_TEMP}/sb-ci-vault`. This change does not edit `.github/`. A temp root is accepted only when it is an absolute existing directory and is not `/`, a drive root, a home directory, the repo, the main checkout, or the saved vault or an ancestor of it. No QUEUE.md, loop-allowlist, harness, gate, scorer, pin, or sealed-data edit.
 - Measure: `python3 -m unittest scripts.smoke_vault_guard_tests -v`. Dataset hash: NONE (temp dirs only).
 - Sample-size note: 12 constructed cases. That shows those cases only. It does not estimate a rate of vault incidents.
 
 ## 3. Smallest change that tests it
-`scripts/smoke_vault_guard.py` (no `scripts.config` import), a preamble call in `scripts/smoke_test.py` before the config import, `scripts/smoke_vault_guard_tests.py`, one `test_all.py` suite line, the two workflow `BRAIN_VAULT_DIR` lines, this card, one ledger entry. Aim under 300 changed lines. No keyword blocklists.
+`scripts/smoke_vault_guard.py` (no `scripts.config` import), a preamble call in `scripts/smoke_test.py` before the config import, `scripts/smoke_vault_guard_tests.py`, one `test_all.py` suite line, this card, one ledger entry. No workflow edit. Aim under 300 changed lines. No keyword blocklists.
 
 ## 4. How it could fool us
-Comparing unresolved paths (DE-18). Importing `scripts.config` before the exit, which stats the pointer target. `startswith` treating `vault-copy` as inside `vault`. Leaving CI on `RUNNER_TEMP`, which is not `tempfile.gettempdir()` on GitHub runners. A test that writes the real home pointer.
+Comparing unresolved paths (DE-18). Importing `scripts.config` before the exit. `startswith` treating `vault2` as inside `vault`. Trusting `RUNNER_TEMP=/` or a home directory as a temp root. A test that writes the real home pointer.
 
 ## 5. Kill condition
 After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card.

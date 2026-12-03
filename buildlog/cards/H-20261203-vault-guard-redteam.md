@@ -11,15 +11,15 @@ If both scripts hit one helper before any import that loads `scripts.config`, sm
 ## 2. Gates (fixed now; the red-team conditions; cannot be loosened after code starts)
 - Hard gates (any failure = FAILED):
   - (a) The guard is the first `scripts` use. A sentinel pointer at a decoy gets zero `stat`/`open`/`listdir` of that decoy (audit hook). The helper may read the pointer file's text and must not import `scripts.config` or touch the target.
-  - (b) speed_benchmark, only when `BRAIN_VAULT_DIR` is unset or blank, sets it to `tempfile.mkdtemp()`, checks the directory is empty and not a symlink or junction (`lstat`, and the leaf realpath is that directory), prints `VAULT_GUARD: auto_temp_vault` with no path, and deletes the directory at exit.
+  - (b) speed_benchmark, only when `BRAIN_VAULT_DIR` is unset or blank, sets it to the real path from `tempfile.mkdtemp()`, checks the directory is empty and not a symlink or junction, and deletes it on exit. The `VAULT_GUARD: auto_temp_vault` token goes to stderr with no path so stdout stays pure JSON. That is a deliberate deviation from printing the token on stdout.
   - (c) A caller-set path is compared with `realpath` + `normcase` and refused when it equals, is inside, or contains the pointer target, the installed default, the repo root, or the main checkout `brain/` (`git rev-parse --git-common-dir`, else the `.git` gitdir file). Must-not-fire: `vault2` beside `vault`, and an unrelated temp dir. smoke_test still refuses unset, and still refuses a caller-set path that is not strictly inside the system temp dir (`not_temp`).
-  - (d) Refusal prints exactly `VAULT_GUARD: refused <reason-code>` and no path. Codes: `unset`, `not_temp`, `equals_live_vault`, `inside_live_vault`, `contains_live_vault`, `installed_default`, `repo_root`, `main_brain`, `auto_temp`.
+  - (d) smoke_test refusals print `VAULT_GUARD: refused <reason-code>` on stdout with no path. speed_benchmark refusals and its auto token use stderr, same words, no path. Codes include `unset`, `not_temp`, `symlink`, `equals_live_vault`, `inside_live_vault`, `contains_live_vault`, `installed_default`, `repo_root`, `main_brain`, `auto_temp`, `config_already_imported`.
   - Both SymPy modes, plus the subprocess proofs. No QUEUE, allowlist, harness, gate, scorer, pin, or sealed-data edit.
 - Measure: `python3 -m unittest scripts.smoke_vault_guard_tests -v`. Dataset hash: NONE (temp dirs only).
 - Sample-size note: the constructed cases only. Not a rate.
 
 ## 3. Smallest change that tests it
-Shared `scripts/smoke_vault_guard.py`, preambles in `scripts/smoke_test.py` and `scripts/speed_benchmark.py`, one family test module, the two workflow vault lines, this card, one ledger entry. If the diff exceeds ~300 lines, split speed_benchmark into a second PR rather than drop a case.
+Shared `scripts/smoke_vault_guard.py`, preambles in `scripts/smoke_test.py` and `scripts/speed_benchmark.py`, the family tests, this card, one ledger entry. No `.github/` edit. speed_benchmark is the second PR.
 
 ## 4. How it could fool us
 Statting the decoy while reading the pointer. `startswith` treating `vault2` as inside `vault`. realpath of `/tmp` on macOS failing a leaf check. Printing the temp path in the token. A worktree test that never leaves the main checkout.

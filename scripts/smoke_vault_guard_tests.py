@@ -18,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import contextmanager, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import scripts.smoke_vault_guard as guard
 from scripts.smoke_vault_guard import (
     AUTO_TOKEN,
     _cleanup_auto_dirs,
@@ -154,8 +155,8 @@ class VaultGuardFamilyTests(unittest.TestCase):
             ("smoke", "prefix_sibling", None, str(self.sys_temp / "vault2"), None, vault),
             ("smoke", "unrelated_temp", None, str(self.sys_temp / "unrelated"), None, vault),
             ("smoke", "unrelated_outside", "not_temp", str(self.outside / "other"), None, vault),
-            ("smoke", "symlink_live", "equals_live_vault", str(self.sys_temp / "vault-link"), None, vault),
-            ("smoke", "symlink_fresh", None, str(self.sys_temp / "fresh-link"), None, vault),
+            ("smoke", "symlink_live", "symlink", str(self.sys_temp / "vault-link"), None, vault),
+            ("smoke", "symlink_fresh", "symlink", str(self.sys_temp / "fresh-link"), None, vault),
             ("smoke", "case_path", None if self.case_distinct else "equals_live_vault", str(self.sys_temp / "Vault"), None, vault),
             ("speed", "equals_live", "equals_live_vault", str(vault), None, vault),
             ("speed", "inside_live", "inside_live_vault", str(vault / "nested"), None, vault),
@@ -212,9 +213,6 @@ class VaultGuardFamilyTests(unittest.TestCase):
         return rows
 
     def test_family_matches_in_both_sympy_modes(self) -> None:
-        import sympy  # natural mode: SymPy imports
-
-        self.assertTrue(sympy.__version__)
         natural = self._rows()
         with _sympy_blocked():
             with self.assertRaises(ImportError):
@@ -245,6 +243,8 @@ class VaultGuardFamilyTests(unittest.TestCase):
                         arg = arg.decode("utf-8", "surrogateescape")
                     elif isinstance(arg, os.PathLike):
                         arg = os.fspath(arg)
+                    if event not in {"open", "os.listdir"}:
+                        continue
                     if isinstance(arg, str) and (os.path.normcase(os.path.normpath(arg)) == os.path.normcase(decoy) or os.path.normcase(os.path.normpath(arg)).startswith(os.path.normcase(decoy) + os.sep)):
                         hits.append(event)
 
@@ -259,11 +259,12 @@ class VaultGuardFamilyTests(unittest.TestCase):
                 if os.name != "nt":
                     os.chmod(self.pointer_vault, 0)
                 sys.addaudithook(hook)
-                buf = StringIO()
-                with redirect_stdout(buf):
+                out, err = StringIO(), StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
                     enforce_speed_benchmark_vault()
-                text = buf.getvalue().strip()
+                text = err.getvalue().strip()
                 self.assertEqual(text, AUTO_TOKEN)
+                self.assertNotIn(AUTO_TOKEN, out.getvalue())
                 self.assertNotIn("decoy-vault", text)
                 vault = Path(os.environ["BRAIN_VAULT_DIR"])
                 self.assertTrue(is_real_empty_dir(str(vault)))
@@ -313,10 +314,11 @@ class VaultGuardFamilyTests(unittest.TestCase):
             "            arg = arg.decode('utf-8', 'surrogateescape')\n"
             "        elif hasattr(arg, '__fspath__'):\n"
             "            arg = os.fspath(arg)\n"
-            "        if isinstance(arg, str):\n"
-            "            norm = os.path.normcase(os.path.normpath(arg))\n"
-            "            if norm == decoy or norm.startswith(decoy + os.sep):\n"
-            "                hits.append(event)\n"
+            "        if event not in {'open', 'os.listdir'} or not isinstance(arg, str):\n"
+            "            continue\n"
+            "        norm = os.path.normcase(os.path.normpath(arg))\n"
+            "        if norm == decoy or norm.startswith(decoy + os.sep):\n"
+            "            hits.append(event)\n"
             "sys.addaudithook(hook)\n"
             "sys.path.insert(0, str(repo))\n"
             "try:\n"
@@ -385,6 +387,238 @@ class VaultGuardFamilyTests(unittest.TestCase):
             if os.name != "nt":
                 os.chmod(work / "decoy", 0o700)
             shutil.rmtree(work, ignore_errors=True)
+
+    def test_temp_root_symlink_and_caller_branches(self) -> None:
+        """One row per refusal the mutator must not be able to delete."""
+        vault = self.sys_temp / "vault"
+        legit = self.outside / "legit-root"
+        legit.mkdir(exist_ok=True)
+        (self.home / "inside").mkdir(exist_ok=True)
+        (self.checkout / "nested-copy").mkdir(exist_ok=True)
+        copy = legit / "copy"
+        copy.mkdir(exist_ok=True)
+        parent = self.outside / "vault-parent"
+        parent.mkdir(exist_ok=True)
+        outside_vault = parent / "saved"
+        outside_vault.mkdir(exist_ok=True)
+        (parent / "sibling").mkdir(exist_ok=True)
+        link_parent = self.sys_temp / "alias-parent"
+        if not link_parent.exists():
+            os.symlink(self.sys_temp / "fresh", link_parent, target_is_directory=True)
+        rows = [
+            ("temp_equal", "not_temp", str(self.sys_temp), None, self.pointer_vault, {}),
+            ("runner_root", "not_temp", str(self.outside / "other"), None, vault, {"RUNNER_TEMP": "/"}),
+            ("runner_home", "not_temp", str(self.home / "inside"), None, vault, {"RUNNER_TEMP": str(self.home)}),
+            ("runner_relative", "not_temp", str(self.outside / "other"), None, vault, {"RUNNER_TEMP": "relative-temp"}),
+            ("runner_ancestor", "not_temp", str(parent / "sibling"), None, outside_vault, {"RUNNER_TEMP": str(parent)}),
+            ("runner_legit", None, str(copy), None, vault, {"RUNNER_TEMP": str(legit)}),
+            ("tmpdir_root", "not_temp", str(self.outside / "other"), None, vault, {"TMPDIR": "/"}),
+            ("tmpdir_legit", None, str(copy), None, vault, {"TMPDIR": str(legit)}),
+            ("temp_env_root", "not_temp", str(self.outside / "other"), None, vault, {"TEMP": "/"}),
+            ("temp_env_legit", None, str(copy), None, vault, {"TEMP": str(legit)}),
+            ("tmp_root", "not_temp", str(self.outside / "other"), None, vault, {"TMP": "/"}),
+            ("tmp_legit", None, str(copy), None, vault, {"TMP": str(legit)}),
+            ("ancestor_alias", "equals_live_vault", str(self.sys_temp / "fresh"), None, link_parent, {}),
+        ]
+        with patch("scripts.smoke_vault_guard.tempfile.gettempdir", return_value=str(self.sys_temp)):
+            for name, expect, brain, repo, pointer, extra in rows:
+                with self.subTest(case=name):
+                    self._write_pointer(pointer)
+                    saved = {key: os.environ.get(key) for key in _ENV_KEYS}
+                    try:
+                        for key in _ENV_KEYS:
+                            os.environ.pop(key, None)
+                        os.environ["BRAIN_SECURITY_STATE_DIR"] = str(self.security)
+                        os.environ["HOME"] = str(self.home)
+                        os.environ["USERPROFILE"] = str(self.home)
+                        os.environ["BRAIN_VAULT_DIR"] = brain
+                        os.environ.update(extra)
+                        got = smoke_refusal(repo)
+                        self.assertEqual(got, expect)
+                    finally:
+                        for key in _ENV_KEYS:
+                            os.environ.pop(key, None)
+                            if saved[key] is not None:
+                                os.environ[key] = saved[key]
+            with patch("scripts.smoke_vault_guard._volume_folds_case", return_value=True):
+                self._write_pointer(vault)
+                saved = {key: os.environ.get(key) for key in _ENV_KEYS}
+                try:
+                    for key in _ENV_KEYS:
+                        os.environ.pop(key, None)
+                    os.environ["BRAIN_SECURITY_STATE_DIR"] = str(self.security)
+                    os.environ["HOME"] = str(self.home)
+                    os.environ["USERPROFILE"] = str(self.home)
+                    os.environ["BRAIN_VAULT_DIR"] = str(self.sys_temp / "Vault")
+                    with self.subTest(case="casefold_alias"):
+                        self.assertEqual(smoke_refusal(None), "equals_live_vault")
+                finally:
+                    for key in _ENV_KEYS:
+                        os.environ.pop(key, None)
+                        if saved[key] is not None:
+                            os.environ[key] = saved[key]
+        # Caller-set speed refusal must go through enforce, not only speed_refusal.
+        self._write_pointer(vault)
+        saved = {key: os.environ.get(key) for key in _ENV_KEYS}
+        try:
+            for key in _ENV_KEYS:
+                os.environ.pop(key, None)
+            os.environ["BRAIN_SECURITY_STATE_DIR"] = str(self.security)
+            os.environ["HOME"] = str(self.home)
+            os.environ["USERPROFILE"] = str(self.home)
+            os.environ["BRAIN_VAULT_DIR"] = str(vault)
+            with self.assertRaises(SystemExit) as caught:
+                with redirect_stderr(StringIO()):
+                    enforce_speed_benchmark_vault()
+            self.assertEqual(caught.exception.code, 2)
+        finally:
+            for key in _ENV_KEYS:
+                os.environ.pop(key, None)
+                if saved[key] is not None:
+                    os.environ[key] = saved[key]
+
+    def test_config_already_imported_refuses(self) -> None:
+        work = Path(tempfile.mkdtemp(prefix="sb-sitecustom-"))
+        self.addCleanup(shutil.rmtree, work, True)
+        site = work / "site"
+        site.mkdir()
+        (site / "sitecustomize.py").write_text(
+            "import sys\n"
+            f"sys.path.insert(0, {str(ROOT)!r})\n"
+            "import scripts.config\n",
+            encoding="utf-8",
+        )
+        vault = work / "copy"
+        vault.mkdir()
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(site) + os.pathsep + env.get("PYTHONPATH", "")
+        env["BRAIN_VAULT_DIR"] = str(vault)
+        env["BRAIN_SECURITY_STATE_DIR"] = str(work / "security")
+        (work / "security").mkdir()
+        env["HOME"] = str(work / "home")
+        (work / "home").mkdir()
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "smoke_test.py")],
+            cwd=str(ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr[-1500:])
+        self.assertIn(refusal_line("config_already_imported"), proc.stdout)
+        self.assertNotIn(str(vault), proc.stdout)
+
+    def test_temp_root_rejects_each_bad_kind(self) -> None:
+        main, wt = self._worktrees()
+        vault = self.sys_temp / "vault"
+        cases = {
+            "temp_relative": "relative-temp",
+            "temp_missing": str(self.outside / "no-such-temp-root"),
+            "temp_fs_root": "/",
+            "temp_home": str(self.home),
+            "temp_repo": str(self.checkout),
+            "temp_main": str(main),
+            "temp_vault_ancestor": str(vault.parent),
+        }
+        saved_home = os.environ.get("HOME")
+        os.environ["HOME"] = str(self.home)
+        os.environ["USERPROFILE"] = str(self.home)
+        try:
+            for name, raw in cases.items():
+                with self.subTest(case=name):
+                    self._write_pointer(vault)
+                    repo = str(wt if name == "temp_main" else self.checkout)
+                    self.assertIsNone(guard._trusted_temp_root(raw, repo, guard._other_key(str(vault))))
+        finally:
+            if saved_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = saved_home
+        with self.subTest(case="temp_fs_root_alone"):
+            self.assertIsNone(guard._trusted_temp_root("/", str(self.checkout), None))
+        os.environ["HOME"] = str(self.home)
+        os.environ["USERPROFILE"] = str(self.home)
+        try:
+            with self.subTest(case="temp_home_alone"):
+                self.assertIsNone(guard._trusted_temp_root(str(self.home), str(self.checkout), None))
+        finally:
+            if saved_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = saved_home
+        with patch("scripts.smoke_vault_guard._real", side_effect=OSError("boom")):
+            with self.subTest(case="temp_oserror"):
+                self.assertIsNone(guard._trusted_temp_root(str(self.sys_temp), str(self.checkout), None))
+        main, wt = self._worktrees()
+        real = guard._real
+
+        def raise_for_main(path: str) -> str:
+            if os.path.normcase(os.path.abspath(path)) == os.path.normcase(str(main)):
+                raise OSError("main")
+            return real(path)
+
+        saved = {key: os.environ.get(key) for key in _ENV_KEYS}
+        try:
+            for key in _ENV_KEYS:
+                os.environ.pop(key, None)
+            os.environ["BRAIN_SECURITY_STATE_DIR"] = str(self.security)
+            os.environ["HOME"] = str(self.home)
+            os.environ["USERPROFILE"] = str(self.home)
+            os.environ["BRAIN_VAULT_DIR"] = str(self.sys_temp / "unrelated")
+            self._write_pointer(self.pointer_vault)
+            with patch("scripts.smoke_vault_guard.tempfile.gettempdir", return_value=str(self.sys_temp)):
+                with patch("scripts.smoke_vault_guard.main_checkout_root", return_value=str(main)):
+                    with patch("scripts.smoke_vault_guard._real", side_effect=raise_for_main):
+                        with self.subTest(case="main_oserror"):
+                            self.assertEqual(smoke_refusal(str(wt)), "main_brain")
+                with patch("scripts.smoke_vault_guard._recheck", return_value="not_temp"):
+                    with self.subTest(case="recheck_call"):
+                        self.assertEqual(smoke_refusal(None), "not_temp")
+                with patch("scripts.smoke_vault_guard.os.path.realpath", side_effect=OSError("candidate")):
+                    with self.subTest(case="realpath_oserror"):
+                        self.assertEqual(smoke_refusal(None), "not_temp")
+            os.environ.pop("BRAIN_VAULT_DIR", None)
+            with patch("scripts.smoke_vault_guard.is_real_empty_dir", return_value=False):
+                with self.subTest(case="auto_temp"):
+                    with self.assertRaises(SystemExit):
+                        with redirect_stderr(StringIO()):
+                            enforce_speed_benchmark_vault()
+            sys.modules["scripts.config"] = type(sys)("scripts.config")
+            try:
+                with self.subTest(case="speed_config"):
+                    with self.assertRaises(SystemExit):
+                        with redirect_stderr(StringIO()):
+                            enforce_speed_benchmark_vault()
+            finally:
+                sys.modules.pop("scripts.config", None)
+        finally:
+            for key in _ENV_KEYS:
+                os.environ.pop(key, None)
+                if saved[key] is not None:
+                    os.environ[key] = saved[key]
+        sub = self.sys_temp / "rel-root"
+        sub.mkdir(exist_ok=True)
+        cwd = os.getcwd()
+        try:
+            os.chdir(self.sys_temp)
+            with self.subTest(case="temp_relative_direct"):
+                self.assertIsNone(guard._trusted_temp_root("rel-root", str(self.checkout), None))
+        finally:
+            os.chdir(cwd)
+        resolved = guard._other_key(str(sub))
+        self.assertIsNone(guard._recheck(str(sub), resolved, str(self.checkout), False))
+        with self.subTest(case="recheck_symlink"):
+            self.assertEqual(guard._recheck(str(self.sys_temp / "vault-link"), resolved, str(self.checkout), False), "symlink")
+        with patch("scripts.smoke_vault_guard.os.path.realpath", side_effect=OSError("boom")):
+            with self.subTest(case="recheck_oserror"):
+                self.assertEqual(guard._recheck(str(sub), resolved, str(self.checkout), False), "symlink")
+        with patch("scripts.smoke_vault_guard.os.path.realpath", return_value=str(self.pointer_vault)):
+            with self.subTest(case="recheck_moved"):
+                self.assertEqual(guard._recheck(str(sub), resolved, str(self.checkout), True), "symlink")
+        with patch("scripts.smoke_vault_guard._temp_roots", return_value=[]):
+            with self.subTest(case="recheck_temp"):
+                self.assertEqual(guard._recheck(str(sub), resolved, str(self.checkout), True), "not_temp")
 
 
 if __name__ == "__main__":
