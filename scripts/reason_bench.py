@@ -4093,7 +4093,7 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
 
                         guarded = run_with_hang_guard(_call, read_s)
                         if guarded.get("status") == "hung":
-                            client.close()
+                            client.reopen()
                             raise TimeoutError("item watchdog closed the wait")
                         generated = guarded["value"]
                         _record["prompts"].append({
@@ -4162,12 +4162,6 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
     hijack = run_hijack(read_jsonl(bench_root(root) / "suites" / "hijack.jsonl"), sympy=mode) if args.tier == "ci-live-smoke" else {"fires": [], "crashes": [], "misroutes": []}
     if args.tier == "ci-live-smoke":
         records.extend(run_tools_only(read_jsonl(bench_root(root) / "suites" / "tools.jsonl"), sympy=mode, tier=args.tier))
-    try:
-        client.assert_digest_unchanged()
-    except ModelClientError as exc:
-        client.close()
-        raise BenchError(str(exc)) from exc
-    client.close()
     tuples = failure_tuples(hijack_reports=[hijack], records=records, live=True)
     out = Path(args.out) if args.out else bench_root(root) / "results" / time.strftime("%Y%m%dT%H%M%SZ")
     out.mkdir(parents=True, exist_ok=True)
@@ -4207,6 +4201,15 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
     }
     (out / "run.json").write_text(canonical_json(run) + "\n", encoding="utf-8")
     (out / "summary.md").write_text(render_summary(run), encoding="utf-8")
+    try:
+        client.assert_digest_unchanged()
+    except ModelClientError as exc:
+        client.close()
+        raise BenchError(str(exc)) from exc
+    except Exception as exc:
+        client.close()
+        raise BenchError(f"DIGEST_CHECK_FAILED {type(exc).__name__}: {exc}") from exc
+    client.close()
     print(f"run_dir={out}")
     print(f"hard_failure_count={len(tuples)}")
     for gate, item_id, sympy_name in tuples:

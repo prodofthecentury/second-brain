@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -984,6 +985,168 @@ class FingerprintCheckoutTests(unittest.TestCase):
             self.assertEqual(engine_blob_sha(root, base_sha), expected)
         finally:
             close_gate_seal()
+
+
+class LiveCrashHardeningTests(unittest.TestCase):
+    """Family for a post-loop digest failure and a hang that closes httpx.
+
+    Neighbours: a clean run, and a ModelClientError digest mismatch.
+    No network, no Ollama, and BRAIN_VAULT_DIR is a temp directory.
+    """
+
+    def setUp(self) -> None:
+        self.vault = tempfile.mkdtemp(prefix="sb-crash-vault-")
+        self.out_root = tempfile.mkdtemp(prefix="sb-crash-out-")
+        self.case = 0
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.vault, ignore_errors=True)
+        shutil.rmtree(self.out_root, ignore_errors=True)
+
+    def _items(self, count: int) -> list[dict]:
+        return [
+            {
+                "id": f"synth-{index}",
+                "template_id": f"synth-{index}",
+                "instance": 0,
+                "suite": "math",
+                "question": f"synthetic probe {index}",
+                "answer": "1",
+                "answer_type": "integer",
+                "answerable": True,
+            }
+            for index in range(count)
+        ]
+
+    def _run(self, probe: dict, count: int):
+        from scripts.reason_bench import main
+        from scripts.reason_bench_models import Generation, RawChatClient
+
+        out = Path(self.out_root) / f"case-{self.case}"
+        self.case += 1
+        out.mkdir()
+
+        class ProbeClient(RawChatClient):
+            def __init__(self, **kwargs):
+                super().__init__(**kwargs)
+                self.warm_n = 0
+                self.gen_n = 0
+
+            def warm(self):
+                self.warm_n += 1
+                if self.warm_n > 1 and probe.get("digest_exc") is not None:
+                    raise probe["digest_exc"]
+                self.digest = "sha256:bbb" if self.warm_n > 1 and probe.get("flip") else "sha256:aaa"
+                return {
+                    "digest": self.digest,
+                    "model": self.model,
+                    "quantization": "Q4",
+                    "parameter_size": "3B",
+                    "server_version": "0",
+                }
+
+            def generate(self, prompt, *, num_predict, temperature=None, seed=None, top_p=None):
+                self.gen_n += 1
+                if self.client.is_closed:
+                    probe["closed_at"] = self.gen_n
+                    raise RuntimeError("Cannot send a request, as the client has been closed.")
+                if probe.get("hang_first") and self.gen_n == 1:
+                    time.sleep(float(probe["hang_s"]))
+                probe["live_at"] = self.gen_n
+                return Generation(
+                    text="ANSWER: UNKNOWN",
+                    raw_output="ANSWER: UNKNOWN",
+                    prompt=prompt,
+                    sha256_intended="0" * 64,
+                    sha256_sent="0" * 64,
+                    options_effective={"num_predict": num_predict},
+                    completion_tokens=1,
+                    prompt_tokens=None,
+                    eval_ms=None,
+                    prompt_eval_ms=None,
+                    token_counts_derived=False,
+                    early_stopped=False,
+                    truncated=False,
+                    model=self.model,
+                )
+
+        env = {
+            "BRAIN_VAULT_DIR": self.vault,
+            "BRAIN_OLLAMA_TIMEOUT": str(probe.get("timeout") or "30"),
+            "BRAIN_GEN_MODEL": "",
+        }
+        argv = [
+            "run", "--tier", "pr", "--models", "hermes3:3b", "--backend", "ollama",
+            "--runners", "plain", "--base-url", "http://127.0.0.1:9",
+            "--num-thread", "1", "--cache", "off", "--out", str(out),
+        ]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, env, clear=False), \
+                patch("scripts.reason_bench_models.RawChatClient", ProbeClient), \
+                patch("scripts.reason_bench._select_tier_items", return_value=self._items(count)), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                code = main(argv)
+            except Exception as exc:
+                self.fail(f"uncaught {type(exc).__name__}: {exc}\n{stderr.getvalue()}")
+        return code, stdout.getvalue(), stderr.getvalue(), out
+
+    def _rows(self, out: Path) -> list[dict]:
+        path = out / "items.jsonl"
+        self.assertTrue(path.is_file(), "items.jsonl missing")
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def test_digest_transport_and_runtime_errors_exit_2_and_keep_items(self) -> None:
+        request = httpx.Request("GET", "http://127.0.0.1:9/api/tags")
+        cases = [
+            httpx.ConnectError("simulated"),
+            httpx.ReadTimeout("simulated"),
+            httpx.HTTPStatusError("status", request=request, response=httpx.Response(503, request=request)),
+            RuntimeError("Cannot send a request, as the client has been closed."),
+        ]
+        for exc in cases:
+            with self.subTest(exc=type(exc).__name__):
+                code, stdout, stderr, out = self._run({"digest_exc": exc}, 1)
+                self.assertEqual(code, 2)
+                self.assertIn(f"DIGEST_CHECK_FAILED {type(exc).__name__}", stderr)
+                self.assertNotIn("Traceback", stderr)
+                self.assertNotIn("run_dir=", stdout)
+                self.assertTrue((out / "items.jsonl").is_file())
+                self.assertTrue((out / "run.json").is_file())
+                self.assertEqual(len(self._rows(out)), 1)
+
+    def test_watchdog_hang_leaves_a_live_client_for_the_next_item(self) -> None:
+        probe = {"hang_first": True, "hang_s": 2.0, "timeout": "0.2"}
+        code, stdout, stderr, out = self._run(probe, 2)
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", stderr)
+        self.assertNotIn("DIGEST_CHECK_FAILED", stderr)
+        self.assertIn("run_dir=", stdout)
+        rows = self._rows(out)
+        self.assertEqual([row["status"] for row in rows], ["hung", "ok"])
+        self.assertNotIn("closed_at", probe)
+        self.assertEqual(probe.get("live_at"), 2)
+
+    def test_clean_run_still_exits_0(self) -> None:
+        code, stdout, stderr, out = self._run({}, 1)
+        self.assertEqual(code, 0)
+        self.assertIn("run_dir=", stdout)
+        self.assertIn("hard_failure_count=0", stdout)
+        self.assertEqual(stderr, "")
+        self.assertEqual(self._rows(out)[0]["status"], "ok")
+        self.assertTrue((out / "run.json").is_file())
+
+    def test_digest_mismatch_keeps_the_old_modelclienterror_message(self) -> None:
+        code, stdout, stderr, out = self._run({"flip": True}, 1)
+        self.assertEqual(code, 2)
+        self.assertEqual(
+            stderr.strip(),
+            "model digest changed during the run (sha256:aaa -> sha256:bbb)",
+        )
+        self.assertNotIn("DIGEST_CHECK_FAILED", stderr)
+        self.assertNotIn("Traceback", stderr)
+        self.assertNotIn("run_dir=", stdout)
+        self.assertTrue((out / "items.jsonl").is_file())
 
 
 if __name__ == "__main__":

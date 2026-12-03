@@ -188,6 +188,16 @@ class RawChatClient:
     def close(self) -> None:
         self.client.close()
 
+    def reopen(self) -> None:
+        """Drop the transport a hang abandoned and install a live one.
+
+        httpx 0.28 raises RuntimeError if send is called on a closed client.
+        The in-flight request keeps the object it already bound.
+        """
+        previous = self.client
+        self.client = httpx.Client(timeout=self.timeout)
+        previous.close()
+
     def _options(self, *, num_predict: int, temperature: float | None, seed: int | None, top_p: float | None, early_stop: bool) -> dict[str, Any]:
         options: dict[str, Any] = {
             "temperature": self.temperature if temperature is None else temperature,
@@ -289,7 +299,8 @@ class RawChatClient:
         response_model = None
         first_token_at = None
         last_token_at = None
-        with self.client.stream("POST", f"{self.base_url}/api/chat", json=body) as response:
+        transport = self.client
+        with transport.stream("POST", f"{self.base_url}/api/chat", json=body) as response:
             response.raise_for_status()
             for line in response.iter_lines():
                 if not line:
@@ -380,7 +391,8 @@ class RawChatClient:
         estimated = False
         first_token_at = None
         last_token_at = None
-        with self.client.stream("POST", f"{self.base_url}/v1/chat/completions", json=body, headers=headers) as response:
+        transport = self.client
+        with transport.stream("POST", f"{self.base_url}/v1/chat/completions", json=body, headers=headers) as response:
             response.raise_for_status()
             for line in response.iter_lines():
                 if not line or not line.startswith("data:"):
