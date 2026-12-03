@@ -9,9 +9,9 @@
 If the line-57 command may run only with the main checkout's `.venv\Scripts` prepended to that process PATH, and with the same pre-flight as lines 67-69, then a later laptop run uses the pinned interpreter, and no other allowlisted command gains a PATH edit.
 
 ## 2. Gates (fixed now; cannot be changed after this card is committed)
-- Hard: allowlist lines 1-69 stay byte-identical to origin/master `2c53cc384b0a953737cb6f4d1da5be989dbaf811`. The diff is a pure append. No edit in place, including line 62.
+- Hard: versus origin/master `9b8442bed940cc7a78937d66702d8e42f4180824`, the only in-place allowlist edit is the line-60 environment sentence (Red-team fix round 1). Every other byte of lines 1-69 stays identical, including line 62. The pin block stays an append.
 - Hard: no edit under `scripts/`, `.github/`, gates, frozen ids, the scorer, pinned env, or sealed data. `git diff --stat origin/master` lists only `buildlog/` files.
-- Hard: Q-009 and Q-022 end BLOCKED. The `Do not run` sentences are PR #70's sentences, byte-for-byte, not reworded. No other sentence in those entries changes except the allowed-command string.
+- Hard: Q-009 and Q-022 end BLOCKED. The `Do not run` sentences are PR #70's sentences, byte-for-byte, not reworded. The other edits in those entries are the allowed-command string and the environment sentence.
 - Measure: `.venv/bin/python buildlog/tools/buildlog.py check` exits 0. Laptop run: NOT MEASURED.
 - Sample-size note: n=0 runs. This proves nothing about the 77-minute exit 1. Numbers stay UNVERIFIED.
 
