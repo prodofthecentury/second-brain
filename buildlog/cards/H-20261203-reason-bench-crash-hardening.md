@@ -39,6 +39,16 @@ The first mutation note was too narrow. Replacing `reopen()` with `close()` fail
 
 A digest failure still keeps `items.jsonl`, and it writes `run.json` with `not_verified`, `incomplete`, and `digest_check: failed`. It does not write the finished run (no `comparability`, no `accuracy`) before or instead of that marker. A non-empty `--out` exits 2 before any of those files are written. `baseline --write` exits 2 on a run marked not verified, and still writes an unmarked run. `DIGEST_CHECK_FAILED` prints the exception class and a message with URLs and host:port removed. A `ModelClientError` digest mismatch keeps its old message.
 
-Hung workers are not stopped. `reopen()` closes the client the request already bound, and the worker stays a daemon thread until that request ends. Thirty hangs can leave threads alive for the rest of the process. That is not fixed in this round.
+Hung workers are not stopped in round 1. Round 2 joins each hung worker for 8 seconds after `reopen()` sets the abandon event and closes the old client. That wait is bounded. It is not an unbounded pile of threads.
 
-reason_bench results from before this harness change and after it are not comparable without a re-baseline. The pin file moves to the commit that contains these harness bytes. The Actions variable is not set here, and no tag is pushed.
+## 7. Fix round 2 (last round; Red-team and Overseer on cd1e4827)
+
+`--out` is refused before any model client is built. The cases are a non-empty directory, a hidden file only, a plain file, a symlink (dangling or live), and an unwritable directory. The error is a `BenchError` (exit 2). `FileExistsError` is not left uncaught.
+
+`baseline --write` is an allowlist. It copies a run only when `verified` is true and `digest_check` is `passed`. The harness writes those two fields only after the digest check returns. `{}`, a missing `verified` field, `verified: false`, stripped markers, `failed`, `skipped`, a list, bad JSON, and a missing file each exit 2 with a clean error.
+
+`redact_endpoints` is the one redactor. It is applied to the warm-up line, the digest error, `items.jsonl`, `run.json`, and `summary.md`. It covers `HTTP://`, underscore hosts, bare host or IP with a port, `unix://`, and `%3A`.
+
+Mutation command: `.venv/bin/python buildlog/tools/crash_hardening_mutants.py` on the harness commit. Result on this box: 31 killed, 0 real survivors, 1 equivalent (`close_then_replace_equivalent`), 0 errors, 32 total, exit 0. [UNVERIFIED] The equivalent closes the old client and then installs the new one. The observable state matches install-then-close. The strict reading "zero survivors, including equivalents" is not met. Tests: 23/23 in both SymPy modes. [UNVERIFIED]
+
+608751c is not the pin. The pin is the round-2 harness commit. reason_bench results before and after this harness change are not comparable without a re-baseline. The Actions variable is not set. No tag is pushed. L-0068 stays L-0068.

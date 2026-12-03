@@ -1,0 +1,13 @@
+# fix round 2 [UNVERIFIED]
+# harness pin target: 3c5d78c381f88918f09f3624d95e0359be0e9250
+
+command: uv run --frozen --no-dev python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -q
+Ran 23 tests, OK, EXIT:0 (sympy 1.14.0, 2.661s)
+
+command: uv pip uninstall --python .venv/bin/python sympy && uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -q
+Ran 23 tests, OK, EXIT:0 (sympy uninstalled, 2.500s)
+
+command: .venv/bin/python buildlog/tools/crash_hardening_mutants.py
+killed 31 real_survivors 0 equivalent 1 errors 0 total 32
+equivalent: close_then_replace_equivalent
+EXIT:0
