@@ -1,6 +1,6 @@
-# Work queue (gork adds tasks here; Antigravity takes them top-down)
+# Work queue (gork adds tasks here; the laptop runners, Antigravity and Codex, take them top-down)
 
-Rules: follow the REQUIRED steps R1-R7 in AGENTS.md §6 first. Read this file only from origin/master (`git fetch origin master` then `git show origin/master:buildlog/QUEUE.md`, never a bare `git pull`). Claim the top OPEN task only with a `CLAIMED` line in STATUS.md on branch `antigravity/status`, never with a commit to master; mark it `DONE <PR link>` or `FAILED <ledger id>` inside that task's PR. Never take a task marked `gork-only`. Never reorder, delete or edit task text; only gork adds tasks.
+Rules: follow the REQUIRED steps R1-R9 in AGENTS.md §6 first (two laptop runners, Antigravity and Codex, may be on: see buildlog/SHARED-RUNNER-GOAL.md; an optional `runner: antigravity` or `runner: codex` line in a task body restricts it to that runner, and no such line means either). Read this file only from origin/master (`git fetch origin master` then `git show origin/master:buildlog/QUEUE.md`, never a bare `git pull`). Claim the top OPEN task only with a `CLAIMED` line in STATUS.md on your own status branch (`antigravity/status` or `codex/status`), never with a commit to master; mark it `DONE <PR link>` or `FAILED <ledger id>` inside that task's PR. Never take a task marked `gork-only`. Never reorder, delete or edit task text; only gork adds tasks.
 
 ## Q-001 DONE https://github.com/prodofthecentury/second-brain/pull/24: Laptop measurement baseline (PLAN Step 3)
 See buildlog/ANTIGRAVITY-GOAL-STEP3.md for the full brief and done-checklist.

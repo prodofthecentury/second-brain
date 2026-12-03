@@ -10,7 +10,7 @@ You are building a personal "second brain" for one owner. It runs mostly on **he
 - **R3 Owner data stays local.** Memory never calls online models. Never commit sealed or held-out owner data to the repo.
 - **R4 Knowledge packs:** defensive security only, nothing classified, no illegal how-to.
 - **R5 No item-specific rules.** No keyword blocklists, no strings copied from the test corpus into the engine, no rules that exist only to make a known item pass. Every new rule ships with a **generated family test**, including must-not-fire neighbours.
-- **R6 One worker at a time** unless the owner says otherwise. Don't spin up extra agents.
+- **R6 One worker at a time** unless the owner says otherwise. Don't spin up extra agents. Owner exception (3 Dec 2026): exactly two laptop runners, Antigravity and Codex, under AGENTS.md §6 R8 and R9; no third runner.
 
 ## 1. Before you start (every task)
 1. `python tools/buildlog.py check`. If it fails, stop and report: the ledger has been tampered with.
