@@ -493,6 +493,11 @@ class MeasureLaptopGuardTests(unittest.TestCase):
         self.assertEqual(discovered, allow)
 
 
+# Q-018 gate tests run inside this already-registered suite. A new test_all id
+# would miss the frozen suite-id contract in system_safety_tests.
+from scripts.loop_command_gate_tests import LoopCommandGateTests as LoopCommandGateTests  # noqa: E402,F401
+
+
 def struct_pack(relationship: int, size: int) -> bytes:
     import struct
     return struct.pack("<II", relationship, size)
