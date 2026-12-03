@@ -12,7 +12,7 @@ REQUIRED every time (if any one can't be done, do not run):
 - R7: NEVER touch the owner's real vault. Use only a temp copy outside the repo, and follow each task's vault-isolation guards exactly (e.g. BRAIN_VAULT_DIR set to the temp copy, localhost --base-url only).
 
 TWO-RUNNER CLAIM RULE (so you never both grab the same task):
-1. Before claiming, `git fetch origin` and read BOTH `antigravity/status:STATUS.md` and `codex/status:STATUS.md`. Skip any task that either file shows as CLAIMED/WORKING/TESTING/PR-OPEN without a later DONE/FAILED/BLOCKED. Also skip any task with an open PR from either runner.
+1. Before claiming, `git fetch origin` and read BOTH `antigravity/status:STATUS.md` and `codex/status:STATUS.md`. Skip any task that either file shows as CLAIMED/WORKING/TESTING without a later DONE, FAILED, BLOCKED, BACKED-OFF or PR-OPEN line for the same task id (a later BACKED-OFF or PR-OPEN releases a CLAIMED task, matching AGENTS.md R8 and R9, alongside DONE, FAILED and BLOCKED). Also skip any task with an open PR from either runner.
 2. If a task has a `runner:` field in QUEUE.md, only that runner may take it.
 3. Claim by pushing a CLAIMED line to YOUR status branch. Then wait 60 seconds, fetch, and re-read the other runner's STATUS.md. If it claimed the same task with an earlier timestamp, write a BACKED-OFF line and pick another task. Ties go to antigravity.
 4. Never edit, push to, or rebase the other runner's branches.
