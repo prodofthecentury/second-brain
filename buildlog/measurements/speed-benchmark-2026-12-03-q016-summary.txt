@@ -1,0 +1,48 @@
+# Q-016 summary provenance header (median, p90, spread, and spike classification from committed JSON files)
+# worktree: <tmp>
+# origin_master_short_sha: 009cce5 (SHORT sha from git worktree add --detach output; git rev-parse/git log not run per Q-016)
+# start_timestamp_iso: 2026-12-03T13:36:51+13:00
+# end_timestamp_iso: 2026-12-03T13:39:42+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-016 because no allowlisted command reports them)
+
+[cache_hit_ms]
+n: 15
+median: 254.597
+p90: 272.019
+min: 232.347
+max: 401.682
+spread: 0.728802
+spike_count: 1
+spike_counts_as_real: no
+
+[enqueue_ms]
+n: 15
+median: 417.004
+p90: 426.57
+min: 397.151
+max: 473.377
+spread: 0.191932
+spike_count: 0
+spike_counts_as_real: no
+
+[claim_ms]
+n: 15
+median: 405.177
+p90: 416.91
+min: 392.323
+max: 442.595
+spread: 0.128139
+spike_count: 0
+spike_counts_as_real: no
+
+[cache_fill_and_read_ms]
+n: 15
+median: 2099.039
+p90: 2160.376
+min: 1992.896
+max: 2346.708
+spread: 0.177537
+spike_count: 0
+spike_counts_as_real: no
+
+# uncached_double_embed_ms (recorded, NOT classified per Q-016): n=15, min=1.814, max=3.978

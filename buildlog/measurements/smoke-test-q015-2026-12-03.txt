@@ -1,0 +1,12 @@
+# Q-015 smoke provenance header (5 smoke_test.py runs on fresh temp vault copies between speed_benchmark.py positions 3 and 4)
+# worktree: <tmp> (5 fresh clean detached checkouts of origin/master)
+# origin_master_short_sha: 67b4e97 (SHORT sha from git worktree add --detach output; git rev-parse/git log not run per Q-015)
+# start_timestamp_iso: 2026-12-03T13:23:50+13:00
+# end_timestamp_iso: 2026-12-03T13:29:03+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-015 because no allowlisted command reports them)
+# redaction: counts and tokens only; no stdout/stderr text, vault paths, filenames, file contents, absolute paths, or usernames
+worktree=1 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:24:22+13:00 end_timestamp_iso=2026-12-03T13:24:27+13:00
+worktree=2 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:25:31+13:00 end_timestamp_iso=2026-12-03T13:25:37+13:00
+worktree=3 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:26:39+13:00 end_timestamp_iso=2026-12-03T13:26:44+13:00
+worktree=4 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:27:48+13:00 end_timestamp_iso=2026-12-03T13:27:53+13:00
+worktree=5 exit_code=0 result_token=SMOKE_TEST_OK pass_count=30/30 copy_cleanup=DELETED_VERIFIED start_timestamp_iso=2026-12-03T13:28:57+13:00 end_timestamp_iso=2026-12-03T13:29:02+13:00
