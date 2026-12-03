@@ -46,6 +46,10 @@ _ENV_KEYS = (
     "XDG_DATA_HOME",
     "XDG_STATE_HOME",
     "LOCALAPPDATA",
+    "RUNNER_TEMP",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
 )
 
 

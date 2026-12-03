@@ -45,8 +45,15 @@ def _is_reparse_or_link(path: str) -> bool:
 
 
 def _lex(path: str) -> str:
-    """Absolute normcase path. Does not stat."""
-    return os.path.normcase(os.path.normpath(os.path.abspath(os.path.expanduser(path))))
+    """Resolve ancestor symlinks, then keep the final name. Does not stat that name."""
+    raw = os.path.abspath(os.path.expanduser(path))
+    parent = os.path.dirname(raw)
+    base = os.path.basename(raw)
+    try:
+        parent_real = os.path.realpath(parent) if parent else parent
+    except OSError:
+        parent_real = parent
+    return os.path.normcase(os.path.normpath(os.path.join(parent_real, base)))
 
 
 def _real(path: str) -> str:
@@ -216,6 +223,24 @@ def _strict_inside(child_real: str, parent_real: str) -> bool:
         return False
 
 
+def _temp_roots() -> list[str]:
+    """Temp directories a caller-set vault may live in. Ancestor symlinks included."""
+    raw_roots = [tempfile.gettempdir()]
+    for key in ("RUNNER_TEMP", "TMPDIR", "TEMP", "TMP"):
+        value = (os.environ.get(key) or "").strip()
+        if value:
+            raw_roots.append(value)
+    found: list[str] = []
+    for raw in raw_roots:
+        try:
+            real = _real(raw)
+        except OSError:
+            continue
+        if real not in found:
+            found.append(real)
+    return found
+
+
 def caller_refusal(repo_root: str | None = None, *, require_temp: bool) -> str | None:
     """Refusal code for a caller-set BRAIN_VAULT_DIR. None means allow."""
     raw = (os.environ.get("BRAIN_VAULT_DIR") or "").strip()
@@ -227,7 +252,7 @@ def caller_refusal(repo_root: str | None = None, *, require_temp: bool) -> str |
         code = _overlap(candidate, root)
         if code:
             return code
-        if require_temp and not _strict_inside(candidate, _real(tempfile.gettempdir())):
+        if require_temp and not any(_strict_inside(candidate, root) for root in _temp_roots()):
             return "not_temp"
     except OSError:
         return "not_temp" if require_temp else "auto_temp"
