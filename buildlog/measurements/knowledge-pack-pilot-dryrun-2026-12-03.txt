@@ -1,0 +1,27 @@
+Knowledge-pack importer dry run (card H-20261203-knowledge-pack-pilot). Counts only; no dataset text.
+code sha: 5324683153f7d9ddb2ca3e87e7dd64b34b9fec20 (rebased on master 9b9dd6a; importer bytes unchanged) (branch packs/pilot-importer)   machine: box (Linux, uv-managed Python 3.12.16)
+target: a fresh EMPTY temp vault folder on the box (not the owner's vault and not a copy of it)
+dataset hashes: the pinned revisions and file sha256s in knowledge-packs/sources.json
+
+1) unit tests: uv run --frozen python scripts/test_all.py --only knowledge_pack_importer_tests  -> 1/1 suites PASS (8 tests)
+
+2) sample run, all 13 sources, first 200 docs per file (jsonl.gz streamed = UNHASHED; wikipedia parquet downloaded and sha256-checked):
+   uv run --frozen --with pyarrow python scripts/knowledge_pack_importer.py --vault <tmp>/vault-copy --sample 200 --cache-dir <tmp>/hfcache
+   run 1: {"conflicts": 0, "docs": 4283, "existing": 0, "roundtrip_bad": 0, "roundtrip_ok": 9048, "sha256_verified": false, "skipped_no_licence": 0, "skipped_no_url": 0, "skipped_short": 14, "written": 9048}
+   run 2: {"conflicts": 0, "docs": 4283, "existing": 9048, "roundtrip_bad": 0, "roundtrip_ok": 0, "sha256_verified": false, "skipped_no_licence": 0, "skipped_no_url": 0, "skipped_short": 14, "written": 0}
+   independent re-read check: uv run --frozen --with pyarrow python tools/knowledge_pack_check.py <tmp>/vault-copy knowledge-packs/sources.json 200 <tmp>/hfcache
+   (re-streams each source, compares text[char_start:char_end] to every chunk body on disk):
+   {"chunks_on_disk": 9048, "chunks_per_pack": {"diy-workshop": 1432, "electronics-motor-control": 2510, "libretexts-textbooks": 615, "mechanical-fabrication": 3265, "science-chemistry": 777, "wikipedia-simple": 449}, "g1_mismatch": 0, "g1_verbatim_ok": 9048, "g2_missing_provenance": 0, "g5_status": {"quarantined/supported-max": 9048}, "unmatched_chunks": 0}
+
+3) full-file run, sha256 verified before writing (sustainability, materials, woodworking, 3dprinting Stack Exchange):
+   uv run --frozen python scripts/knowledge_pack_importer.py --vault <tmp>/vault-copy-full --subset sustainability.stackexchange.com --subset materials.stackexchange.com --subset woodworking.stackexchange.com --subset 3dprinting.stackexchange.com --cache-dir <tmp>/hfcache
+   run 1: {"conflicts": 0, "docs": 17059, "existing": 0, "roundtrip_bad": 0, "roundtrip_ok": 37297, "sha256_verified": true, "skipped_no_licence": 0, "skipped_no_url": 0, "skipped_short": 12, "written": 37297}
+   run 2: {"conflicts": 0, "docs": 17059, "existing": 37297, "roundtrip_bad": 0, "roundtrip_ok": 0, "sha256_verified": true, "skipped_no_licence": 0, "skipped_no_url": 0, "skipped_short": 12, "written": 0}
+   independent re-read check: uv run --frozen python tools/knowledge_pack_check.py <tmp>/vault-copy-full knowledge-packs/sources.json full <tmp>/hfcache
+   {"chunks_on_disk": 37297, "chunks_per_pack": {"diy-workshop": 5668, "mechanical-fabrication": 31629}, "g1_mismatch": 0, "g1_verbatim_ok": 37297, "g2_missing_provenance": 0, "g5_status": {"quarantined/supported-max": 37297}, "unmatched_chunks": 0}
+   on-disk size of the 37,297 chunk files: 148 MB
+
+4) LibreTexts size check: libretexts-0000.json.gz = 115,037,937 bytes, sha256 71851a2b...94db (matches manifest); 40,049 docs; 401,105,338 bytes uncompressed JSONL (the dataset card's "3.6 GB" does not match this file).
+
+Sample-size note (H5): 0 G1 mismatches on 46,345 chunks bounds the per-chunk error below ~3/46,345 (about 0.007%) for these files only. All numbers UNVERIFIED until another bot re-runs them.
+NOT MEASURED: retrieval recall on an owner-approved pack question set, laptop latency, full import of the large files (electronics 308 MB, diy 119 MB, chemistry 53 MB, wikipedia 157 MB). Chunks are not yet indexed by recall; that is a separate PR.
