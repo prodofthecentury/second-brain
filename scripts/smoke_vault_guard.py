@@ -102,3 +102,24 @@ def enforce_smoke_vault_guard() -> None:
     if code:
         sys.stdout.write(refusal_line(code) + "\n")
         raise SystemExit(2)  # mut:smoke_exit
+
+def enforce_speed_benchmark_vault() -> None:
+    """Unset becomes a private temp dir. Tokens go to stderr. Does not write the live vault."""
+    enforce_speed_benchmark_vault.calls += 1
+    sys.stderr.write(f"VAULT_GUARD calls {enforce_speed_benchmark_vault.calls}\n")
+    if (os.environ.get("BRAIN_VAULT_DIR") or "").strip():
+        code = vault_refusal(require_temp=True)
+        if code:
+            sys.stderr.write(refusal_line(code) + "\n")
+            raise SystemExit(2)
+        return
+    import atexit, shutil, signal, tempfile
+    path = tempfile.mkdtemp(prefix="sb-speed-vault-")
+    os.environ["BRAIN_VAULT_DIR"] = path
+    def _drop() -> None:
+        shutil.rmtree(path, ignore_errors=True)
+    atexit.register(_drop)
+    signal.signal(signal.SIGTERM, lambda signum, _frame: (_drop(), os._exit(128 + signum)))
+    sys.stderr.write("VAULT_GUARD: auto_temp_vault\n")
+
+enforce_speed_benchmark_vault.calls = 0

@@ -1,5 +1,5 @@
 from __future__ import annotations
-import os, shutil, subprocess, sys, tempfile, unittest
+import json, os, shutil, signal, subprocess, sys, tempfile, time, unittest
 from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
@@ -114,6 +114,52 @@ class GuardTests(unittest.TestCase):
                 else:
                     self.assertNotIn("VAULT_GUARD", proc.stdout)
                     if not off: self.assertEqual(proc.returncode, 0, proc.stderr[-200:])
+    def _speed_env(self, brain):
+        env = os.environ.copy()
+        env["BRAIN_SECURITY_STATE_DIR"] = str(self.state)
+        env["TMPDIR"] = str(self.sys_temp)
+        env["RUNNER_TEMP"] = env["TEMP"] = env["TMP"] = ""
+        if brain is None: env.pop("BRAIN_VAULT_DIR", None)
+        else: env["BRAIN_VAULT_DIR"] = brain
+        return env
+    def test_speed_stdout_stderr_and_sigterm(self):
+        script = str(ROOT / "scripts" / "speed_benchmark.py")
+        for off in (False, True):
+            env = self._speed_env(None)
+            if off: env["PYTHONNOUSERSITE"] = "1"
+            proc = subprocess.run([sys.executable, script], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
+            self.assertNotIn("VAULT_GUARD", proc.stdout)
+            json.loads(proc.stdout)
+            self.assertIn("VAULT_GUARD: auto_temp_vault", proc.stderr)
+            self.assertIn("VAULT_GUARD calls 2", proc.stderr)
+            self.assertNotIn(str(self.live), proc.stdout + proc.stderr)
+            self.assertEqual(list(self.sys_temp.glob("sb-speed-vault-*")), [])
+            direct = subprocess.run([sys.executable, "-c", "from scripts.speed_benchmark import main\nmain()\n"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(direct.returncode, 0, direct.stderr[-400:])
+            self.assertNotIn("VAULT_GUARD", direct.stdout)
+            self.assertIn("VAULT_GUARD calls 1", direct.stderr)
+            self.assertNotIn("VAULT_GUARD calls 2", direct.stderr)
+        refused = subprocess.run([sys.executable, script], cwd=ROOT, env=self._speed_env(str(self.live)), capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertNotIn("VAULT_GUARD", refused.stdout)
+        self.assertIn("VAULT_GUARD: refused equals_live_vault", refused.stderr)
+        self.assertNotIn(str(self.live), refused.stdout + refused.stderr)
+        env = self._speed_env(None)
+        child = subprocess.Popen([sys.executable, script], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        found = None
+        for _ in range(80):
+            hits = list(self.sys_temp.glob("sb-speed-vault-*"))
+            if hits:
+                found = hits[0]
+                break
+            if child.poll() is not None:
+                break
+            time.sleep(0.05)
+        self.assertIsNotNone(found)
+        child.send_signal(signal.SIGTERM)
+        child.wait(timeout=10)
+        self.assertFalse(found.exists())
     def test_both_sympy_modes(self):
         self.assertIsNone(self._code(str(self.good)))
         with _sympy_blocked():
@@ -133,20 +179,29 @@ def _sympy_blocked():
     finally:
         builtins.__import__ = real; sys.modules.update(saved)
 
+def _disable(original: str, indent: str) -> str:
+    if "return None" in original or "return " not in original:
+        return indent + "pass\n"
+    return indent + "return None\n"
 def _mutate() -> int:
-    lines = GUARD.read_text(encoding="utf-8").splitlines(True)
-    tags = [(i, line.split("# mut:", 1)[1].strip()) for i, line in enumerate(lines) if "# mut:" in line]
+    files = [GUARD, ROOT / "scripts" / "speed_benchmark.py"]
     failed = []
-    for index, tag in tags:
-        original, indent = lines[index], lines[index][:len(lines[index]) - len(lines[index].lstrip())]
-        lines[index] = indent + ("pass\n" if "return None" in original else "return None\n")
-        GUARD.write_text("".join(lines), encoding="utf-8")
-        proc = subprocess.run([sys.executable, "-m", "unittest", "scripts.smoke_vault_guard_tests", "-q"], cwd=ROOT, capture_output=True, text=True)
-        lines[index] = original
-        GUARD.write_text("".join(lines), encoding="utf-8")
-        print(("KILLED " if proc.returncode else "SURVIVED ") + tag)
-        failed += [tag] if proc.returncode == 0 else []
-    print(f"killed={len(tags) - len(failed)} survived={len(failed)} total={len(tags)}")
+    total = 0
+    for path in files:
+        lines = path.read_text(encoding="utf-8").splitlines(True)
+        tags = [(i, line.split("# mut:", 1)[1].strip()) for i, line in enumerate(lines) if "# mut:" in line]
+        for index, tag in tags:
+            total += 1
+            original = lines[index]
+            indent = original[:len(original) - len(original.lstrip())]
+            lines[index] = _disable(original, indent)
+            path.write_text("".join(lines), encoding="utf-8")
+            proc = subprocess.run([sys.executable, "-m", "unittest", "scripts.smoke_vault_guard_tests", "-q"], cwd=ROOT, capture_output=True, text=True)
+            lines[index] = original
+            path.write_text("".join(lines), encoding="utf-8")
+            print(("KILLED " if proc.returncode else "SURVIVED ") + tag)
+            failed += [tag] if proc.returncode == 0 else []
+    print(f"killed={total - len(failed)} survived={len(failed)} total={total}")
     return 1 if failed else 0
 
 if __name__ == "__main__":

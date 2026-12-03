@@ -22,6 +22,9 @@ if __name__ == "__main__" and not __package__:
         _sb_sys.path[0] = str(_sb_repo)
     elif str(_sb_repo) not in _sb_sys.path:
         _sb_sys.path.insert(0, str(_sb_repo))
+    from scripts.smoke_vault_guard import enforce_speed_benchmark_vault as _sb_speed_guard
+
+    _sb_speed_guard()  # mut:speed_preamble
     _sb_runpy.run_module("scripts." + _sb_Path(__file__).stem, run_name="__main__")
     raise SystemExit(0)
 
@@ -39,6 +42,9 @@ def _stand_in_embed(text: str) -> list[float]:
 
 
 def run_benchmarks() -> dict[str, float | int]:
+    from scripts.smoke_vault_guard import enforce_speed_benchmark_vault
+
+    enforce_speed_benchmark_vault()  # mut:speed_run
     from scripts.job_queue import claim_next, enqueue
     from scripts.ollama_utils import _embed_cache_get, _embed_cache_put
 
