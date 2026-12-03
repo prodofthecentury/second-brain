@@ -753,9 +753,9 @@
 ## L-0068 [INCONCLUSIVE] process: If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged.
 
 - Date: 2026-12-03T16:44+13:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
-- Tried: pr: opened from cursor/reason-bench-venv-pin-ae66; not merged; sha: 3fbed91b09c90225e1ad9dabf716d547bdf306ce; summary: Append-only reason-bench PATH pin modelled on allowlist lines 67-69, a separate stderr-capture widening commit, and Q-009/Q-022 command text. Tasks stay BLOCKED.
-- Measured: command: .venv/bin/python buildlog/tools/buildlog.py check; dataset_hash: NONE: allowlist prose; no suite run; origin/master 2c53cc384b0a953737cb6f4d1da5be989dbaf811; machine: box
-- Result: allowlist_lines_1_69: byte-identical to origin/master 2c53cc384b0a953737cb6f4d1da5be989dbaf811; buildlog_check: 68 entries, 0 problems; laptop_run: NOT MEASURED; stderr_exit_1: NOT MEASURED
-- Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change only appends allowlist prose and command text. It does not run the bench, so it does not show that the pin or the stderr file explains that exit. The stderr block is a WIDENING and is not a Red-team GO. Numbers are UNVERIFIED.
-- Do not retry unless: Do not edit allowlist lines 1-69 in place. Do not use the stderr redirect until an explicit Red-team GO. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
+- Tried: pr: opened from cursor/reason-bench-venv-pin-ae66; not merged; sha: a86c1f1890f3e04cf2f65866e99a7a598a6e30f1; summary: Append-only reason-bench PATH pin modelled on allowlist lines 67-69, and Q-009/Q-022 command text. The separate widening commit was reverted per Red-team. Tasks stay BLOCKED.
+- Measured: command: .venv/bin/python buildlog/tools/buildlog.py check; dataset_hash: NONE: allowlist prose; no suite run; origin/master 9b8442bed940cc7a78937d66702d8e42f4180824; machine: box
+- Result: allowlist_lines_1_69: line 60 reworded; every other byte matches origin/master 9b8442bed940cc7a78937d66702d8e42f4180824; buildlog_check: 68 entries, 0 problems; laptop_run: NOT MEASURED
+- Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change appends allowlist prose and command text, and rewords the line-60 environment sentence. It does not run the bench, so it does not show that the pin explains that exit. Numbers are UNVERIFIED.
+- Do not retry unless: Do not edit allowlist lines 1-69 in place beyond the ordered line-60 environment sentence. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
 - Evidence: buildlog/cards/H-20261203-reason-bench-venv-pin.md; buildlog/loop-allowlist.txt; buildlog/QUEUE.md
