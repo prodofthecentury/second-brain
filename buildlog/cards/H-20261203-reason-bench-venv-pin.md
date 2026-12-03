@@ -9,7 +9,7 @@
 If the line-57 command may run only with the main checkout's `.venv\Scripts` prepended to that process PATH, and with the same pre-flight as lines 67-69, then a later laptop run uses the pinned interpreter, and no other allowlisted command gains a PATH edit.
 
 ## 2. Gates (fixed now; cannot be changed after this card is committed)
-- Hard: versus origin/master `9b8442bed940cc7a78937d66702d8e42f4180824`, the only in-place allowlist edit is the line-60 environment sentence (Red-team fix round 1). Every other byte of lines 1-69 stays identical, including line 62. The pin block stays an append.
+- Hard: lines 1-69 of `buildlog/loop-allowlist.txt` are byte-identical to origin/master `9b8442bed940cc7a78937d66702d8e42f4180824`. The pin block is a pure append. No edit in place, including line 60 and line 62.
 - Hard: no edit under `scripts/`, `.github/`, gates, frozen ids, the scorer, pinned env, or sealed data. `git diff --stat origin/master` lists only `buildlog/` files.
 - Hard: Q-009 and Q-022 end BLOCKED. The `Do not run` sentences are PR #70's sentences, byte-for-byte, not reworded. The other edits in those entries are the allowed-command string and the environment sentence.
 - Measure: `.venv/bin/python buildlog/tools/buildlog.py check` exits 0. Laptop run: NOT MEASURED.
@@ -22,4 +22,4 @@ Append-only allowlist prose modelled on lines 67-69, the Q-009 and Q-022 command
 An in-place edit of line 62. Reading the pin as permission to run while the tasks are OPEN. A `.pth` pre-flight that accepts a hijacked interpreter (DE-05). Claiming the exit 1 is explained.
 
 ## 5. Kill condition
-After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card. Do not run the bench from this PR.
+After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card. Do not run the bench from this PR. Do not retry by editing lines 1-69 in place: those lines stay byte-identical to master `9b8442bed940cc7a78937d66702d8e42f4180824`.
