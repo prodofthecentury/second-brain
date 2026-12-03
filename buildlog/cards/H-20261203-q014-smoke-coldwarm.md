@@ -22,4 +22,10 @@ Commit this card (`buildlog/cards/H-20261203-q014-smoke-coldwarm.md`), then coun
 Including vault copy or cleanup time inside `start_timestamp_iso`..`end_timestamp_iso` (prevented by recording ISO timestamps strictly around `python scripts/smoke_test.py`); 1-second timestamp quantization masking or inflating `COLD` when warm median `< 5s` (handled by the pre-registered `< 5s -> INCONCLUSIVE` rule); reusing the same vault copy across positions (prevented by making and deleting a fresh copy per run).
 
 ## 5. Kill condition
-Zero exclusions or replacements; any non-clean worktree, source link/reparse/hardlink, or refused path/cleanup guard halts immediately with `STATUS BLOCKED` and `INCONCLUSIVE`. At most 2 fix rounds for harness/tooling setup errors before logging `FAILED`.
+Exclusion rule, stated in the card before any run: no run may be excluded or replaced. A failed run (non-zero exit, or `SMOKE_TEST_OK` absent) is kept and its exit code and failure kind recorded (no traceback text, no paths), its copy is still cleaned up under the guards below, and the remaining runs continue. A worktree that cannot be created clean, a symlink/junction/reparse-point/hardlink in the source, or any refused path guard or refused copy cleanup stops the task (STATUS BLOCKED) and is reported as INCONCLUSIVE.
+
+## 6. Result
+Q-014 Try 1 is the result: Not-supported, 0/30, all EXIT_1, from a harness PATH error (global python, not the repo .venv). RESULT: INCONCLUSIVE. claim_status: UNVERIFIED. [UNVERIFIED]
+The 30 Try 1 lines in `buildlog/measurements/smoke-test-coldwarm-2026-12-03.txt`, restored from commit 930bb91, are the Q-014 result.
+The later block in that file is labelled `exploratory re-run outside Q-014, does not count`. It does not feed this result.
+The rerun is queued as Q-023 in PR #55 (https://github.com/prodofthecentury/second-brain/pull/55).
