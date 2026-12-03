@@ -12,16 +12,16 @@ entry, append a new one with "supersedes": "L-00NN" and explain why.
 Each entry carries the sha256 of the previous entry, so any edit or deletion
 breaks `check`.
 """
-import hashlib, json, re, sys, pathlib, datetime
+import hashlib, json, os, re, sys, pathlib, datetime
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "ledger" / "entries.jsonl"
 OUT = ROOT / "LEDGER.md"
 DRAFT_DIR = ROOT / "ledger-drafts"
+QUEUE = ROOT / "QUEUE.md"
 DRAFT_KEYS = {"author", "date", "area", "hypothesis", "tried", "measured", "result",
               "verdict", "why", "do_not_retry_unless", "evidence", "claim_status", "supersedes"}
 KEEPER = "Ledger Keeper"
-_MD_BREAK = re.compile(r"(?m)^\s*#|\||<\s*/?\s*[A-Za-z][^>\n]*>")
 
 VERDICTS = {"WORKED", "FAILED", "INCONCLUSIVE"}
 CLAIM = {"REPRODUCED", "UNVERIFIED"}
@@ -104,16 +104,46 @@ def check(entries=None):
     return bad == 0
 
 
+def _norm_qid(token):
+    m = re.fullmatch(r"[Qq]-0*(\d+)", str(token).strip())
+    return f"Q-{int(m.group(1))}" if m else None
+
+
 def _qid(name):
-    m = re.match(r"(Q-\d+)", name)
-    return m.group(1) if m else None
+    m = re.match(r"([Qq]-\d+)", name)
+    return _norm_qid(m.group(1)) if m else None
 
 
 def _has_qid(e, qid):
-    if e.get("queue_id") == qid:
+    if _norm_qid(e.get("queue_id", "")) == qid:
         return True
     blob = json.dumps(e, ensure_ascii=False)
-    return re.search(r"(?<![A-Za-z0-9])" + re.escape(qid) + r"(?!\d)", blob) is not None
+    return any(_norm_qid(tok) == qid for tok in re.findall(r"[Qq]-\d+", blob))
+
+
+def _text_break(s):
+    return "\n" in s or "\r" in s or s.lstrip(" \t").startswith("#")
+
+
+def _same_or_child(path_s, root_s):
+    if os.name == "nt":
+        path_s, root_s = path_s.casefold(), root_s.casefold()
+    return path_s == root_s or path_s.startswith(root_s + os.sep)
+
+
+def _under_drafts(path):
+    p = os.path.normpath(str(pathlib.Path(path).resolve()))
+    r = os.path.normpath(str(DRAFT_DIR.resolve()))
+    return _same_or_child(p, r)
+
+
+def _queue_state(qid):
+    text = QUEUE.read_text(encoding="utf-8") if QUEUE.is_file() else ""
+    state = None
+    for m in re.finditer(r"(?m)^##\s+([Qq]-\d+)\s+(\S+)", text):
+        if _norm_qid(m.group(1)) == qid:
+            state = m.group(2).rstrip(":")
+    return state
 
 
 def _strings(v):
@@ -131,7 +161,7 @@ def _draft_hits(entries):
     if not DRAFT_DIR.is_dir():
         return []
     hits = []
-    for p in sorted(DRAFT_DIR.glob("Q-*.json")):
+    for p in sorted(DRAFT_DIR.glob("*.json")):
         qid = _qid(p.name)
         if qid and any(_has_qid(e, qid) for e in entries):
             hits.append(f"{p.name}: {qid} already has a ledger entry")
@@ -174,8 +204,16 @@ def add_from_draft(path):
     claim, verdict = str(e.get("claim_status", "")), str(e.get("verdict", ""))
     if claim != "UNVERIFIED" or verdict not in ("FAILED", "INCONCLUSIVE"):
         sys.exit("not added: draft cannot claim WORKED, REPRODUCED or VERIFIED")
-    if any(_MD_BREAK.search(s) for s in _strings(e)):
-        sys.exit("not added: markdown break in a text field")
+    if any(_text_break(s) for s in _strings(e)):
+        sys.exit("not added: newline, CR, or a line starting with #")
+    found = [n for n in (_norm_qid(t) for t in re.findall(r"[Qq]-\d+", json.dumps(raw))) if n]
+    if not found or any(n != qid for n in found):
+        sys.exit("not added: draft Q-id does not match the filename")
+    state = _queue_state(qid)
+    if state is None:
+        sys.exit(f"not added: {qid} is not in QUEUE.md")
+    if state == "BLOCKED":
+        sys.exit(f"not added: {qid} is BLOCKED")
     e["author"] = KEEPER
     e["date"] = datetime.datetime.now().astimezone().isoformat(timespec="minutes")
     e["queue_id"] = qid
@@ -186,6 +224,8 @@ def add_from_draft(path):
 
 
 def add(path):
+    if _under_drafts(path):
+        sys.exit("not added: plain add refuses ledger-drafts; use add --from-draft")
     entries = load()
     if not check(entries):
         sys.exit("ledger is broken; fix the chain before adding")

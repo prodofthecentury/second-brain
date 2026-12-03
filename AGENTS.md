@@ -120,7 +120,7 @@ You are building a personal "second brain" for one owner. It runs mostly on **he
 3. Always fill in `do_not_retry_unless` with a concrete condition, or "Never".
 4. **Never edit or delete an entry.** Corrections are new entries with `"supersedes": "L-00NN"`.
 5. Commit `ledger/entries.jsonl` and `LEDGER.md` in the same PR as the work.
-6. **Antigravity queue worker only:** do not do steps 1 or 5, and do not choose an id or `prev_hash`. Write one file `ledger-drafts/<Q-id>-<short-slug>.json` as `ANTIGRAVITY-LOOP-GOAL.md` says (same fields as an entry, no `id`, no `prev_hash`, no `hash`). The Ledger Keeper runs `add` at merge time, which assigns the id and the chain, then deletes the draft.
+6. **Antigravity queue worker only:** do not do steps 1 or 5, and do not choose an id or `prev_hash`. Write one file `ledger-drafts/<Q-id>-<short-slug>.json` as `ANTIGRAVITY-LOOP-GOAL.md` says (same fields as an entry, no `id`, no `prev_hash`, no `hash`). The Ledger Keeper runs `add --from-draft` at merge time, which assigns the id and the chain, then deletes the draft.
 
 ## 5. Report format (to the Overseer or the owner)
 ```
