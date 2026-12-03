@@ -69,7 +69,7 @@
 | L-0065 | 2026-12-03 | laptop | INCONCLUSIVE | Across 30 runs of python scripts/smoke_test.py on fresh temporary vault copies (5 fresh clean detached origin/master worktrees x 6 consecutive runs per worktree), all 30 runs pass (exit_code=0, SMOKE_TEST_OK, copy_cleanup=DELETED_VERIFIED), warm median wall time is >= 5s, and first-run (cold, position 1) vs repeat-run (warm, positions 2-6) wall time satisfies COLD <= 0.20. |
 | L-0066 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 inside a clean detached checkout of origin/master (<tmp>) on the harness temporary vault ends with exit code 0 and hard_failure_count=0, with wall-clock recorded (not gated). |
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
-| L-0068 | 2026-12-03 | security | INCONCLUSIVE | If smoke_test locks BRAIN_VAULT_DIR to one resolved directory inside a validated temp root, and refuses an unset value, a symlink component, or any overlap with the saved vault, the installed default, the repo, or the main checkout brain directory, then an unattended smoke run cannot open the owner's vault. |
+| L-0068 | 2026-12-03 | security | INCONCLUSIVE | A lexical smoke guard that never touches the live vault path refuses an accidental misconfiguration and still allows a fresh temp copy. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -750,12 +750,12 @@
 - Do not retry unless: A second reader audits PR #62 against antigravity/status (OQ-18), a separate queue item (such as Q-022) requests a per-suite/runner tally, or an engine fix addresses claimed_verified_wrong on hermes3:3b.
 - Evidence: buildlog/cards/H-20261203-q017-reason-bench.md; buildlog/measurements/reason-bench-2026-12-03-q017.txt; https://github.com/prodofthecentury/second-brain/pull/62
 
-## L-0068 [INCONCLUSIVE] security: If smoke_test locks BRAIN_VAULT_DIR to one resolved directory inside a validated temp root, and refuses an unset value, a symlink component, or any overlap with the saved vault, the installed default, the repo, or the main checkout brain directory, then an unattended smoke run cannot open the owner's vault.
+## L-0068 [INCONCLUSIVE] security: A lexical smoke guard that never touches the live vault path refuses an accidental misconfiguration and still allows a fresh temp copy.
 
-- Date: 2026-12-03T04:08+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
-- Tried: pr: #66; sha: fix-round-1; summary: Guard fix round 1. No .github edit. The speed_benchmark token is stderr on #67. reason_bench.py is not edited.
-- Measured: command: python3 -m unittest scripts.smoke_vault_guard_tests -v; dataset_hash: NONE; machine: box
-- Result: mutants: 34 tagged branches killed, 0 survived; sympy_absent: PYTHONNOUSERSITE=1, 7 tests OK; sympy_present: 7 tests OK
-- Why: The author re-ran the suite with SymPy installed and with user-site packages hidden so SymPy was absent. A one-branch mutation pass on the tagged returns found no survivor. Nobody else has re-run it. Workflow files are not part of this change.
-- Do not retry unless: A different bot re-runs the unittest and the mutation pass on the PR head, or a temp root check starts trusting /, a home directory, or a relative path.
-- Evidence: scripts/smoke_vault_guard_tests.py
+- Date: 2026-12-03T04:42+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: #66; sha: measured on the working tree before this ledger commit; summary: Lexical guard, temp-root rejection, strace proof, 20 tagged branches.
+- Measured: command: python3 scripts/smoke_vault_guard_tests.py --mutate; dataset_hash: NONE; machine: box
+- Result: mutants: killed=20 survived=0 total=20; suite: 5 tests OK with SymPy and with PYTHONNOUSERSITE=1
+- Why: The author ran the suite and the one-branch mutation command. Nobody else has re-run them. The guard does not resolve the vault path on disk. Symlink swap and import-hook bypass are known limits.
+- Do not retry unless: A different bot re-runs the unittest and python3 scripts/smoke_vault_guard_tests.py --mutate on this PR head, or the threat model grows past accidental misconfiguration.
+- Evidence: scripts/smoke_vault_guard_tests.py; buildlog/cards/H-20261203-vault-guard-limits.md
