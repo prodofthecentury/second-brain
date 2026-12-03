@@ -1,0 +1,11 @@
+# Q-009 provenance header (reason-bench-local)
+# worktree: <tmp> (clean detached checkout of origin/master)
+# origin_master_short_sha: ae48a69 (SHORT sha from `git worktree add --detach` output; `git rev-parse`/`git log` not run per Q-009)
+# start_timestamp_iso: 2026-12-03T11:35:14+13:00
+# end_timestamp_iso: 2026-12-03T11:35:21+13:00
+# omitted_fields: host OS/CPU, Python version, AC power, background apps (omitted per Q-009 because no allowlisted command reports them)
+# temp_vault_note: command exited 2 during client.warm() before _arm_isolation(); any sb-reason-bench-* temp folders left untouched per Q-009
+exit_code=2
+run_dir=<NONE: exited 2 before run completion>
+hard_failure_count=<NONE: exited 2 before run completion>
+error=model warm-up failed: [WinError 10061] No connection could be made because the target machine actively refused it
