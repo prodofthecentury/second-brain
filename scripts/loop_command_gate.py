@@ -17,7 +17,8 @@ ALLOWLIST_PATH = ROOT / "buildlog" / "loop-allowlist.txt"
 VAULT_HEADER = "vault-copy-commands:"
 DISTILL = "python scripts/cognitive_distiller.py distill --json"
 REFUSAL_LOG: list[str] = []
-_EDGE = " \t\r\n\v\f"
+CHILD_MISMATCH = "BRAIN_VAULT_DIR child resolve differs from the checked realpath"
+COMPONENT_WS = "BRAIN_VAULT_DIR has whitespace in a path component"
 
 
 class LiveVaultUndetermined(Exception):
@@ -47,78 +48,202 @@ def parse_allowlist(text: str) -> tuple[frozenset[str], frozenset[str]]:
 
 
 def live_vault_pointer_file() -> Path:
-    """vault-path.txt at the platform default. Ignores BRAIN_SECURITY_STATE_DIR, XDG_DATA_HOME and LOCALAPPDATA."""
+    """Default vault-path.txt under Path.home(), matching scripts.config when no env override is set."""
     home = Path.home()
     if os.name == "nt":
         return home / "AppData" / "Local" / "SecondBrain" / "security" / "vault-path.txt"
     return home / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt"
 
 
-def _installed_vault_without_env() -> str | None:
-    """Same installed-vault rule as scripts.config, without XDG_DATA_HOME or LOCALAPPDATA."""
+def _home_candidates() -> list[Path]:
+    """Real account home plus HOME and USERPROFILE, so a decoy home cannot hide the other."""
+    found: list[Path] = []
+    try:
+        import pwd
+
+        found.append(Path(pwd.getpwuid(os.getuid()).pw_dir))
+    except (ImportError, KeyError, OSError, AttributeError):
+        pass
+    for key in ("HOME", "USERPROFILE"):
+        value = (os.environ.get(key) or "").strip()
+        if value:
+            found.append(Path(value).expanduser())
+    try:
+        found.append(Path.home())
+    except (OSError, RuntimeError):
+        pass
+    return found
+
+
+def _pointer_candidates() -> list[Path]:
+    """Every vault-path.txt the process or the defaults could mean, including scripts.config's."""
+    from scripts.config import vault_path_config_file
+
+    found: list[Path] = []
+    for home in _home_candidates():
+        found.append(home / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt")
+        found.append(home / "AppData" / "Local" / "SecondBrain" / "security" / "vault-path.txt")
+    for key, suffix in (
+        ("BRAIN_SECURITY_STATE_DIR", Path("vault-path.txt")),
+        ("XDG_STATE_HOME", Path("SecondBrain") / "security" / "vault-path.txt"),
+        ("LOCALAPPDATA", Path("SecondBrain") / "security" / "vault-path.txt"),
+    ):
+        value = (os.environ.get(key) or "").strip()
+        if value:
+            found.append(Path(value).expanduser() / suffix)
+    try:
+        found.append(Path(vault_path_config_file()))
+    except (OSError, RuntimeError, ValueError):
+        raise LiveVaultUndetermined("config pointer failed") from None
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for path in found:
+        key = os.path.normcase(str(path))
+        if key not in seen:
+            seen.add(key)
+            unique.append(path)
+    return unique
+
+
+def _default_brain_dirs() -> list[Path]:
     from scripts.config import ROOT_DIR
 
-    if (Path(ROOT_DIR) / "pyproject.toml").exists():
-        return None
-    home = Path.home()
-    if os.name == "nt":
-        return str(home / "AppData" / "Local" / "SecondBrain" / "brain")
-    if sys.platform == "darwin":
-        return str(home / "Library" / "Application Support" / "SecondBrain" / "brain")
-    return str(home / ".local" / "share" / "second-brain" / "brain")
+    found = [Path(ROOT_DIR) / "brain"]
+    for home in _home_candidates():
+        found.append(home / ".local" / "share" / "second-brain" / "brain")
+        found.append(home / "AppData" / "Local" / "SecondBrain" / "brain")
+        found.append(home / "Library" / "Application Support" / "SecondBrain" / "brain")
+    for key, suffix in (
+        ("XDG_DATA_HOME", Path("second-brain") / "brain"),
+        ("LOCALAPPDATA", Path("SecondBrain") / "brain"),
+    ):
+        value = (os.environ.get(key) or "").strip()
+        if value:
+            found.append(Path(value).expanduser() / suffix)
+    return found
 
 
-def determine_live_vault() -> Path:
-    """Live vault from the default pointer, else the installed default, else repo brain/.
+def candidate_live_vaults() -> list[Path]:
+    """Every resolvable live-vault candidate. An existing unreadable pointer refuses."""
+    from scripts.config import read_persisted_vault_dir
 
-    If vault-path.txt exists but scripts.config.read_persisted_vault_dir returns None,
-    refuse. Do not fall back to the installed default or repo brain/.
-    """
-    from scripts.config import ROOT_DIR, read_persisted_vault_dir
-
-    pointer = live_vault_pointer_file()
-    if os.path.lexists(pointer):
+    found: list[Path] = []
+    for pointer in _pointer_candidates():
+        if not os.path.lexists(pointer):
+            continue
         raw = read_persisted_vault_dir(pointer)
         if not raw:
             raise LiveVaultUndetermined("pointer exists but cannot be read")
-    else:
-        raw = _installed_vault_without_env() or os.path.join(ROOT_DIR, "brain")
-    try:
-        resolved = Path(raw).expanduser().resolve(strict=True)
-    except OSError as exc:
-        raise LiveVaultUndetermined("live vault path cannot be determined") from exc
-    if not resolved.is_dir():
+        try:
+            resolved = Path(raw).expanduser().resolve(strict=True)
+        except OSError:
+            continue
+        if resolved.is_dir():
+            found.append(resolved)
+    for path in _default_brain_dirs():
+        try:
+            resolved = path.expanduser().resolve(strict=True)
+        except OSError:
+            continue
+        if resolved.is_dir():
+            found.append(resolved)
+    if not found:
         raise LiveVaultUndetermined("live vault path cannot be determined")
-    return resolved
+    return found
+
+
+def _raw_components(text: str) -> list[str]:
+    parts: list[str] = []
+    for part in text.replace("\\", "/").split("/"):
+        if part in ("", "."):
+            continue
+        parts.append(part)
+    return parts
+
+
+def _bad_component(text: str) -> bool:
+    """True when any component has leading or trailing Unicode whitespace."""
+    return any(part != part.strip() for part in _raw_components(text))
+
+
+def _same_identity(left: Path, right: Path) -> bool:
+    try:
+        if os.path.samefile(left, right):
+            return True
+    except OSError:
+        pass
+    try:
+        a = os.stat(left, follow_symlinks=True)
+        b = os.stat(right, follow_symlinks=True)
+    except OSError:
+        return False
+    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+
+def _ancestors(path: Path) -> list[Path]:
+    found = [path]
+    current = path
+    while True:
+        parent = current.parent
+        if parent == current:
+            break
+        found.append(parent)
+        current = parent
+    return found
+
+
+def _overlaps_identity(copy: Path, other: Path) -> bool:
+    """Same directory, copy inside other, or other inside copy. Shared parents such as / do not count."""
+    if _same_identity(copy, other):
+        return True
+    for ancestor in _ancestors(copy)[1:]:
+        if _same_identity(ancestor, other):
+            return True
+    for ancestor in _ancestors(other)[1:]:
+        if _same_identity(ancestor, copy):
+            return True
+    return False
+
+
+def _child_accepts(checked: str, env: Mapping[str, str]) -> bool:
+    """The child re-reads BRAIN_VAULT_DIR the way scripts.config strips it, then resolves."""
+    import subprocess
+
+    script = (
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "raw = os.environ.get('BRAIN_VAULT_DIR', '')\n"
+        "try:\n"
+        "    got = str(Path(raw.strip()).expanduser().resolve(strict=True))\n"
+        "except Exception:\n"
+        "    sys.exit(3)\n"
+        "sys.stdout.write(got)\n"
+    )
+    child_env = {str(key): str(value) for key, value in env.items()}
+    child_env["BRAIN_VAULT_DIR"] = checked
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(ROOT),
+        env=child_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return False
+    try:
+        return os.path.samefile(proc.stdout, checked)
+    except OSError:
+        return os.path.normcase(proc.stdout) == os.path.normcase(checked)
 
 
 def _without_extended_prefix(text: str) -> str:
-    """Drop a Windows \\\\?\\ prefix so it compares as the same path."""
-    if os.name != "nt":
-        return text
+    """Drop a Windows \\\\?\\ or \\\\?\\UNC\\ prefix so the path can be opened."""
     if text.startswith("\\\\?\\UNC\\"):
         return "\\\\" + text[8:]
     if text.startswith("\\\\?\\"):
         return text[4:]
     return text
-
-
-def _relation():
-    import importlib.util
-
-    mod = sys.modules.get("measure_laptop")
-    if mod is None:
-        spec = importlib.util.spec_from_file_location("measure_laptop", ROOT / "tools" / "measure_laptop.py")
-        mod = importlib.util.module_from_spec(spec)
-        assert spec is not None and spec.loader is not None
-        sys.modules["measure_laptop"] = mod
-        spec.loader.exec_module(mod)
-    return mod
-
-
-def _overlaps(candidate: Path, other: Path) -> bool:
-    mod = _relation()
-    return bool(mod.same_path(candidate, other) or mod.path_contains(candidate, other) or mod.path_contains(other, candidate))
 
 
 def refusal_reason(command: str, env: Mapping[str, str]) -> tuple[str | None, str | None]:
@@ -129,13 +254,13 @@ def refusal_reason(command: str, env: Mapping[str, str]) -> tuple[str | None, st
     if command not in guarded:
         return None, None
     raw = env.get("BRAIN_VAULT_DIR")
-    if raw is None or not str(raw).strip(_EDGE):
+    if raw is None or not str(raw).strip():
         return "BRAIN_VAULT_DIR is unset or empty", None
     text = str(raw)
-    if text[:1] in _EDGE or text[-1:] in _EDGE:
-        return "BRAIN_VAULT_DIR has leading or trailing whitespace", None
+    if text != text.strip() or _bad_component(text):
+        return COMPONENT_WS, None
     try:
-        live = determine_live_vault()
+        lives = candidate_live_vaults()
     except LiveVaultUndetermined:
         return "live vault path cannot be determined", None
     try:
@@ -144,11 +269,20 @@ def refusal_reason(command: str, env: Mapping[str, str]) -> tuple[str | None, st
         return "BRAIN_VAULT_DIR does not resolve to an existing directory", None
     if not got.is_dir():
         return "BRAIN_VAULT_DIR does not resolve to an existing directory", None
-    if _overlaps(got, live):
-        return "BRAIN_VAULT_DIR is the live vault, inside it, or contains it", None
-    if _overlaps(got, ROOT):
+    if _bad_component(str(got)):
+        return COMPONENT_WS, None
+    opened = [got]
+    raw_path = Path(text)
+    if raw_path.exists():
+        opened.append(raw_path)
+    if _overlaps_identity(got, ROOT) or any(_overlaps_identity(item, ROOT) for item in opened):
         return "BRAIN_VAULT_DIR is the repo, inside it, or contains it", None
-    return None, str(got)
+    if any(_overlaps_identity(item, live) for item in opened for live in lives):
+        return "BRAIN_VAULT_DIR is the live vault, inside it, or contains it", None
+    checked = str(got)
+    if not _child_accepts(checked, env):
+        return CHILD_MISMATCH, None
+    return None, checked
 
 
 def _spawn(command: str, env: Mapping[str, str]) -> int:
