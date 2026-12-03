@@ -69,6 +69,7 @@
 | L-0065 | 2026-12-03 | laptop | INCONCLUSIVE | Across 30 runs of python scripts/smoke_test.py on fresh temporary vault copies (5 fresh clean detached origin/master worktrees x 6 consecutive runs per worktree), all 30 runs pass (exit_code=0, SMOKE_TEST_OK, copy_cleanup=DELETED_VERIFIED), warm median wall time is >= 5s, and first-run (cold, position 1) vs repeat-run (warm, positions 2-6) wall time satisfies COLD <= 0.20. |
 | L-0066 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 inside a clean detached checkout of origin/master (<tmp>) on the harness temporary vault ends with exit code 0 and hard_failure_count=0, with wall-clock recorded (not gated). |
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
+| L-0068 | 2026-12-03 | process | INCONCLUSIVE | If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -748,3 +749,13 @@
 - Why: Red gate (Not supported): the live pr-tier hermes3:3b run finished in 4401s with exit_code=1, hard_failure_count=1, and hard_gate_count_claimed_verified_wrong=1 (refuting hard_failure_count=0 on this run; reported without rerunning per Q-017). Per Q-017, RESULT stays INCONCLUSIVE and claim_status UNVERIFIED until a second reader matches STATUS.md to the committed output (OQ-18).
 - Do not retry unless: A second reader audits PR #62 against antigravity/status (OQ-18), a separate queue item (such as Q-022) requests a per-suite/runner tally, or an engine fix addresses claimed_verified_wrong on hermes3:3b.
 - Evidence: buildlog/cards/H-20261203-q017-reason-bench.md; buildlog/measurements/reason-bench-2026-12-03-q017.txt; https://github.com/prodofthecentury/second-brain/pull/62
+
+## L-0068 [INCONCLUSIVE] process: If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged.
+
+- Date: 2026-12-03T16:44+13:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: opened from cursor/reason-bench-venv-pin-ae66; not merged; sha: 3fbed91b09c90225e1ad9dabf716d547bdf306ce; summary: Append-only reason-bench PATH pin modelled on allowlist lines 67-69, a separate stderr-capture widening commit, and Q-009/Q-022 command text. Tasks stay BLOCKED.
+- Measured: command: .venv/bin/python buildlog/tools/buildlog.py check; dataset_hash: NONE: allowlist prose; no suite run; origin/master 2c53cc384b0a953737cb6f4d1da5be989dbaf811; machine: box
+- Result: allowlist_lines_1_69: byte-identical to origin/master 2c53cc384b0a953737cb6f4d1da5be989dbaf811; buildlog_check: 68 entries, 0 problems; laptop_run: NOT MEASURED; stderr_exit_1: NOT MEASURED
+- Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change only appends allowlist prose and command text. It does not run the bench, so it does not show that the pin or the stderr file explains that exit. The stderr block is a WIDENING and is not a Red-team GO. Numbers are UNVERIFIED.
+- Do not retry unless: Do not edit allowlist lines 1-69 in place. Do not use the stderr redirect until an explicit Red-team GO. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
+- Evidence: buildlog/cards/H-20261203-reason-bench-venv-pin.md; buildlog/loop-allowlist.txt; buildlog/QUEUE.md
