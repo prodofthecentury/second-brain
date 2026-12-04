@@ -1,1 +1,2 @@
+2026-12-05T01:01:52+13:00 | Q-032 | CLAIMED | Passed R1-R5, R8, R9 and series-claim-reads on origin/master (HALT absent, allowlist line 57 + PATH pin + series-claim-reads match, no active measurement or Q-032 claim/branch/PR); timeout_mechanism=runner_cancel | Wait 60s, re-read antigravity/status, create codex/q-032-reason-bench and run PATH-pin pre-flight
 HALTED 2026-12-03: origin/master:buildlog/HALT exists; queue work stopped.
