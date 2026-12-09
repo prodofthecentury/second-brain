@@ -13,3 +13,4 @@ A playbook is not proof. Only the ledger (and `proven-patterns.md` for reproduce
 | Playbook | Problem | Ledger | Outcome |
 |---|---|---|---|
 | [agent-without-connector.md](agent-without-connector.md) | Working autonomously with a local agent that has no connector or API (Antigravity) | L-0025 | PENDING, UNVERIFIED |
+| [q032-series-readiness-checklist.md](q032-series-readiness-checklist.md) | One scan sheet for Antigravity/Codex before Q-032..Q-037 (R1–R9, series-claim-reads, PATH pin, 3 h runner_cancel, redaction, claim-release) | none yet (docs-only) | PENDING, UNVERIFIED |
