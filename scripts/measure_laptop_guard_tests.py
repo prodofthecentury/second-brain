@@ -9,15 +9,18 @@ Run from test_all.py. Stdlib unittest only (pytest is not in the pinned env).
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
 import importlib.util
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -496,6 +499,169 @@ class MeasureLaptopGuardTests(unittest.TestCase):
 def struct_pack(relationship: int, size: int) -> bytes:
     import struct
     return struct.pack("<II", relationship, size)
+
+
+@dataclass(frozen=True)
+class _FamilyCase:
+    """One generated vault-copy refusal neighbour.
+
+    ``relation`` is a structural class label for the report only. It is never
+    matched into engine code and is not a keyword list for refusals.
+    """
+
+    relation: str
+    must_refuse: bool
+    copy: Path
+    lives: tuple[Path, ...]
+    repo_root: Path | None = None
+
+
+def _mark(vault: Path) -> Path:
+    vault.mkdir(parents=True, exist_ok=True)
+    (vault / "notes").mkdir(exist_ok=True)
+    (vault / ".sb-vault-copy").write_text("marker\n", encoding="utf-8")
+    return vault
+
+
+def generate_vault_copy_refusal_family(base: Path, *, seed: int = 20261209) -> list[_FamilyCase]:
+    """Build must-fire and must-not-fire neighbours from path geometry.
+
+    Names come from a seeded RNG so the family is regenerated, not hand-picked
+    item strings. Prefix neighbours share a leaf-name prefix without path
+    containment (the classic ``vault`` vs ``vault-copy`` neighbour class).
+    """
+    rng = random.Random(seed)
+    cases: list[_FamilyCase] = []
+    for _ in range(3):
+        token = f"t{rng.randrange(10**6):06d}"
+        area = base / f"area-{token}"
+        live = _mark(area / f"live-{token}")
+        # must-fire: equal / inside / contains
+        cases.append(_FamilyCase("equal_live", True, live, (live,)))
+        inside = _mark(live / f"nested-{token}")
+        cases.append(_FamilyCase("inside_live", True, inside, (live,)))
+        container = area / f"container-{token}"
+        nested_live = _mark(container / f"live-{token}")
+        _mark(container)  # marker on the container that *contains* the live vault
+        cases.append(_FamilyCase("contains_live", True, container, (nested_live,)))
+        # must-fire: unmarked sibling
+        unmarked = area / f"unmarked-{token}"
+        unmarked.mkdir(parents=True)
+        (unmarked / "notes").mkdir()
+        cases.append(_FamilyCase("unmarked", True, unmarked, (live,)))
+        # must-fire: in-repo and ancestor-of-repo (mocked REPO_ROOT)
+        repo = area / f"repo-{token}"
+        (repo / "pkg").mkdir(parents=True)
+        in_repo = _mark(repo / "pkg" / f"copy-{token}")
+        cases.append(_FamilyCase("in_repo", True, in_repo, (), repo))
+        ancestor = area / f"ancestor-{token}"
+        nested_repo = ancestor / f"repo-{token}"
+        nested_repo.mkdir(parents=True)
+        _mark(ancestor)
+        cases.append(_FamilyCase("ancestor_of_repo", True, ancestor, (), nested_repo))
+        # must-not-fire: marked sibling of live
+        sibling = _mark(area / f"sibling-{token}")
+        cases.append(_FamilyCase("sibling_marked", False, sibling, (live,)))
+        # must-not-fire: leaf-name prefix neighbour (not path containment)
+        parent = area / f"prefix-parent-{token}"
+        stem = f"vault{token}"
+        live_pref = _mark(parent / stem)
+        neighbour = _mark(parent / f"{stem}-copy")
+        cases.append(_FamilyCase("prefix_neighbour", False, neighbour, (live_pref,)))
+        # must-not-fire: unrelated marked temp
+        other = _mark(base / f"other-{token}" / "copy")
+        cases.append(_FamilyCase("unrelated_marked", False, other, (live,)))
+    return cases
+
+
+@contextlib.contextmanager
+def _sympy_blocked():
+    """Force-off SymPy mode (PP-09): import raises, then restore."""
+    import builtins
+
+    real = builtins.__import__
+    saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "sympy" or k.startswith("sympy.")}
+
+    def blocked(name, *args, **kwargs):  # noqa: ANN001
+        if name == "sympy" or name.startswith("sympy."):
+            raise ImportError("sympy blocked for family mode")
+        return real(name, *args, **kwargs)
+
+    builtins.__import__ = blocked
+    try:
+        yield
+    finally:
+        builtins.__import__ = real
+        sys.modules.update(saved)
+
+
+def _run_family_case(case: _FamilyCase) -> str:
+    """Return 'refused' or 'allowed'. Never inspects refusal message keywords."""
+    original = ml.REPO_ROOT
+    if case.repo_root is not None:
+        ml.REPO_ROOT = case.repo_root
+    try:
+        if case.must_refuse:
+            try:
+                if case.relation == "unmarked":
+                    ml.resolve_vault_copy(str(case.copy), list(case.lives))
+                else:
+                    ml.refuse_vault_relations(case.copy, list(case.lives))
+            except SystemExit:
+                return "refused"
+            raise AssertionError(f"must-fire {case.relation} did not raise SystemExit")
+        allowed = ml.resolve_vault_copy(str(case.copy), list(case.lives))
+        if not (allowed / ".sb-vault-copy").is_file():
+            raise AssertionError(f"must-not-fire {case.relation} lost marker")
+        return "allowed"
+    finally:
+        ml.REPO_ROOT = original
+
+
+class VaultCopyRefusalFamilyTests(unittest.TestCase):
+    """Generated smoke/vault-copy refusal family (must-fire + must-not-fire)."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _summarise(self, cases: list[_FamilyCase]) -> list[tuple[str, bool, str]]:
+        rows: list[tuple[str, bool, str]] = []
+        for case in cases:
+            outcome = _run_family_case(case)
+            expected = "refused" if case.must_refuse else "allowed"
+            self.assertEqual(outcome, expected, f"{case.relation} path={case.copy}")
+            rows.append((case.relation, case.must_refuse, outcome))
+        return rows
+
+    def test_generated_family_must_fire_and_must_not_fire(self) -> None:
+        cases = generate_vault_copy_refusal_family(self.base / "natural")
+        self.assertGreaterEqual(len(cases), 24)
+        must_fire = {c.relation for c in cases if c.must_refuse}
+        must_not = {c.relation for c in cases if not c.must_refuse}
+        self.assertEqual(
+            must_fire,
+            {"equal_live", "inside_live", "contains_live", "unmarked", "in_repo", "ancestor_of_repo"},
+        )
+        self.assertEqual(must_not, {"sibling_marked", "prefix_neighbour", "unrelated_marked"})
+        # Prefix neighbour shares a leaf-name prefix but is not path containment.
+        for case in cases:
+            if case.relation != "prefix_neighbour":
+                continue
+            live = case.lives[0]
+            self.assertFalse(ml.same_path(case.copy, live))
+            self.assertFalse(ml.path_contains(live, case.copy))
+            self.assertFalse(ml.path_contains(case.copy, live))
+            self.assertTrue(case.copy.name.startswith(live.name))
+        natural = self._summarise(cases)
+        with _sympy_blocked():
+            with self.assertRaises(ImportError):
+                import sympy  # noqa: F401
+            blocked = self._summarise(generate_vault_copy_refusal_family(self.base / "blocked"))
+        self.assertEqual(natural, blocked)
 
 
 if __name__ == "__main__":

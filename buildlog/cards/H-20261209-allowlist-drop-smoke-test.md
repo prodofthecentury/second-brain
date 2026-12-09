@@ -26,7 +26,7 @@ test-vault-copy REVOKED (pure append; narrowing only; every line above is unchan
 ```
 
 ## 3. Smallest change that tests it
-This card, committed alone first. Then the 5-line append plus one ledger entry (the next free id on master, L-0075 at this base; it may need renumbering if other ledger PRs merge first). No QUEUE edit.
+This card, committed alone first. Then the 5-line append plus one ledger entry (the next free id on master: L-0076 after merging master eee6037f, where L-0075 is taken; it may need renumbering if other ledger PRs merge first). No QUEUE edit.
 
 ## 4. How it could fool us
 A runner that reads lines 52-55 and stops before the end of the file (the block says it wins; R4 tells the loop to read the whole file). A doc line (AGENTS.md R4, ANTIGRAVITY-LOOP-GOAL.md R4/R9) that still names test-vault-copy and reads as permission (those lines set conditions; they grant nothing). A merge conflict with #100: #100 edits only lines 74 and 88, so the two PRs do not touch the same lines.
