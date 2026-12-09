@@ -21,6 +21,11 @@ if __name__ == "__main__" and not __package__:
     _sb_runpy.run_module("scripts." + _sb_Path(__file__).stem, run_name="__main__")
     raise SystemExit(0)
 
+if __name__ == "__main__":
+    from scripts.smoke_vault_guard_v3 import install_smoke_guard
+
+    install_smoke_guard()
+
 """
 Lightweight project smoke checks.
 
@@ -1270,6 +1275,10 @@ def test_python_syntax():
 
 
 def main():
+    # VAULT-GUARD-MAIN: import-then-main must refuse before any smoke write.
+    from scripts.smoke_vault_guard_v3 import install_smoke_guard
+
+    install_smoke_guard()
     test_memory_chat_refuses_unvalidated_model_prose()
     test_path_guards()
     test_archive_manifest_entry_shape_and_append()

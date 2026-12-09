@@ -284,11 +284,27 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (str(SCRIPTS_DIR / "smoke_test.py"),),
     ),
     (
+        "smoke_vault_guard_v3",
+        "Smoke vault guard v3: pointer refusal and temp dirs that realpath onto the vault (scripts/smoke_vault_guard_v3_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "smoke_vault_guard_v3_tests.py")),
+    ),
+    (
         "measure_laptop_guards",
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
 )
+
+
+def _harness_temp_dir() -> str:
+    """Scratch outside a vault-valued TMPDIR, including TMPDIR=<vault>/notes.
+
+    Comparison uses resolved paths. A spelling that looks outside the vault
+    and resolves inside is not used.
+    """
+    from scripts.smoke_vault_guard_v3 import scratch_parent
+
+    return str(scratch_parent())
 
 
 def _prepare_doctor_vault(root: Path) -> None:
@@ -387,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
 
     overall_start = time.perf_counter()
     results: list[dict] = []
-    doctor_vault = tempfile.TemporaryDirectory(prefix="sb-doctor-suite-")
+    doctor_vault = tempfile.TemporaryDirectory(prefix="sb-doctor-suite-", dir=_harness_temp_dir())
     try:
         _prepare_doctor_vault(Path(doctor_vault.name))
         doctor_env = {"BRAIN_VAULT_DIR": doctor_vault.name}
