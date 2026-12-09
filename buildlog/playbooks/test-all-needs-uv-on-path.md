@@ -1,6 +1,6 @@
 # Playbook: `test_all.py` fails 4 suites in a cloud VM because `uv` is not on PATH
 
-Ledger: L-0077 (WORKED, REPRODUCED for the uv-on-PATH delta; corrected by L-0085). Claim status: the delta is **REPRODUCED** by the Brain Overseer on e2a0de64 (pr103-c68798c-review.md); the Solution install lines and the author's own VM baseline are **UNVERIFIED**. Recorded 9 Dec 2026; see History.
+Ledger: L-0077 (WORKED, REPRODUCED for the uv-on-PATH delta; corrected by L-0086). Claim status: the delta is **REPRODUCED** by the Brain Overseer on e2a0de64 (pr103-c68798c-review.md); the Solution install lines and the author's own VM baseline are **UNVERIFIED**. Recorded 9 Dec 2026; see History.
 
 ## Problem
 On untouched master `e2a0de64`, a cloud Linux VM ran the full suite and got 40 of 45 passing (Overseer's count reproduced on e2a0de64, pr103-c68798c-review.md). `doctor`, `system_safety_tests`, `fifth_pass_tests` and `wheel_packaging_tests` failed because `uv` was missing, and `reason_bench` failed because the bubblewrap/bwrap sandbox was unavailable, while CI on master was green. It looked like a real bug that CI misses.
@@ -66,4 +66,5 @@ Rows are append-only. A correction is a new row.
 | 9 Dec 2026 | Overseer reproduced the delta on e2a0de64 (44/45 to 40/45). | pr103-c68798c-review.md |
 | 9 Dec 2026, 22:04 | Merged as master 1ffb0187 after the Overseer's final WORKED at 5c1ab57e and a Red-team delta GO. | L-0077 |
 | 9 Dec 2026, 23:31 | Ledger row L-0077 merged (PR #117, WORKED, REPRODUCED). | L-0077 |
-| 10 Dec 2026 | Cleanup PR: header, Outcome and line-44 wording now match L-0077 (the three "not reproduced" sentences flagged in riskgate-103-8c930452.md finding 3); the unpinned install lines are replaced by a pinned uv 0.13.13 artifact with per-platform sha256 (riskgate-103-8c930452.md findings 1 and 2; digests from L-0078); this History section added. | L-0085 |
+| 10 Dec 2026 | Cleanup PR: header, Outcome and line-44 wording now match L-0077 (the three "not reproduced" sentences flagged in riskgate-103-8c930452.md finding 3); the unpinned install lines are replaced by a pinned uv 0.13.13 artifact with per-platform sha256 (riskgate-103-8c930452.md findings 1 and 2; digests from L-0078); this History section added. | L-0086 |
+| 10 Dec 2026 | PR #128 (same cleanup, merged up after #108): the ledger draft `buildlog/ledger/drafts/test-all-uv-on-path.json` that L-0077 cites is deleted on an Overseer ruling; this playbook is the live copy (the draft is readable at 6b86aabb). | L-0086 |

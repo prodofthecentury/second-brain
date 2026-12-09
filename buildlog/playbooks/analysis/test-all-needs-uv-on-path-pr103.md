@@ -160,3 +160,4 @@ As of 9 Dec 2026 this note does not re-run the suite, does not open the three na
 ## Corrections
 
 - 10 Dec 2026, Ledger Keeper cleanup PR: line 17 now names #103's final WORKED at `5c1ab57e` (L-0077), and line 158 no longer says the digests were not re-checked, which conflicted with lines 114 and 154. The Overseer and the Red-team each matched all five digests to the official files (L-0078). L-0078 is not edited: its step 6 pins the merged bytes at `84d7bbb9`, including the old line 158 text.
+- 10 Dec 2026, PR #128 (merged up after #108): line 41 quotes the playbook as of 9 Dec 2026 and is left as written. The draft it names, `buildlog/ledger/drafts/test-all-uv-on-path.json`, is deleted on an Overseer ruling; L-0077 is the ledger row and the playbook is the live copy (L-0086).

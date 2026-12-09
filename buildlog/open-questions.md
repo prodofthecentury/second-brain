@@ -32,16 +32,17 @@
 ## Ledger record limits (cleanup, 10 Dec 2026; none changes a verdict)
 | id | Limit or residual | Fix or answer |
 |---|---|---|
-| OQ-23 | L-0078 to L-0087 checks trust git, curl and python3 on PATH and match lines by substring (declared in L-0081 to L-0083). | A second bot re-runs on its own box; later, pin tools or use a clean container |
-| OQ-24 | L-0081 to L-0083 run `rm -rf "$D"` only on success, leaving temp repos after a failure; L-0077 step 1 removes a fixed /tmp path (L-0085). | `mktemp -d` plus `trap 'rm -rf "$D"' EXIT` |
-| OQ-25 | Line cites one below the heading: L-0080 line 70 (L-0086), L-0081 85, L-0082 65, L-0083 10-18. Ambiguous, not wrong. | Cite the heading line from now on |
-| OQ-26 | Replacement heads have moved since drafting: L-0079's #123 506de058 is 741dd0ad (API, 00:35 NZDT 10 Dec); L-0080 to L-0083's #125 90f2783e 'at 00:03' is ea5e6a68 (00:34). The 00:03 stamp is not shown false (next head's CI began 00:03:51). | Rows do not pin replacement heads; read the API |
-| OQ-27 | #123 (741dd0ad) carries a provisional L-0081; this PR adds L-0084 to L-0087. L-0081 to L-0083 also say #126 'open' as of 00:03 (merged 00:09:26), true when stamped. | The later ledger PR renumbers at merge-up with `buildlog.py add` |
+| OQ-23 | L-0078 to L-0083 and L-0085 to L-0089 checks trust git, curl and python3 on PATH and match lines by substring (declared in L-0081 to L-0083 and L-0085 to L-0089). | A second bot re-runs on its own box; later, pin tools or use a clean container |
+| OQ-24 | L-0081 to L-0083 run `rm -rf "$D"` only on success, leaving temp repos after a failure; L-0077 step 1 removes a fixed /tmp path (L-0086). | `mktemp -d` plus `trap 'rm -rf "$D"' EXIT` |
+| OQ-25 | Line cites one below the heading: L-0080 line 70 (L-0087), L-0081 85, L-0082 65, L-0083 10-18. Ambiguous, not wrong. | Cite the heading line from now on |
+| OQ-26 | Replacement heads have moved since drafting: L-0079's #123 506de058 is dd6d743d (API, 01:05 NZDT 10 Dec); L-0080 to L-0083's #125 90f2783e 'at 00:03' is b7c4d252 (01:05). The 00:03 stamp is not shown false (next head's CI began 00:03:51). | Rows do not pin replacement heads; read the API |
+| OQ-27 | #123 (dd6d743d) carries a provisional L-0081; #108 took L-0084, so this PR adds L-0085 to L-0089. L-0081 to L-0083 also say #126 'open' as of 00:03 (merged 00:09:26), true when stamped. | The later ledger PR renumbers at merge-up with `buildlog.py add` |
 | OQ-28 | `check` misses deleted tip rows: dropping L-0082 and L-0083 still gives '81 entries, 0 problems' (riskgate-103-5c1ab57e.md finding 5, cited by L-0077). | Compare count and last hash with the Overseer's POST-MERGE line, or anchor the tip hash elsewhere |
-| OQ-29 | Draft `ledger/drafts/test-all-uv-on-path.json` is still in the tree after L-0077; re-adding it would duplicate L-0077, and its why says 'Not reproduced by a second bot yet'. | Delete on an Overseer ruling, as for verified-wrong-rootcause.json (L-0076) |
+| OQ-31 | #108's vault-copy family (L-0084, L-0089): 'SymPy-free' holds only for code the family runs; a lazy import in an uncalled function, a self-hiding import and blocker-detecting code are missed. The M5 fail-first proof needs SymPy installed, the mutant script needs a git worktree, and the measurement txt is still the round-1 b866cf4 run. | A fresh measurement file at the head; a whole-module import check, with a test that fails first |
 
 ## Resolved
 | id | Question | Answer |
 |---|---|---|
 | OQ-20 | Does CI go green under the second pin move (ea4f2628 to 665229f, the PR #26 path)? | Yes, with the pin value unverified: run 46870968716 attempt 2 on 08badffc concluded success, 10 of 10 jobs (API-verified). gork reports no rollback was needed. See L-0049, L-0051 and OQ-21. |
+| OQ-29 | Should `ledger/drafts/test-all-uv-on-path.json` stay after L-0077? | No. Deleted in PR #128 on an Overseer ruling, as verified-wrong-rootcause.json was (L-0086); the playbook is the live copy. |
 | OQ-30 | Do L-0081 to L-0083 cite a pr126-775785f-review.md hash (1df6d0ee) that no file has? | No. It was briefly cb626132 (00:16 NZDT), then restored to 1df6d0ee at 00:30 with later notes in pr126-775785f-postmerge.md (pr127-6920702-review.md line 13); 1df6d0ee at 00:50 NZDT. |
