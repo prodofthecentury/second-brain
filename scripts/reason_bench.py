@@ -3863,13 +3863,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _one_line(text: str) -> str:
+    """Escape line breaks and other control characters so error text cannot forge a result line."""
+    return "".join(ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii") for ch in text)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
         return int(_dispatch(args))
     except BenchError as exc:
-        print(str(exc), file=sys.stderr)
+        print(_one_line(str(exc)), file=sys.stderr)
         return 2
     except SystemExit as exc:
         code = exc.code
@@ -4042,6 +4047,12 @@ def _write_unverified_run(path: Path) -> None:
     (path / "run.json").write_text(canonical_json(payload) + "\n", encoding="utf-8")
 
 
+def _refuse_mixed_out(out: Path) -> None:
+    """A live run writes only into a new or empty directory, so its files never sit beside an earlier run's."""
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise BenchError(f"--out {out} is not an empty directory; a live run never writes beside an earlier run")
+
+
 def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dict | None) -> int:
     """Live Ollama or OpenAI run. Hard gates still fail the process. Accuracy is not gated."""
     from scripts.reason_bench_models import ModelClientError, RawChatClient, ollama_base_from_utils, physical_core_count
@@ -4051,6 +4062,8 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
     model_name = (args.models or "").split(",")[0].strip()
     if not model_name:
         raise BenchError("a live run needs --models")
+    if args.out:
+        _refuse_mixed_out(Path(args.out))
     if backend == "ollama":
         base = args.base_url or ollama_base_from_utils()
     else:
@@ -4182,6 +4195,11 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
         records.extend(run_tools_only(read_jsonl(bench_root(root) / "suites" / "tools.jsonl"), sympy=mode, tier=args.tier))
     tuples = failure_tuples(hijack_reports=[hijack], records=records, live=True)
     out = Path(args.out) if args.out else bench_root(root) / "results" / time.strftime("%Y%m%dT%H%M%SZ")
+    try:
+        _refuse_mixed_out(out)
+    except BenchError:
+        client.close()
+        raise
     out.mkdir(parents=True, exist_ok=True)
     write_jsonl(out / "items.jsonl", records)
     run = {
