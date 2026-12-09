@@ -13,3 +13,4 @@ A playbook is not proof. Only the ledger (and `proven-patterns.md` for reproduce
 | Playbook | Problem | Ledger | Outcome |
 |---|---|---|---|
 | [agent-without-connector.md](agent-without-connector.md) | Working autonomously with a local agent that has no connector or API (Antigravity) | L-0025 | PENDING, UNVERIFIED |
+| [step1-num-ctx-chat-draft-ledger.md](step1-num-ctx-chat-draft-ledger.md) | Step 1 leftover num_ctx on default chat; ledger draft while PR #89 holds L-0070–L-0074 | draft pending add | PENDING, UNVERIFIED |
