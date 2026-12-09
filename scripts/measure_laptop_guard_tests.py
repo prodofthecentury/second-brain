@@ -595,20 +595,62 @@ def _sympy_blocked():
         sys.modules.update(saved)
 
 
+@contextlib.contextmanager
+def _record_sympy_imports():
+    """Yield a list that collects every attempted sympy import while active."""
+    import builtins
+
+    real = builtins.__import__
+    seen: list[str] = []
+
+    def recording(name, *args, **kwargs):  # noqa: ANN001
+        if name == "sympy" or name.startswith("sympy."):
+            seen.append(name)
+        return real(name, *args, **kwargs)
+
+    builtins.__import__ = recording
+    try:
+        yield seen
+    finally:
+        builtins.__import__ = real
+
+
+def _sympy_references(source: str) -> list[str]:
+    """Static sympy imports or sympy-named string constants (dynamic imports)."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [a.name for a in node.names if a.name.split(".")[0] == "sympy"]
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "sympy":
+            found.append(node.module or "")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if node.value == "sympy" or node.value.startswith("sympy."):
+                found.append(node.value)
+    return found
+
+
+# Test oracle: the exact refusal each relation must hit through resolve_vault_copy.
+_EXPECTED_REFUSAL = {
+    "equal_live": "Refusing --vault-copy that is the live vault (R2), including via a symlink",
+    "inside_live": "Refusing --vault-copy inside the live vault (R2)",
+    "contains_live": "Refusing --vault-copy that contains the live vault (R2)",
+    "unmarked": "Refusing --vault-copy without a .sb-vault-copy marker file",
+    "in_repo": "Refusing in-repo --vault-copy (R2)",
+    "ancestor_of_repo": "Refusing --vault-copy that is an ancestor of the repo (R2)",
+}
+
+
 def _run_family_case(case: _FamilyCase) -> str:
-    """Return 'refused' or 'allowed'. Never inspects refusal message keywords."""
+    """Return the refusal message, or 'allowed'. Every case uses resolve_vault_copy."""
     original = ml.REPO_ROOT
     if case.repo_root is not None:
         ml.REPO_ROOT = case.repo_root
     try:
         if case.must_refuse:
             try:
-                if case.relation == "unmarked":
-                    ml.resolve_vault_copy(str(case.copy), list(case.lives))
-                else:
-                    ml.refuse_vault_relations(case.copy, list(case.lives))
-            except SystemExit:
-                return "refused"
+                ml.resolve_vault_copy(str(case.copy), list(case.lives))
+            except SystemExit as exc:
+                return str(exc.code)
             raise AssertionError(f"must-fire {case.relation} did not raise SystemExit")
         allowed = ml.resolve_vault_copy(str(case.copy), list(case.lives))
         if not (allowed / ".sb-vault-copy").is_file():
@@ -632,7 +674,7 @@ class VaultCopyRefusalFamilyTests(unittest.TestCase):
         rows: list[tuple[str, bool, str]] = []
         for case in cases:
             outcome = _run_family_case(case)
-            expected = "refused" if case.must_refuse else "allowed"
+            expected = _EXPECTED_REFUSAL[case.relation] if case.must_refuse else "allowed"
             self.assertEqual(outcome, expected, f"{case.relation} path={case.copy}")
             rows.append((case.relation, case.must_refuse, outcome))
         return rows
@@ -656,12 +698,28 @@ class VaultCopyRefusalFamilyTests(unittest.TestCase):
             self.assertFalse(ml.path_contains(live, case.copy))
             self.assertFalse(ml.path_contains(case.copy, live))
             self.assertTrue(case.copy.name.startswith(live.name))
-        natural = self._summarise(cases)
+        before = {k for k in sys.modules if k == "sympy" or k.startswith("sympy.")}
+        with _record_sympy_imports() as attempts:
+            natural = self._summarise(cases)
+        after = {k for k in sys.modules if k == "sympy" or k.startswith("sympy.")}
+        self.assertEqual(attempts, [], "guard path attempted a sympy import")
+        self.assertEqual(after, before, "guard path loaded sympy modules")
+        # Both SymPy modes are required (DE-04); the guard path is SymPy-free
+        # (checked above and in test_guard_module_is_sympy_free), so this
+        # equality holds by construction rather than by comparison.
         with _sympy_blocked():
             with self.assertRaises(ImportError):
                 import sympy  # noqa: F401
             blocked = self._summarise(generate_vault_copy_refusal_family(self.base / "blocked"))
         self.assertEqual(natural, blocked)
+
+    def test_guard_module_is_sympy_free(self) -> None:
+        source = (ROOT / "tools" / "measure_laptop.py").read_text(encoding="utf-8")
+        self.assertEqual(_sympy_references(source), [])
+        self.assertTrue(_sympy_references("def f():\n    import sympy.core\n"))
+        self.assertTrue(_sympy_references("from sympy import S\n"))
+        self.assertTrue(_sympy_references("import importlib\nimportlib.import_module('sympy')\n"))
+        self.assertEqual(_sympy_references("SYMPY = 'SymPy mode'\nimport os\n"), [])
 
 
 if __name__ == "__main__":
