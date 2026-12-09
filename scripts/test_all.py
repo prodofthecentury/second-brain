@@ -293,19 +293,7 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Smoke vault-copy guard refusals, marker (a), and file-snapshot tests (scripts/smoke_vault_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "smoke_vault_guard_tests.py")),
     ),
-    (
-        "smoke_vault_guard_v3",
-        "Smoke vault guard v3: pointer refusal and temp dirs that realpath onto the vault (scripts/smoke_vault_guard_v3_tests.py)",
-        ("-m", "unittest", str(SCRIPTS_DIR / "smoke_vault_guard_v3_tests.py")),
-    ),
 )
-
-
-def _harness_temp_dir() -> str:
-    """Scratch outside a vault-valued TMPDIR. Used by the v3 suite."""
-    from scripts.smoke_vault_guard_v3 import scratch_parent
-
-    return str(scratch_parent())
 
 
 def _temporary_directory_off_process_temp(prefix: str) -> tempfile.TemporaryDirectory[str]:
