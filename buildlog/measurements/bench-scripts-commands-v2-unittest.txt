@@ -1,0 +1,9 @@
+test_must_not_fire_neighbours (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_must_not_fire_neighbours) ... ok
+test_plain_import_does_not_refuse (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_plain_import_does_not_refuse) ... ok
+test_refusal_touches_no_vault_path_under_strace (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refusal_touches_no_vault_path_under_strace) ... ok
+test_refuse_family_unset_empty_whitespace (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refuse_family_unset_empty_whitespace) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 5.761s
+
+OK
