@@ -83,6 +83,7 @@ def _run_default_stream_and_json(model: str) -> list:
 class StreamingChatRuntimeOptionsTests(unittest.TestCase):
     """PLAN Step 1 leftover: default chat paths must send hardware-scaled num_ctx."""
 
+    @unittest.skipUnless(_HAS_OLLAMA, "ollama package not installed")
     def test_default_stream_and_json_include_num_ctx_and_keep_alive(self) -> None:
         from scripts.hardware_profile import (
             detect_hardware_profile,
@@ -134,6 +135,7 @@ class StreamingChatRuntimeOptionsTests(unittest.TestCase):
         self.assertEqual(options["num_ctx"], 2048)
         self.assertIn("num_thread", options)
 
+    @unittest.skipUnless(_HAS_OLLAMA, "ollama package not installed")
     def test_model_name_reaches_runtime_options_on_stream_and_json(self) -> None:
         from scripts import hardware_profile
 
@@ -148,6 +150,7 @@ class StreamingChatRuntimeOptionsTests(unittest.TestCase):
             for call in spy.call_args_list:
                 self.assertEqual(call.kwargs.get("model_name"), model)
 
+    @unittest.skipUnless(_HAS_OLLAMA, "ollama package not installed")
     def test_compact_iquant_model_gets_larger_num_ctx_on_both_paths(self) -> None:
         """16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not."""
         from types import SimpleNamespace
