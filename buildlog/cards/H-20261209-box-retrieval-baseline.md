@@ -28,11 +28,3 @@ This card, then 6 run files `buildlog/measurements/box-{evaluate-retrieval,speed
 
 ## 5. Kill condition
 If a worktree is not clean, or any run's spread is over tolerance, report it first (H3) and keep INCONCLUSIVE; do not re-run to replace it.
-
-## 6. Note added after the runs (Risk Gate GO-WITH-CHANGES on PR #101 @ 735a214a; sections 1-5 unchanged)
-- **Never run these scripts on the laptop without `BRAIN_VAULT_DIR` pointing at a vault COPY.** With it unset or blank, both scripts resolve the REAL vault. `scripts/config.py:198` reads `BRAIN_VAULT_DIR`, and only if it is empty does `:201` fall back to the persisted `vault-path.txt` pointer (then the installed default). `:243` sets `BRAIN_DIR` from that at import time, and `:249`, `:273` and `:275` derive `ATOMS_DIR`, `CHROMA_PATH` and `LEXICAL_INDEX_PATH` from it.
-  - `scripts/evaluate_retrieval.py:36` imports those paths. It reads atom files at `:120` (dataset validation), the index manifest at `:126` and Chroma at `:130`. Checked on a decoy (not a real vault): with `BRAIN_VAULT_DIR` unset and a `vault-path.txt` pointing at a decoy vault that held one atom, an audit hook logged `open <decoy>/2-atoms/structured-logging.md`.
-  - `scripts/speed_benchmark.py:42` imports `scripts.job_queue`, which imports `scripts.config` (`job_queue.py:22`). That resolves the real vault path and stats it (`config.py:190`). Its SQLite work is redirected to a temp dir (`speed_benchmark.py:51-52`). In the same decoy check it opened nothing inside the vault, but the audit hook cannot see `stat`/`lstat` calls.
-  - A fail-closed refusal for both scripts is a separate card and PR (`cursor/bench-scripts-fail-closed-660b`), not this one.
-- **The speed "RED on all four keys" result is VM-specific.** The Red-team's own re-run on its VM saw 3 of the 4 spreads under 0.20. n=3 on a shared cloud VM does not settle whether the timings are stable, and none of it applies to the laptop.
-- The three retrieval run files had the 143 stderr lines naming 69 vault atom filenames replaced with counts and the untrimmed stderr's sha256. A fresh re-run of the same command on a new VM at `e2a0de6` reproduced that sha256.
