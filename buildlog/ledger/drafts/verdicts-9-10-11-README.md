@@ -11,6 +11,6 @@ python3 buildlog/tools/buildlog.py add buildlog/ledger/drafts/verdict-pr10-03a7d
 python3 buildlog/tools/buildlog.py check
 ```
 
-All three are WORKED with claim_status REPRODUCED: the Overseer re-ran all three reviews (relayed by gork). Review files, in gork's `/workspace/second-brain-specs/`: `pr11-ab0e650-and-pr9-f51d45a-review.md` (#11, #9) and `pr10-03a7d4c6-review.md` (#10). The drafting author cannot read them; the sha and CI facts in each draft were checked with git, `gh pr view` and the check-runs API.
+All three are recorded as relayed rulings, verdict INCONCLUSIVE with claim_status UNVERIFIED (owner decision; gork reported the Overseer re-ran all three reviews). Each keeps the relayed WORKED ruling word for word in `result` and `why`. Review files, in gork's `/workspace/second-brain-specs/`: `pr11-ab0e650-and-pr9-f51d45a-review.md` (#11, #9) and `pr10-03a7d4c6-review.md` (#10). The drafting author cannot read them; the sha and CI facts in each draft were checked with git, `gh pr view` and the check-runs API.
 
 The #9 ruling at its merged head 3d11c555 is conditional on CI 12/12 plus a Red-team GO. CI 12/12 on 3d11c555 is shown in the draft; the Red-team GO is not shown.

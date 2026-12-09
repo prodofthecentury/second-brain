@@ -1,33 +1,36 @@
 {
   "author": "Brain Ledger Keeper draft (records the Brain Overseer's verdict as relayed by gork; drafted by Cloud Agent cursor/record-verdicts-9-10-11-660b)",
   "area": "sandbox",
-  "hypothesis": "PR #11 ('Fail closed when the sandbox job object cannot attach') at ab0e650b is ready to merge per the Overseer.",
+  "hypothesis": "Recording the Overseer's ruling on PR #11 ('Fail closed when the sandbox job object cannot attach') at ab0e650b, as relayed by gork, with the exact verdict-sha vs merged-sha facts.",
   "tried": {
     "pr": "https://github.com/prodofthecentury/second-brain/pull/11",
     "sha": "ab0e650b21edf1c674a9bc5b70e85d11cc7fe5a8",
     "merged_head_sha": "ab0e650b21edf1c674a9bc5b70e85d11cc7fe5a8",
-    "summary": "Overseer verdict WORKED at ab0e650b, 2 Dec 2026 8:57 PM NZDT; the Overseer re-ran the review (relayed by gork; review file /workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md). Base master. Commits 7aa7c9cf fix, 3e3ae731 test, fa76e79a ci rerun, 6235afe3 merge master, ab0e650b docs (fault-injection log)."
+    "summary": "Overseer verdict WORKED at ab0e650b, 2 Dec 2026 8:57 PM NZDT; gork reports the Overseer re-ran the review (relayed by gork; review file /workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md). Base master. Commits 7aa7c9cf fix, 3e3ae731 test, fa76e79a ci rerun, 6235afe3 merge master, ab0e650b docs (fault-injection log)."
   },
   "measured": {
-    "command": "Overseer re-run: commands as listed in /workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md (gork's workspace; not readable by the drafting author). Sha facts in this entry: gh pr view 11 --json headRefOid,mergeCommit,mergedAt,commits; git rev-parse ab0e650b^{tree} 5efb2049^{tree}; git merge-base --is-ancestor ab0e650b origin/master",
+    "command": "Overseer re-run (reported by gork): commands as listed in /workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md (gork's workspace; not readable by the drafting author). Sha facts in this entry: gh pr view 11 --json headRefOid,mergeCommit,mergedAt,commits; git rev-parse ab0e650b^{tree} 5efb2049^{tree}; git merge-base --is-ancestor ab0e650b origin/master",
     "dataset_hash": "NONE: sandbox fail-closed review, not a dataset",
     "machine": "Overseer review machine (per the review file); sha facts on cloud Linux box, 9 Dec 2026"
   },
   "result": {
+    "overseer_ruling_relayed": "Overseer ruling relayed by gork: PR #11 head ab0e650b21edf1c674a9bc5b70e85d11cc7fe5a8: WORKED (2 Dec 2026, 8:57 PM NZDT).",
+    "ruling_at_merged_head": "Overseer ruling relayed by gork: Keep #11 WORKED at ab0e650b. ab0e650b is the merged head.",
     "verdict_sha_vs_merged_head": "Match. Reviewed sha ab0e650b21edf1c674a9bc5b70e85d11cc7fe5a8 equals the PR head at merge (gh headRefOid).",
     "merged_as": "Squash commit 5efb2049f6db0e7efdaebb60900c2ac439f9ef80 on master (parent 2474d48), mergedAt 2026-12-02T08:32:35Z = 9:32 PM NZDT 2 Dec, about 35 minutes after the relayed verdict time. Tree of 5efb2049 equals tree of ab0e650b (dcf45c18a563fa86f76f92faabbb3c3d8cfd4975). ab0e650b is also an ancestor of master through #9's branch (merge 77a53d90).",
     "overseer_checks": "In the review file named above; no numbers were relayed with the verdict.",
     "related_entries": "L-0008 (FAILED: Windows limits not enforced; fix named as PR #11) and L-0024 (INCONCLUSIVE, UNVERIFIED: three-case Windows smoke log). This entry does not supersede either. PLAN Step 1 exit also asks for a Red-team reproduction of the Windows fault-injection test; whether that happened is not recorded here."
   },
-  "verdict": "WORKED",
-  "why": "The Overseer re-ran the review and ruled WORKED on the exact head sha that merged (relayed by gork). claim_status REPRODUCED rests on that Overseer re-run, as in L-0042/L-0051. The drafting author cannot read the review file and re-ran only the git sha checks above.",
-  "do_not_retry_unless": "Not a retryable experiment. This verdict covers ab0e650b only; a new commit needs a new verdict. Supersede if the review file, once read by a second reader, shows a different sha, date or verdict.",
+  "verdict": "INCONCLUSIVE",
+  "why": "Overseer ruling relayed by gork: PR #11 head ab0e650b21edf1c674a9bc5b70e85d11cc7fe5a8: WORKED (2 Dec 2026, 8:57 PM NZDT); Keep #11 WORKED at ab0e650b. That is the exact head sha that merged. The owner chose to record this as a relayed ruling (verdict INCONCLUSIVE, claim_status UNVERIFIED, as L-0028, L-0029 and L-0033 did), although gork reported the Overseer re-ran the review. The review file is not in the repo; the drafting author cannot read it and re-ran only the git sha checks above.",
+  "do_not_retry_unless": "Not a retryable experiment. The relayed ruling covers ab0e650b only; a new commit needs a new verdict. Supersede with a WORKED, REPRODUCED entry if a second reader reads the review file and confirms the re-run. Supersede if the review file, once read by a second reader, shows a different sha, date or verdict.",
   "evidence": [
     "/workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md (gork's workspace, relayed by gork; the drafting author cannot read it)",
     "https://github.com/prodofthecentury/second-brain/pull/11",
     "squash commit 5efb2049f6db0e7efdaebb60900c2ac439f9ef80 (git)",
     "buildlog/cards/H-20261209-record-verdicts-9-10-11.md",
-    "buildlog/cards/H-20261209-record-verdicts-9-10-11-round2-note.md"
+    "buildlog/cards/H-20261209-record-verdicts-9-10-11-round2-note.md",
+    "buildlog/cards/H-20261209-record-verdicts-9-10-11-round2-note-2.md"
   ],
-  "claim_status": "REPRODUCED"
+  "claim_status": "UNVERIFIED"
 }
