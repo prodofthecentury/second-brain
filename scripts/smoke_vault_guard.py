@@ -1,9 +1,4 @@
-"""Refuse an unmarked vault, and a vault that resolves to the pointer vault.
-
-DE-18: both paths are resolved before they are compared. This module does not
-pin a temp directory and does not allow a directory because of its name.
-It reads a marker. It does not write one, and it is not installed into smoke_test.
-"""
+"""Refuse an unmarked vault, and a vault that resolves to the pointer vault."""
 
 from __future__ import annotations
 
