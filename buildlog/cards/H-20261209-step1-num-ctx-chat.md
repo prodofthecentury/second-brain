@@ -25,3 +25,6 @@ If `scripts/streaming_chat.py` `default_stream_fn` and `default_json_fn` merge `
 
 ## 5. Kill condition
 After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card.
+
+## Post-card note (process)
+Ledger append deferred to `buildlog/ledger/drafts/step1-num-ctx-chat.json` because open PR #89 claims L-0070–L-0074 on the same master base. Ledger Keeper: `python3 buildlog/tools/buildlog.py add buildlog/ledger/drafts/step1-num-ctx-chat.json` after #89 merges. Do not invent gate changes.
