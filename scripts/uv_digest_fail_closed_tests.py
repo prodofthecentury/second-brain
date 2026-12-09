@@ -139,11 +139,22 @@ def powershell_blocks(text: str, stem: str) -> list[str]:
 
 
 def _mkdtemp() -> Path:
+    """Directory from ``mktemp -d``.
+
+    Git for Windows prints an MSYS path such as ``/tmp/tmp.XXXX``. Python on
+    Windows cannot see that path, so translate it with ``cygpath -w`` when the
+    printed path is not already a directory.
+    """
     raw = subprocess.check_output(["mktemp", "-d"], text=True).strip()
     path = Path(raw)
-    if not path.is_dir():
-        raise RuntimeError(f"mktemp -d did not create a directory: {raw!r}")
-    return path
+    if path.is_dir():
+        return path
+    if shutil.which("cygpath"):
+        converted = subprocess.check_output(["cygpath", "-w", raw], text=True).strip()
+        path = Path(converted)
+        if path.is_dir():
+            return path
+    raise RuntimeError(f"mktemp -d did not create a directory: {raw!r}")
 
 
 def _write_exec(path: Path, text: str) -> None:
@@ -292,8 +303,9 @@ def _run(shell: list[str], body: str, archive: Path, digest: str) -> tuple[int, 
         env["TMPDIR"] = str(tmp)
         env["UV_FAKE_ARCHIVE"] = str(archive)
         env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+        command = _command(shell, script, home, tmp, archive, bindir)
         proc = subprocess.run(
-            [*shell, str(script)],
+            command,
             cwd=work,
             env=env,
             capture_output=True,
@@ -310,6 +322,42 @@ def _run(shell: list[str], body: str, archive: Path, digest: str) -> tuple[int, 
 
 def _powershell_exe() -> str | None:
     return shutil.which("pwsh") or shutil.which("powershell")
+
+
+def _command(
+    shell: list[str],
+    script: Path,
+    home: Path,
+    tmp: Path,
+    archive: Path,
+    bindir: Path,
+) -> list[str]:
+    """Build the process argv.
+
+    On Windows, Git bash does not treat a backslash HOME as a directory.
+    Pass the Windows paths as arguments and let bash turn them into POSIX
+    paths with cygpath. PowerShell keeps the Windows paths.
+    """
+    exe = Path(shell[0]).name.lower()
+    if os.name == "nt" and exe in {"bash", "bash.exe", "sh", "sh.exe"}:
+        return [
+            shell[0],
+            "--noprofile",
+            "--norc",
+            "-c",
+            'export HOME="$(cygpath -u "$1")"; '
+            'export TMPDIR="$(cygpath -u "$2")"; '
+            'export UV_FAKE_ARCHIVE="$(cygpath -u "$3")"; '
+            'export PATH="$(cygpath -u "$4"):$PATH"; '
+            'exec bash --noprofile --norc "$5"',
+            "uv-digest",
+            str(home),
+            str(tmp),
+            str(archive),
+            str(bindir),
+            str(script),
+        ]
+    return [*shell, str(script)]
 
 
 class UvDigestFailClosedTests(unittest.TestCase):
@@ -390,10 +438,20 @@ class UvDigestFailClosedTests(unittest.TestCase):
                 tampered = archive.with_name("tampered-" + archive.name)
                 _tamper(archive, tampered)
                 good_digest = _sha256(archive)
-                rc, hits, out, err = _run([exe, "-NoProfile", "-File"], body, tampered, good_digest)
+                rc, hits, out, err = _run(
+                    [exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"],
+                    body,
+                    tampered,
+                    good_digest,
+                )
                 detail = f"rc={rc} extracted={hits}\nSTDOUT:\n{out}\nSTDERR:\n{err}"
                 self.assertTrue(rc != 0 and hits == [], detail)
-                rc_ok, hits_ok, out_ok, err_ok = _run([exe, "-NoProfile", "-File"], body, archive, good_digest)
+                rc_ok, hits_ok, out_ok, err_ok = _run(
+                    [exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"],
+                    body,
+                    archive,
+                    good_digest,
+                )
                 detail_ok = f"rc={rc_ok} extracted={hits_ok}\nSTDOUT:\n{out_ok}\nSTDERR:\n{err_ok}"
                 self.assertTrue(hits_ok, detail_ok)
             finally:
