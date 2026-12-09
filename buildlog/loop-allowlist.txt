@@ -94,3 +94,16 @@ series-claim-reads for Codex (pure append; #81 fix after #79; every line above i
   Series branches codex/q-0NN-* are never deleted by the laptop or by any bot, so a closed PR keeps its head branch and the ls-remote list covers closed PRs; no PR-list command is allowed.
   Fail closed, like the antigravity block's line 81: if any of the three codex read commands fails or is refused (exit code rc != 0, including `git ls-remote`), or `git show` finds no STATUS.md, the series task writes STATUS BLOCKED `precondition: claim state unreadable` and stops with no run. Empty `git ls-remote` output counts as no Codex claims ONLY when rc == 0; then do not fetch or show. If any `codex/*` ref exists and fetch or show then fails, the same BLOCKED applies.
   Measurement scan (AGENTS.md R9), for the series tasks: before starting, read the WHOLE of both STATUS.md files; a CLAIMED, WORKING or TESTING line for another measurement task with no later DONE, FAILED, BLOCKED, PR-OPEN or BACKED-OFF line for the same task id means write STATUS BACKED-OFF and do not start.
+series-claim-reads scope, Q-044 to Q-049 (pure append; the re-queued series under card H-20261209-reason-bench-repeat-series-v5; every line above is unchanged):
+  The series-claim-reads block (lines 74 to 82) applies also to the reason-bench-local series tasks Q-044 to Q-049, exactly as it applies to Q-032 to Q-037; may run before the claim, before that task's pre-flight. Exactly the same three commands, byte for byte as lines 76 to 78, and no other:
+    git fetch origin antigravity/status "refs/heads/antigravity/*:refs/remotes/origin/antigravity/*"
+    git show origin/antigravity/status:STATUS.md
+    git ls-remote --heads origin "refs/heads/antigravity/*"
+  Every other rule of lines 74 to 82 applies unchanged, including line 81's fail-closed STATUS BLOCKED `precondition: claim state unreadable`.
+series-claim-reads for Codex scope, Q-044 to Q-049 (pure append; same scope as the block above; every line above is unchanged; may run before the claim, by either laptop runner):
+  The series-claim-reads for Codex block (lines 88 to 96) applies also to Q-044 to Q-049, exactly as it applies to Q-032 to Q-037. Exactly the same three commands, byte for byte as lines 90 to 92, and no other:
+    git fetch origin codex/status "refs/heads/codex/*:refs/remotes/origin/codex/*"
+    git show origin/codex/status:STATUS.md
+    git ls-remote --heads origin "refs/heads/codex/*"
+  Every other rule of lines 88 to 96 applies unchanged, including line 95's fail-closed rule (rc != 0 is BLOCKED; empty ls-remote output means no Codex claims only when rc == 0) and line 96's measurement scan.
+  These two blocks widen nothing else: no new command, argument, flag, form, branch, refspec or network target; lines 1 to 96 are unchanged; Q-032 to Q-037 and Q-043 keep their scope as written; line 5's network limit still applies.
