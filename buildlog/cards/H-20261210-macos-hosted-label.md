@@ -35,3 +35,21 @@ A success recorded against a check that still queued on arm64 because the expres
 
 ## 5. Kill condition
 After 2 attempts that still fail the macOS acquisition gate, stop and report. No ledger entry in this PR. No force-push. No amend.
+
+## Addendum (10 Dec 2026 NZDT, owner decision)
+
+Intel is out. Head `2869e379a05f37a8992d26667544b987e31f5fbe` was acquired on `macos-15-intel` (job labels `macos-15-intel`, image `macos-15`, platform `macosx_15_0_x86_64`) and the existing install step exited 2. `uv sync --locked --python 3.11` printed: `error: Distribution onnxruntime==1.31.1 can't be installed because it doesn't have a source distribution or wheel for the current platform` and `hint: You're on macOS (macosx_15_0_x86_64), but onnxruntime (v1.31.1) only has wheels for the following platforms: manylinux_2_28_aarch64, manylinux_2_28_x86_64, macosx_14_0_arm64, win_amd64, win_arm64`. Those log lines are on PR #138. This was not a runner-acquisition failure. The owner switched the pull_request label from `macos-15-intel` to `macos-15`. Same Python, same steps. `matrix.os` stays `macos-latest`, so the check name stays `macos-latest (Python 3.11)`. Non-pull_request events still use `vars.SB_MACOS_RUNNER` by the same first clause. The fingerprint job is expected to keep failing with `PR rewrote .github/workflows/ci.yml relative to pinned harness f25db631`. This addendum does not edit the harness or the pin.
+
+Chosen label, re-read 10 Dec 2026 NZDT from the Available Images table at https://github.com/actions/runner-images/blob/main/README.md#available-images (raw https://raw.githubusercontent.com/actions/runner-images/main/README.md). Exact table line:
+
+```
+| macOS 15 Arm64<br>![Endpoint Badge](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2Fhosted-runners-images-bot%2F79267492faab096d04cdd25ce7014cec%2Fraw%2Fmacos-15-arm64.json) | arm64 | `macos-15`, or `macos-15-xlarge` | [macOS-15-arm64] |
+```
+
+That row is under Available Images, architecture arm64, and the README does not mark it deprecated. `macos-latest` is a different image. Exact macOS 26 Arm64 line from the same table:
+
+```
+| macOS 26 Arm64<br>![Endpoint Badge](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2Fhosted-runners-images-bot%2F79267492faab096d04cdd25ce7014cec%2Fraw%2Fmacos-26-arm64.json) | arm64 | `macos-latest`, `macos-26` or `macos-26-xlarge` | [macOS-26-arm64] |
+```
+
+So `macos-15` is a separate arm64 pool from the `macos-latest` / macOS 26 pool.
