@@ -293,7 +293,19 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Smoke vault-copy guard refusals, marker (a), and file-snapshot tests (scripts/smoke_vault_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "smoke_vault_guard_tests.py")),
     ),
+    (
+        "smoke_vault_guard_v3",
+        "Smoke vault guard v3: pointer refusal and temp dirs that realpath onto the vault (scripts/smoke_vault_guard_v3_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "smoke_vault_guard_v3_tests.py")),
+    ),
 )
+
+
+def _harness_temp_dir() -> str:
+    """Scratch outside a vault-valued TMPDIR. Used by the v3 suite."""
+    from scripts.smoke_vault_guard_v3 import scratch_parent
+
+    return str(scratch_parent())
 
 
 def _temporary_directory_off_process_temp(prefix: str) -> tempfile.TemporaryDirectory[str]:
@@ -342,10 +354,12 @@ def maybe_stamp_smoke_copy(suite_id: str, env: dict[str, str]) -> bool:
     if not live_vault_refusal_passes(copy_real, env):
         return False
     stamp_env = dict(env)
-    # The mark helper's temp rule uses TMPDIR. The stamp root is RUNNER_TEMP.
-    stamp_env["TMPDIR"] = str(temp_real)
-    stamp_env["TEMP"] = str(temp_real)
-    stamp_env["TMP"] = str(temp_real)
+    # The parents check above is what keeps the copy under RUNNER_TEMP.
+    # The mark helper then uses the copy's own parent as its temp root.
+    parent = str(copy_real.parent)
+    stamp_env["TMPDIR"] = parent
+    stamp_env["TEMP"] = parent
+    stamp_env["TMP"] = parent
     completed = subprocess.run(
         [sys.executable, str(SCRIPTS_DIR / "mark_vault_copy.py"), str(copy_real)],
         cwd=str(ROOT),

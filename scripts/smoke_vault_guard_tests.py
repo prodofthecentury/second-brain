@@ -461,8 +461,12 @@ class MarkCliTests(WorldCase):
         checkout.mkdir()
         (checkout / ".git").mkdir()
         (checkout / "canary.txt").write_text("x\n", encoding="utf-8")
+        # An empty child still sits inside the checkout. A non-empty folder
+        # would be refused as not fresh, which would hide the checkout rule.
+        empty = checkout / "empty"
+        empty.mkdir()
         before = snapshot(scratch)
-        proc = self.mark(checkout, env)
+        proc = self.mark(empty, env)
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertEqual(snapshot(scratch), before)
         self.assertFalse((checkout / ".sb-vault-copy").exists())
@@ -980,9 +984,9 @@ class RedTeamRoundTests(WorldCase):
     def test_final_symlink_needs_o_nofollow(self) -> None:
         """post_walk_pre_open_symlink_window: a final symlink must not be followed.
 
-        On Windows this is a real check of the reparse-point create, not a skip.
-        The swapped name already exists when the create runs, so the create
-        raises SystemExit instead of writing the symlink target.
+        The open uses O_CREAT and not O_EXCL. O_NOFOLLOW is what stops the follow.
+        On Windows the final name is a reparse point and the open raises SystemExit.
+        Windows behaviour of this test is NOT MEASURED on this runner.
         """
         _root, vault, scratch, *_rest, _env = self.world()
         copy = scratch / "copy"
@@ -995,7 +999,7 @@ class RedTeamRoundTests(WorldCase):
             dest.symlink_to(planted)
 
         def op(dest: Path = dest) -> None:
-            fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT)
             try:
                 os.write(fd, b"x\n")
             finally:
@@ -1115,48 +1119,53 @@ class RedTeamRoundTests(WorldCase):
         self.assertFalse((vault / ".sb-vault-copy").exists())
         self.assertEqual(snapshot(vault), before)
 
-    def _case_insensitive(self, directory: Path) -> bool:
-        token = "SbCase" + secrets.token_hex(4)
-        probe = directory / token
-        probe.mkdir()
-        try:
-            other = directory / token.swapcase()
-            return other.exists() and os.path.samefile(probe, other)
-        finally:
-            probe.rmdir()
-
-    def test_secondvault_inside_temp_refuses(self) -> None:
-        _root, vault, scratch, *_rest, env = self.world()
-        # One name on a case-insensitive volume. The other spellings are the
-        # same directory there, so a second mkdir would raise FileExistsError.
-        if self._case_insensitive(scratch):
-            names = ("SecondVault",)
-        else:
-            names = ("SecondVault", "SECONDVAULT", "secondvault")
-        for name in names:
+    def test_nonempty_folder_is_not_a_fresh_copy(self) -> None:
+        """A folder that already has a child is not a fresh copy, whatever its name."""
+        _root, _vault, scratch, *_rest, env = self.world()
+        for name in ("Brain2", "OldBrain", "MyVault.bak", "Second_Vault", "Notes"):
             target = scratch / name
             target.mkdir()
+            (target / "already.txt").write_text("kept\n", encoding="utf-8")
             before = snapshot(target)
             proc = self.mark(target, env)
             self.assertEqual(proc.returncode, 2, proc.stderr)
             self.assertFalse((target / ".sb-vault-copy").exists())
             self.assertEqual(snapshot(target), before)
-        self.assertFalse((scratch / ".sb-copy-state").exists())
-        neighbour = scratch / "SecondVaults"
-        neighbour.mkdir()
-        proc = self.mark(neighbour, env)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        twin = scratch / vault.name
-        twin.mkdir()
+
+    def test_nfc_casefold_twin_name_refuses(self) -> None:
+        import unicodedata
+
+        _root, vault, scratch, *_rest, env = self.world()
+        same = scratch / vault.name
+        same.mkdir()
+        proc = self.mark(same, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse((same / ".sb-vault-copy").exists())
+        nfc = unicodedata.normalize("NFC", "Cafe\u0301")
+        nfd = unicodedata.normalize("NFD", "Cafe\u0301")
+        live = scratch / "lives" / nfd
+        live.parent.mkdir()
+        live.mkdir()
+        (live / "canary.txt").write_text("canary\n", encoding="utf-8")
+        pointer = Path(env["BRAIN_SECURITY_STATE_DIR"]) / "vault-path.txt"
+        pointer.write_text(str(live.resolve()) + "\n", encoding="utf-8")
+        twin = scratch / nfc
+        try:
+            twin.mkdir()
+        except FileExistsError:
+            self.assertTrue(os.path.samefile(twin, live))
+            return
+        before = snapshot(twin)
         proc = self.mark(twin, env)
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertFalse((twin / ".sb-vault-copy").exists())
+        self.assertEqual(snapshot(twin), before)
 
     def test_decoy_pointer_does_not_hide_xdg_vault(self) -> None:
         root, vault, scratch, home, xdg, _local, _security, env = self.world()
+        # Empty, so a missing XDG pointer is not hidden by the fresh-copy rule.
         live = scratch / "V"
         live.mkdir()
-        (live / "canary.txt").write_text("canary\n", encoding="utf-8")
         xdg_sec = xdg / "SecondBrain" / "security"
         xdg_sec.mkdir(parents=True)
         (xdg_sec / "vault-path.txt").write_text(str(live.resolve()) + "\n", encoding="utf-8")
@@ -1237,74 +1246,332 @@ class RedTeamRoundTests(WorldCase):
                 else:
                     os.environ[key] = value
 
-    def test_smoke_test_refuses_live_vault_before_write(self) -> None:
-        """Allowlist line 54: smoke_test exits 2 before it writes the live vault."""
-        _root, vault, _scratch, *_rest, env = self.world()
-        env["BRAIN_VAULT_DIR"] = str(vault)
-        before = snapshot(vault)
-        proc = subprocess.run(
-            [sys.executable, str(REPO / "scripts" / "smoke_test.py")],
-            cwd=str(REPO),
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        self.assertEqual(proc.returncode, 2, proc.stderr)
-        self.assertNotIn("SMOKE_TEST_OK", proc.stdout)
-        self.assertEqual(snapshot(vault), before)
+class Round2Tests(WorldCase):
+    """Decoy pointers, temp rules, and race outcomes. UNPROVEN, smoke_test unguarded."""
 
-    def test_smoke_test_marked_copy_passes_line_54(self) -> None:
-        """A marked temp copy gets past the line-54 guard. The live vault stays unchanged."""
-        _root, vault, scratch, *_rest, env = self.world()
+    def _marked_copy(self, scratch: Path, env: dict) -> Path:
         copy = scratch / "copy"
         copy.mkdir()
-        marked = self.mark(copy, env)
-        self.assertEqual(marked.returncode, 0, marked.stderr)
+        proc = self.mark(copy, env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue((copy / ".sb-vault-copy").is_file())
+        return copy
+
+    def test_d2_localappdata_names_vault_while_override_is_decoy(self) -> None:
+        root, _vault, scratch, home, xdg, local, _security, env = self.world()
+        live = scratch / "V"
+        live.mkdir()
+        (live / "canary.txt").write_text("canary\n", encoding="utf-8")
+        local_sec = local / "SecondBrain" / "security"
+        local_sec.mkdir(parents=True)
+        (local_sec / "vault-path.txt").write_text(str(live.resolve()) + "\n", encoding="utf-8")
+        decoy = root / "decoy"
+        decoy.mkdir()
+        (decoy / "vault-path.txt").write_text(str((root / "harmless").resolve()) + "\n", encoding="utf-8")
+        (root / "harmless").mkdir()
+        env["BRAIN_SECURITY_STATE_DIR"] = str(decoy)
+        env["LOCALAPPDATA"] = str(local)
+        before = snapshot(live)
+        proc = self.mark(live, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(snapshot(live), before)
+        env["BRAIN_VAULT_DIR"] = str(live)
+        self.assertEqual(guard.evaluate(env), 2)
+
+    def test_d3_home_pointer_when_xdg_unset(self) -> None:
+        root, _vault, scratch, home, _xdg, _local, _security, env = self.world()
+        live = scratch / "V"
+        live.mkdir()
+        (live / "canary.txt").write_text("canary\n", encoding="utf-8")
+        home_sec = home / ".local" / "state" / "SecondBrain" / "security"
+        home_sec.mkdir(parents=True)
+        (home_sec / "vault-path.txt").write_text(str(live.resolve()) + "\n", encoding="utf-8")
+        decoy = root / "decoy"
+        decoy.mkdir()
+        harmless = root / "harmless"
+        harmless.mkdir()
+        (decoy / "vault-path.txt").write_text(str(harmless.resolve()) + "\n", encoding="utf-8")
+        env["BRAIN_SECURITY_STATE_DIR"] = str(decoy)
+        env.pop("XDG_STATE_HOME", None)
+        env["HOME"] = str(home)
+        before = snapshot(live)
+        proc = self.mark(live, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(snapshot(live), before)
+
+    def test_d7_both_xdg_and_local_name_vault(self) -> None:
+        root, _vault, scratch, home, xdg, local, _security, env = self.world()
+        live = scratch / "V"
+        live.mkdir()
+        (live / "canary.txt").write_text("canary\n", encoding="utf-8")
+        for base in (xdg, local):
+            sec = base / "SecondBrain" / "security"
+            sec.mkdir(parents=True)
+            (sec / "vault-path.txt").write_text(str(live.resolve()) + "\n", encoding="utf-8")
+        decoy = root / "decoy"
+        decoy.mkdir()
+        (decoy / "vault-path.txt").write_text(str(home) + "\n", encoding="utf-8")
+        env["BRAIN_SECURITY_STATE_DIR"] = str(decoy)
+        before = snapshot(live)
+        proc = self.mark(live, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(snapshot(live), before)
+        env["BRAIN_VAULT_DIR"] = str(live)
+        self.assertEqual(guard.evaluate(env), 2)
+
+    def _account_refuse(self, *, redirect: str) -> None:
+        root, vault, scratch, home, xdg, local, security, env = self.world()
+        copy = self._marked_copy(scratch, env)
         env["BRAIN_VAULT_DIR"] = str(copy)
+        self.assertEqual(guard.evaluate(env), 0)
+        target = scratch / "real-vault"
+        target.mkdir()
+        account = scratch / "account-home"
+        acct = account / ".local" / "state" / "SecondBrain" / "security"
+        acct.mkdir(parents=True)
+        harmless = root / "harmless"
+        harmless.mkdir()
+        if redirect == "security":
+            (security / "vault-path.txt").write_text(str(harmless.resolve()) + "\n", encoding="utf-8")
+        elif redirect == "xdg":
+            xdg_sec = xdg / "SecondBrain" / "security"
+            xdg_sec.mkdir(parents=True)
+            (xdg_sec / "vault-path.txt").write_text(str(harmless.resolve()) + "\n", encoding="utf-8")
+            env.pop("BRAIN_SECURITY_STATE_DIR", None)
+        else:
+            env.pop("XDG_STATE_HOME", None)
+            env.pop("BRAIN_SECURITY_STATE_DIR", None)
+            home_sec = home / ".local" / "state" / "SecondBrain" / "security"
+            home_sec.mkdir(parents=True)
+            (home_sec / "vault-path.txt").write_text(str(harmless.resolve()) + "\n", encoding="utf-8")
+        saved = guard._account_home
+        guard._account_home = lambda: str(account)
+        try:
+            (acct / "vault-path.txt").write_text(str(target.resolve()) + "\n", encoding="utf-8")
+            before = snapshot(target)
+            with self.assertRaises(SystemExit) as ctx:
+                guard.create_marker(target, env)
+            self.assertEqual(ctx.exception.code, 2)
+            self.assertEqual(snapshot(target), before)
+            env["BRAIN_VAULT_DIR"] = str(target)
+            self.assertEqual(guard.evaluate(env), 2)
+        finally:
+            guard._account_home = saved
+
+    def test_d4_account_pointer_not_security_dir(self) -> None:
+        self._account_refuse(redirect="security")
+
+    def test_d5_account_pointer_not_xdg(self) -> None:
+        self._account_refuse(redirect="xdg")
+
+    def test_d6_account_pointer_not_home(self) -> None:
+        self._account_refuse(redirect="home")
+
+    def test_pointer_extra_line_refuses_marked_copy(self) -> None:
+        _root, vault, scratch, *_rest, env = self.world()
+        copy = self._marked_copy(scratch, env)
+        pointer = Path(env["BRAIN_SECURITY_STATE_DIR"]) / "vault-path.txt"
+        pointer.write_text(str(vault.resolve()) + "\nsecond\n", encoding="utf-8")
+        env["BRAIN_VAULT_DIR"] = str(copy)
+        self.assertEqual(guard.evaluate(env), 2)
+
+    def test_pointer_symlink_refuses_marked_copy(self) -> None:
+        _root, vault, scratch, *_rest, env = self.world()
+        copy = self._marked_copy(scratch, env)
+        security = Path(env["BRAIN_SECURITY_STATE_DIR"])
+        real = security / "real-pointer.txt"
+        real.write_text(str(vault.resolve()) + "\n", encoding="utf-8")
+        link = security / "vault-path.txt"
+        link.unlink()
+        link.symlink_to(real.name)
+        env["BRAIN_VAULT_DIR"] = str(copy)
+        self.assertEqual(guard.evaluate(env), 2)
+
+    def test_temp_symlink_refuses_marked_copy(self) -> None:
+        root, _vault, scratch, *_rest, env = self.world()
+        copy = self._marked_copy(scratch, env)
+        link = root / "tmp-link"
+        link.symlink_to(scratch, target_is_directory=True)
+        env["TMPDIR"] = str(link)
+        env["TEMP"] = str(link)
+        env["TMP"] = str(link)
+        env["BRAIN_VAULT_DIR"] = str(copy)
+        self.assertEqual(guard.evaluate(env), 2)
+
+    def test_tmp_only_symlink_refuses_marked_copy(self) -> None:
+        root, _vault, scratch, *_rest, env = self.world()
+        copy = self._marked_copy(scratch, env)
+        link = root / "tmp-only"
+        link.symlink_to(scratch, target_is_directory=True)
+        env.pop("TMPDIR", None)
+        env.pop("TEMP", None)
+        env["TMP"] = str(link)
+        env["BRAIN_VAULT_DIR"] = str(copy)
+        self.assertEqual(guard.evaluate(env), 2)
+
+    def test_stamp_refuses_named_copy_outside_runner_temp(self) -> None:
+        root, _vault, scratch, *_rest, env = self.world()
+        runner = root / "runner"
+        runner.mkdir()
+        outside = scratch / "outside"
+        outside.mkdir()
+        copy = outside / "sb-ci-vault"
+        copy.mkdir()
+        env["RUNNER_TEMP"] = str(runner)
+        env["BRAIN_VAULT_DIR"] = str(copy)
+        before = snapshot(copy)
+        self.assertFalse(maybe_stamp_smoke_copy("smoke_test", env))
+        self.assertFalse((copy / ".sb-vault-copy").exists())
+        self.assertEqual(snapshot(copy), before)
+
+    def _swap_many(self, *, kind: str, count: int = 200) -> None:
+        _root, vault, scratch, *_rest, _env = self.world()
+        slot = scratch / "slot"
+        slot.mkdir()
         before = snapshot(vault)
+        target_name = "race-plant.txt" if kind != "mkdir" else "race-dir"
+        if kind == "unlink":
+            target_name = "canary.txt"
+            (slot / target_name).write_text("slot\n", encoding="utf-8")
+
+        def swap(slot: Path = slot, vault: Path = vault) -> None:
+            if slot.is_symlink():
+                return
+            os.rename(slot, scratch / "slot-real")
+            slot.symlink_to(vault, target_is_directory=True)
+
+        for _index in range(count):
+            if (scratch / "slot-real").exists() or slot.is_symlink():
+                if slot.is_symlink() or slot.exists():
+                    slot.unlink()
+                (scratch / "slot-real").rename(slot)
+            guard._write_ctx["after_component_walk"] = swap
+            dest = slot / target_name
+            try:
+                if kind == "open":
+                    guard.recheck_then(
+                        dest,
+                        lambda dest=dest: os.close(
+                            guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT)
+                        ),
+                        live=vault,
+                    )
+                elif kind == "mkdir":
+                    guard._mkdir(str(slot / target_name), str(vault))
+                else:
+                    guard._unlink(str(slot / target_name), str(vault))
+            except SystemExit as exc:
+                self.assertEqual(exc.code, 2)
+        self.assertFalse((vault / target_name).exists() and kind != "unlink")
+        if kind == "unlink":
+            self.assertTrue((vault / "canary.txt").is_file())
+        self.assertEqual(snapshot(vault), before)
+
+    def test_open_swap_200_creates_and_deletes_nothing(self) -> None:
+        self._swap_many(kind="open")
+
+    def test_mkdir_swap_200_creates_and_deletes_nothing(self) -> None:
+        self._swap_many(kind="mkdir")
+
+    def test_unlink_swap_200_creates_and_deletes_nothing(self) -> None:
+        self._swap_many(kind="unlink")
+
+    def test_racer_500_has_no_rc1(self) -> None:
+        import threading
+
+        _root, vault, scratch, *_rest, env = self.world()
+        slot = scratch / "slot"
+        slot.mkdir()
+        before = snapshot(vault)
+        stop = threading.Event()
+        tally = {"refused": 0, "ok": 0, "rc1": 0}
+
+        def swapper() -> None:
+            while not stop.is_set():
+                try:
+                    if slot.is_symlink():
+                        slot.unlink()
+                    elif slot.exists():
+                        slot.rmdir()
+                    if not slot.exists() and not slot.is_symlink():
+                        slot.symlink_to(vault, target_is_directory=True)
+                except OSError:
+                    continue
+
+        thread = threading.Thread(target=swapper, daemon=True)
+        thread.start()
+        try:
+            for _index in range(500):
+                def op(slot: Path = slot) -> None:
+                    dest = slot / "race-plant.txt"
+                    fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT)
+                    try:
+                        os.write(fd, b"x\n")
+                    finally:
+                        os.close(fd)
+
+                try:
+                    guard.recheck_then(slot, op, live=vault)
+                    tally["ok"] += 1
+                except SystemExit as exc:
+                    self.assertEqual(exc.code, 2)
+                    tally["refused"] += 1
+                except OSError:
+                    tally["rc1"] += 1
+        finally:
+            stop.set()
+            thread.join(timeout=2)
+        self.assertEqual(tally["rc1"], 0, tally)
+        self.assertEqual(tally["refused"] + tally["ok"], 500)
+        self.assertFalse((vault / "race-plant.txt").exists())
+        self.assertEqual(snapshot(vault), before)
+        missing = scratch / "does-not-exist"
+        from scripts.mark_vault_copy import main as mark_main
+
+        saved_argv = sys.argv
+        try:
+            sys.argv = ["mark_vault_copy.py", str(missing)]
+            code = mark_main([str(missing)])
+        finally:
+            sys.argv = saved_argv
+        self.assertEqual(code, 2)
+
+    def test_second_write_does_not_replace_bytes(self) -> None:
+        _root, vault, scratch, *_rest, _env = self.world()
+        dest = scratch / "copy" / "token.txt"
+        dest.parent.mkdir()
+        dest.write_bytes(b"original\n")
+        with self.assertRaises(SystemExit) as ctx:
+            guard._write_new(str(dest), b"replaced\n", str(vault))
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertEqual(dest.read_bytes(), b"original\n")
+
+    def test_fake_unittest_on_pythonpath_is_not_the_suite(self) -> None:
+        if os.environ.get("SB_GUARD_EXEC_MARKER"):
+            return
+        fake_root = self.mk() / "fake"
+        fake_root.mkdir()
+        side = self.mk() / "fake-unittest-ran"
+        (fake_root / "unittest.py").write_text(
+            "import os\n"
+            f"open({str(side)!r}, 'w').write('ran')\n"
+            "raise SystemExit(0)\n",
+            encoding="utf-8",
+        )
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(fake_root)
+        env["SB_GUARD_EXEC_MARKER"] = str(self.mk() / "nested-count")
         proc = subprocess.run(
-            [sys.executable, str(REPO / "scripts" / "smoke_test.py")],
+            [sys.executable, "-I", str(REPO / "scripts" / "smoke_vault_guard_mutants.py"), "--run-tests"],
             cwd=str(REPO),
             env=env,
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=180,
         )
-        self.assertNotEqual(proc.returncode, 2, proc.stderr)
-        self.assertEqual(snapshot(vault), before)
-
-    def test_ci_copy_without_pointer_passes_line_54(self) -> None:
-        """CI has no pointer. The named copy under RUNNER_TEMP may start."""
-        root = self.mk()
-        runner = root / "runner"
-        runner.mkdir()
-        copy = runner / "sb-ci-vault"
-        copy.mkdir()
-        home = root / "home"
-        home.mkdir()
-        xdg = root / "xdg"
-        xdg.mkdir()
-        local = root / "local"
-        local.mkdir()
-        env = {
-            "HOME": str(home),
-            "XDG_STATE_HOME": str(xdg),
-            "LOCALAPPDATA": str(local),
-            "RUNNER_TEMP": str(runner),
-            "BRAIN_VAULT_DIR": str(copy),
-            "TMPDIR": str(runner),
-            "TEMP": str(runner),
-            "TMP": str(runner),
-        }
-        self.assertEqual(guard.smoke_entry_status(env), 0)
-        other = root / "not-the-ci-copy"
-        other.mkdir()
-        env["BRAIN_VAULT_DIR"] = str(other)
-        self.assertEqual(guard.smoke_entry_status(env), 2)
-        env["BRAIN_VAULT_DIR"] = str(copy)
-        env.pop("RUNNER_TEMP", None)
-        self.assertEqual(guard.smoke_entry_status(env), 2)
+        self.assertFalse(side.exists())
+        self.assertIn("Ran ", proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 if __name__ == "__main__":

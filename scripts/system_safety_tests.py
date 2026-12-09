@@ -2562,6 +2562,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "archive_manifest_canary",
             "smoke_test",
             "smoke_vault_guard_tests",
+            "smoke_vault_guard_v3",
             "phase4_product_tests",
             "phase5_god_features_tests",
             "goal2_completion_tests",

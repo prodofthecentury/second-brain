@@ -15,6 +15,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         create_marker(args[0], os.environ)
+    except OSError:
+        print("refused", file=sys.stderr)
+        return 2
     except SystemExit as exc:
         print("refused", file=sys.stderr)
         code = exc.code

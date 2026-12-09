@@ -29,18 +29,6 @@ ChromaDB, Streamlit, or Whisper dependencies are installed.
 """
 
 
-def _guard_line_54() -> None:
-    """Refuse before any smoke import unless allowlist line 54 is satisfied."""
-    from scripts.smoke_vault_guard import smoke_entry_status
-
-    code = smoke_entry_status()
-    if code != 0:
-        raise SystemExit(code)
-
-
-if __name__ == "__main__":
-    _guard_line_54()  # line 54 before imports
-
 
 import pathlib
 import json

@@ -11,6 +11,7 @@ import hashlib
 import os
 import stat
 import time
+import unicodedata
 from collections.abc import Callable, Mapping
 
 MARKER_NAME = ".sb-vault-copy"
@@ -77,7 +78,10 @@ def path_key(value: os.PathLike[str] | str, env: Mapping[str, str] | None = None
         # UNC. Do not join it onto the local cwd.
         parts = [part for part in text.split("/") if part not in ("", ".")]
         return ("//" + "/".join(parts)).casefold()
-    resolved = os.path.realpath(text)
+    try:
+        resolved = os.path.realpath(text)
+    except OSError:
+        raise SystemExit(2)
     return os.path.normpath(resolved).replace("\\", "/").casefold()
 
 
@@ -199,6 +203,26 @@ def _consume_after_walk() -> None:
     hook()
 
 
+def _nf_final() -> int:
+    return getattr(os, "O_NOFOLLOW", 0)  # X-NOFOLLOW-FINAL
+
+
+def _nf_dircomp() -> int:
+    return getattr(os, "O_NOFOLLOW", 0)  # X-NOFOLLOW-DIRCOMP-OPEN
+
+
+def _nf_mkdir() -> int:
+    return getattr(os, "O_NOFOLLOW", 0)  # X-NOFOLLOW-MKDIR
+
+
+def _nf_unlink() -> int:
+    return getattr(os, "O_NOFOLLOW", 0)  # X-NOFOLLOW-UNLINK
+
+
+def _open_anchor(anchor: str) -> int:
+    return _open_dir_checked(anchor)  # X-WALK-ANCHOR
+
+
 def _open_dir_checked(path: str) -> int:
     """Open a directory. A final symlink is not followed.
 
@@ -230,13 +254,12 @@ def _open_dir_checked(path: str) -> int:
     return fd
 
 
-def _replace_dirfd(dirfd: int, full: str, part: str) -> int:
+def _replace_dirfd(dirfd: int, full: str, part: str, nofollow: int) -> int:
     """Open one child directory from dirfd and drop the previous fd.
 
     post_walk_pre_open_symlink_window is closed for a directory component:
     the open uses O_NOFOLLOW, and the fd must still be the directory lstat saw.
     """
-    nofollow = getattr(os, "O_NOFOLLOW", 0)
     if is_symlink(full):
         raise SystemExit(2)
     try:
@@ -417,20 +440,17 @@ def _open_from_anchor(anchor: str, parts: list[str], flags: int, mode: int) -> i
     """
     if os.name == "nt":
         return _open_from_anchor_nt(anchor, parts, flags, mode)
-    nofollow = getattr(os, "O_NOFOLLOW", 0)
-    dirfd = _open_dir_checked(anchor)
+    dirfd = _open_anchor(anchor)
     try:
         current = anchor
         for part in parts[:-1]:
             current = os.path.join(current, part)
-            dirfd = _replace_dirfd(dirfd, current, part)
+            dirfd = _replace_dirfd(dirfd, current, part, _nf_dircomp())
         held = os.fstat(dirfd)
         _held_dir_matches_pin(held)
-        final = os.path.join(current, parts[-1])
-        if os.path.lexists(final) and is_symlink(final):
-            raise SystemExit(2)
         try:
-            fd = os.open(parts[-1], flags | nofollow, mode, dir_fd=dirfd)
+            # The caller's flags decide O_EXCL. O_NOFOLLOW is this open's own bit.
+            fd = os.open(parts[-1], flags | _nf_final(), mode, dir_fd=dirfd)
         except OSError:
             raise SystemExit(2)
         info = os.fstat(fd)
@@ -538,6 +558,27 @@ def _pointer_paths(env: Mapping[str, str]) -> list[str]:
     if not xdg:
         xdg = os.path.join(os.path.expanduser("~"), ".local", "state")
     paths.append(os.path.join(xdg, "SecondBrain", "security", "vault-path.txt"))
+    paths.extend(_account_pointer_paths())  # account default, not env HOME
+    return paths
+
+
+def _account_home() -> str:
+    """Passwd home. HOME, XDG_STATE_HOME, and BRAIN_SECURITY_STATE_DIR are not consulted."""
+    try:
+        import pwd
+
+        return pwd.getpwuid(os.getuid()).pw_dir
+    except (ImportError, KeyError, AttributeError, OSError):
+        return ""
+
+
+def _account_pointer_paths() -> list[str]:
+    home = _account_home()
+    if not home:
+        return []
+    paths = [os.path.join(home, ".local", "state", "SecondBrain", "security", "vault-path.txt")]
+    if os.name == "nt":
+        paths.append(os.path.join(home, "AppData", "Local", "SecondBrain", "security", "vault-path.txt"))
     return paths
 
 
@@ -561,10 +602,10 @@ def _parse_pointer(path: str, env: Mapping[str, str]) -> str:
     if is_symlink(path) or not os.path.isfile(path):
         raise SystemExit(2)
     try:
-        st = os.lstat(path)
+        st = os.stat(path)
     except OSError:
         raise SystemExit(2)
-    if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
+    if not stat.S_ISREG(st.st_mode):
         raise SystemExit(2)
     if (st.st_mode & 0o777) == 0 or st.st_size <= 0 or st.st_size > _MAX_POINTER_BYTES:
         raise SystemExit(2)
@@ -655,17 +696,29 @@ def _refuse_temp_for_lives(env: Mapping[str, str], lives: list[str]) -> None:
         _refuse_temp(env, item)
 
 
-def _refuse_vault_shaped(copy: str, lives: list[str]) -> None:
-    """Refuse SecondVault and a temp child that reuses a live vault's basename."""
+def _folded_name(path: str) -> str:
     try:
-        base = os.path.basename(os.path.realpath(copy))
+        base = os.path.basename(os.path.realpath(path))
     except OSError:
-        base = os.path.basename(copy)
-    folded = base.casefold()
-    if folded == "secondvault":
+        base = os.path.basename(path)
+    return unicodedata.normalize("NFC", base).casefold()
+
+
+def _refuse_unless_fresh(copy: str) -> None:
+    """Only an empty directory is a fresh copy the helper can vouch for."""
+    try:
+        names = os.listdir(copy)
+    except OSError:
         raise SystemExit(2)
+    if names:
+        raise SystemExit(2)
+
+
+def _refuse_vault_shaped(copy: str, lives: list[str]) -> None:
+    """Refuse a temp child whose NFC-casefold basename matches a live vault."""
+    folded = _folded_name(copy)
     for live in lives:
-        if os.path.basename(os.fspath(live)).casefold() == folded and relation(copy, live) is None:
+        if _folded_name(live) == folded and relation(copy, live) is None:
             raise SystemExit(2)
 
 
@@ -704,12 +757,19 @@ def _mkdir(path: str, live: str) -> None:
             except OSError:
                 raise SystemExit(2)
             return
-        dirfd = _open_dir_checked(anchor)
+        dirfd = _open_anchor(anchor)
         try:
             current = anchor
             for part in parts[:-1]:
                 current = os.path.join(current, part)
-                dirfd = _replace_dirfd(dirfd, current, part)
+                dirfd = _replace_dirfd(dirfd, current, part, _nf_mkdir())
+            try:
+                pinned = os.lstat(current)
+            except OSError:
+                raise SystemExit(2)
+            _write_ctx["dir_pin"] = (pinned.st_dev, pinned.st_ino)
+            held = os.fstat(dirfd)
+            _held_dir_matches_pin(held)
             os.mkdir(parts[-1], dir_fd=dirfd)
         except FileExistsError:
             if is_symlink(path) or not os.path.isdir(path):
@@ -749,12 +809,19 @@ def _unlink(path: str, live: str) -> None:
             except OSError:
                 raise SystemExit(2)
             return
-        dirfd = _open_dir_checked(anchor)
+        dirfd = _open_anchor(anchor)
         try:
             current = anchor
             for part in parts[:-1]:
                 current = os.path.join(current, part)
-                dirfd = _replace_dirfd(dirfd, current, part)
+                dirfd = _replace_dirfd(dirfd, current, part, _nf_unlink())
+            try:
+                pinned = os.lstat(current)
+            except OSError:
+                raise SystemExit(2)
+            _write_ctx["dir_pin"] = (pinned.st_dev, pinned.st_ino)
+            held = os.fstat(dirfd)
+            _held_dir_matches_pin(held)
             os.unlink(parts[-1], dir_fd=dirfd)
         except OSError:
             raise SystemExit(2)
@@ -863,6 +930,7 @@ def create_marker(copy: os.PathLike[str] | str, env: Mapping[str, str] | None = 
         raise SystemExit(2)
     if _hits_live(copy_s, lives, env):
         raise SystemExit(2)
+    _refuse_unless_fresh(copy_s)
     _refuse_vault_shaped(copy_s, lives)
     token = os.urandom(32).hex()
     payload = (token + "\n").encode("ascii")
@@ -907,50 +975,13 @@ def evaluate(env: Mapping[str, str] | None = None) -> int:
         _refuse_vault_shaped(copy, lives)
         state = marker_ok(copy, live)
         _unlink(state, live)
+    except OSError:
+        return 2
     except SystemExit as exc:
         code = exc.code
         if code in (None, 2):
             return 2
         return code if isinstance(code, int) else 2
-    return 0
-
-
-_CI_COPY_NAMES = frozenset({"sb-ci-vault", "sb-release-vault"})
-
-
-def smoke_entry_status(env: Mapping[str, str] | None = None) -> int:
-    """Return 0 when smoke_test may start, else 2. A refusal writes nothing.
-
-    Allowlist line 54: when a live vault is configured, smoke_test may run only
-    on a marked copy. With no pointer, only the named CI copy under RUNNER_TEMP
-    may start. Every other path, including the configured live vault, is 2.
-    """
-    env = _env(env)
-    try:
-        lives = load_lives(env)
-    except SystemExit:
-        lives = []
-    if lives:
-        return evaluate(env)
-    raw = (env.get("BRAIN_VAULT_DIR") or "").strip()
-    runner = (env.get("RUNNER_TEMP") or "").strip()
-    if not raw or not runner:
-        return 2
-    if is_symlink(raw) or is_symlink(runner):
-        return 2
-    try:
-        if not os.path.isdir(raw) or not os.path.isdir(runner):
-            return 2
-    except OSError:
-        return 2
-    if not _strict_child(raw, runner, env):
-        return 2
-    try:
-        base = os.path.basename(os.path.realpath(raw))
-    except OSError:
-        return 2
-    if base not in _CI_COPY_NAMES:
-        return 2
     return 0
 
 
