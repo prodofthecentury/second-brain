@@ -82,7 +82,6 @@ jobs:
           uv run --frozen python scripts/make_icons.py
           export BRAIN_VAULT_DIR="${RUNNER_TEMP}/sb-release-vault"
           uv run --frozen second-brain install
-          uv run --frozen python -c 'from scripts.smoke_vault_guard_v3 import mark_disposable_vault; import os; mark_disposable_vault(os.environ["BRAIN_VAULT_DIR"])'
           # Run every suite except desktop_ui_tests (run per-OS in build-* jobs) and wheel_packaging_tests (run after build below):
           # automatically covers doctor, goal4_sync_and_ui_tests, bugfix_1a_regression_tests, parity_1c_tests,
           # vscode_extension_tests, phase6_release_and_stores_tests, and scale_benchmark_1500.

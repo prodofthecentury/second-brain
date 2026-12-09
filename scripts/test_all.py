@@ -353,6 +353,25 @@ def run_suite(
     }
 
 
+def mark_test_fixture_vault(vault: str | os.PathLike[str] | None = None) -> None:
+    """Write the disposable-copy mark into the vault this test run is using.
+
+    The mark is a regular file inside that directory. The runner does not
+    look at CI, RUNNER_TEMP, or the directory name. A vault this runner has
+    not marked stays refused.
+    """
+    raw = os.fspath(vault) if vault is not None else (os.environ.get("BRAIN_VAULT_DIR") or "")
+    raw = raw.strip()
+    if not raw:
+        return
+    root = Path(raw)
+    if not root.is_dir():
+        return
+    from scripts.smoke_vault_guard_v3 import mark_disposable_vault
+
+    mark_disposable_vault(root)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -400,6 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     print("=" * 84)
     print("SECOND BRAIN — UNIFIED PRODUCTION TEST GATE")
     print("=" * 84)
+    mark_test_fixture_vault()
 
     overall_start = time.perf_counter()
     results: list[dict] = []

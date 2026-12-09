@@ -29,7 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 _REFUSAL = "VAULT_GUARD: refused"
 # Filled with the measured count after the suite is counted. The mutant
 # baseline must equal this number, not ">0".
-EXPECTED_BASELINE_TESTS = 63
+EXPECTED_BASELINE_TESTS = 64
 
 
 def smoke_script() -> Path:
@@ -1679,6 +1679,22 @@ class RedTeamRound1Tests(_Case):
             },
         )
         self._refuse_route("ci-unmarked-no-pointer-local", env, roots=[vault])
+
+    def test_test_runner_marks_the_fixture_vault_it_is_given(self) -> None:
+        """The test runner writes the mark. The same vault without that file is refused."""
+        from scripts.test_all import mark_test_fixture_vault
+
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        self._refuse_route("runner-before-mark", env)
+        mark_test_fixture_vault(self.world.copy)
+        self._allow_route("runner-marked-fixture", env, pointer=self.world.vault, copy=self.world.copy)
 
     def test_symlink_loop_tmpdir(self) -> None:
         """A TMPDIR symlink loop refuses with rc 2 and no traceback."""
