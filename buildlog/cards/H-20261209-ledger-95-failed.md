@@ -21,6 +21,3 @@ Re-using #95's L-0076 row (different content, wrong verdict). A STOP logged as i
 
 ## 5. Kill condition
 After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card.
-
-## Addendum (2026-12-09): this PR now also records #94
-Appends L-0077: FAILED / UNVERIFIED `laptop` row for closed PR #94 (Step 1 num_ctx, head 2b5e403a), the Overseer's round-2 (final) FAILED verdict with its red gates in `why` and `measured.command` = `NONE: Overseer FAILED round 2`. Gate for this addendum: `buildlog.py check` prints `77 entries, 0 problems`; L-0077 `prev_hash` = L-0076's hash; `search num_ctx` lists L-0077. No edit to any existing row.
