@@ -629,6 +629,71 @@ def _sympy_references(source: str) -> list[str]:
     return found
 
 
+# Fresh interpreter. The meta_path guard is installed before this file (and therefore
+# before tools/measure_laptop.py) is loaded. stdlib only; JSON on stdout.
+_FRESH_SUBPROCESS_DRIVER = r"""
+import importlib.util
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+class _SympyMetaPath:
+    def __init__(self):
+        self.found = []
+
+    def find_spec(self, fullname, path, target=None):
+        if fullname == "sympy" or fullname.startswith("sympy."):
+            self.found.append(fullname)
+            raise ModuleNotFoundError(fullname)
+        return None
+
+guard = _SympyMetaPath()
+sys.meta_path.insert(0, guard)
+root = Path(sys.argv[1]).resolve()
+test_path = root / "scripts" / "measure_laptop_guard_tests.py"
+spec = importlib.util.spec_from_file_location("measure_laptop_guard_tests_fresh", test_path)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+sys.modules[spec.name] = module
+error = None
+cases_n = 0
+try:
+    spec.loader.exec_module(module)
+    with tempfile.TemporaryDirectory() as tmp:
+        cases = module.generate_vault_copy_refusal_family(Path(tmp) / "natural")
+        cases_n = len(cases)
+        for case in cases:
+            outcome = module._run_family_case(case)
+            expected = module._EXPECTED_REFUSAL[case.relation] if case.must_refuse else "allowed"
+            if outcome != expected:
+                raise AssertionError("%s: %r != %r" % (case.relation, outcome, expected))
+except Exception as exc:
+    error = "%s: %s" % (type(exc).__name__, exc)
+loaded = sorted(name for name in sys.modules if name == "sympy" or name.startswith("sympy."))
+sys.stdout.write(json.dumps({
+    "found": guard.found,
+    "loaded": loaded,
+    "cases": cases_n,
+    "error": error,
+}))
+raise SystemExit(0 if error is None and not guard.found and not loaded else 1)
+"""
+
+
+def _fresh_subprocess_natural_family(root: Path) -> subprocess.CompletedProcess[str]:
+    """Run the natural-mode family in a new interpreter.
+
+    The child installs the meta_path blocker before importing the guard module.
+    """
+    return subprocess.run(
+        [sys.executable, "-c", _FRESH_SUBPROCESS_DRIVER, str(root)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+
+
 # Test oracle: the exact refusal each relation must hit through resolve_vault_copy.
 _EXPECTED_REFUSAL = {
     "equal_live": "Refusing --vault-copy that is the live vault (R2), including via a symlink",
@@ -720,6 +785,16 @@ class VaultCopyRefusalFamilyTests(unittest.TestCase):
         self.assertTrue(_sympy_references("from sympy import S\n"))
         self.assertTrue(_sympy_references("import importlib\nimportlib.import_module('sympy')\n"))
         self.assertEqual(_sympy_references("SYMPY = 'SymPy mode'\nimport os\n"), [])
+
+    def test_fresh_subprocess_natural_family_loads_no_sympy(self) -> None:
+        """meta_path guard is installed before tools.measure_laptop, then the natural family runs."""
+        proc = _fresh_subprocess_natural_family(ROOT)
+        self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["found"], [], "a sympy or sympy.* module was found")
+        self.assertEqual(payload["loaded"], [], "a sympy or sympy.* module was loaded")
+        self.assertIsNone(payload["error"])
+        self.assertGreaterEqual(payload["cases"], 24)
 
 
 if __name__ == "__main__":
