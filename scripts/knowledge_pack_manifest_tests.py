@@ -167,12 +167,205 @@ class LoadPathTests(unittest.TestCase):
             self.assertTrue(kpm.load_and_validate(path))
 
     def test_repo_manifest_absent_or_valid(self):
-        # On master the pilot file is absent; if a later PR lands it, it must validate.
+        # On master the pilot file is absent (G-C: live check skipped); if a later PR lands it, it must validate.
         if not kpm.DEFAULT_MANIFEST.is_file():
-            self.assertEqual(kpm.main([str(kpm.DEFAULT_MANIFEST)]), 0)
-            return
+            self.skipTest(f"{kpm.DEFAULT_MANIFEST} absent")
         errors = kpm.load_and_validate(kpm.DEFAULT_MANIFEST)
         self.assertEqual(errors, [], msg=errors)
+
+
+class CliFailClosedTests(unittest.TestCase):
+    def _quiet_main(self, argv: list[str]) -> int:
+        import contextlib
+        import io
+
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            return kpm.main(argv)
+
+    def test_missing_path_and_directory_exit_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertNotEqual(self._quiet_main([str(Path(tmp) / "missing.json")]), 0)
+            self.assertNotEqual(self._quiet_main([tmp]), 0)
+            sub = Path(tmp) / "sources.json"
+            sub.mkdir()
+            self.assertNotEqual(self._quiet_main([str(sub)]), 0)
+
+    def test_valid_file_exits_zero_and_invalid_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sources.json"
+            path.write_text(json.dumps(_valid_manifest()), encoding="utf-8")
+            self.assertEqual(self._quiet_main([str(path)]), 0)
+            path.write_text("{}", encoding="utf-8")
+            self.assertNotEqual(self._quiet_main([str(path)]), 0)
+
+
+BAD_NAME_FAMILY = (
+    "C:/x",
+    "C:\\x",
+    "C:/",
+    "C:\\",
+    "c:",
+    "\\\\server\\share",
+    "\\\\server\\share\\x",
+    "//server/share",
+    "//server/share/x",
+    "../../x",
+    "../x",
+    "org/../x",
+    "org/..",
+    "./x",
+    "org/.",
+    "/org/name",
+    "org/name/",
+    "org//name",
+    "org\\name",
+    "org/na\\me",
+    "org/name\x00",
+)
+
+
+class DatasetNameFamilyTests(unittest.TestCase):
+    MUST_NOT_FIRE = (
+        "sub/name",
+        "org/a..b",
+        "a..b/name",
+        "x.y/name",
+        "org/x.y",
+        "common-pile/stackexchange",
+        "common-pile/libretexts_filtered",
+        "wikimedia/wikipedia",
+        "A-b/c_d.e",
+    )
+
+    def _with_dataset(self, value: str, where: str) -> dict:
+        m = _valid_manifest()
+        if where == "source":
+            m["sources"][0]["dataset"] = value
+        else:
+            m["deferred"][0]["dataset"] = value
+        return m
+
+    def test_absolute_drive_unc_and_traversal_rejected(self):
+        for where in ("source", "deferred"):
+            for bad in BAD_NAME_FAMILY:
+                errors = kpm.validate_manifest(self._with_dataset(bad, where))
+                self.assertTrue(errors, msg=f"{where} dataset {bad!r} unexpectedly validated")
+
+    def test_generated_bad_dataset_variants_rejected(self):
+        rng = random.Random(23)
+        segs = ["org", "name", "a.b", "a..b", "x-y"]
+        for i in range(60):
+            a, b = rng.choice(segs), rng.choice(segs)
+            kind = i % 6
+            if kind == 0:
+                bad = f"{a}/../{b}"
+            elif kind == 1:
+                bad = f"{rng.choice('CDZ')}:/{a}/{b}"
+            elif kind == 2:
+                bad = f"\\\\{a}\\{b}"
+            elif kind == 3:
+                bad = f"//{a}/{b}"
+            elif kind == 4:
+                bad = f"{a}\\{b}"
+            else:
+                bad = f"/{a}/{b}"
+            for where in ("source", "deferred"):
+                errors = kpm.validate_manifest(self._with_dataset(bad, where))
+                self.assertTrue(errors, msg=f"generated {where} dataset {bad!r} unexpectedly validated")
+
+    def test_plain_relative_names_still_pass(self):
+        for where in ("source", "deferred"):
+            for good in self.MUST_NOT_FIRE:
+                self.assertEqual(kpm.validate_manifest(self._with_dataset(good, where)), [], msg=f"{where} {good!r}")
+
+
+class FilePathFamilyTests(unittest.TestCase):
+    MUST_NOT_FIRE = (
+        "a..b/c.jsonl.gz",
+        "x.y/z.parquet",
+        "sub/name/file.json.gz",
+        "libretexts-0000.json.gz",
+        "electronics.stackexchange.com/documents/00000_se.jsonl.gz",
+    )
+
+    def _with_path(self, value: str) -> dict:
+        m = _valid_manifest()
+        m["sources"][0]["files"][0]["path"] = value
+        return m
+
+    def test_absolute_drive_unc_and_traversal_rejected(self):
+        for bad in BAD_NAME_FAMILY + ("a\\..\\b.gz", "..\\b.gz", "C:file.gz"):
+            self.assertTrue(kpm.validate_manifest(self._with_path(bad)), msg=f"file path {bad!r} unexpectedly validated")
+
+    def test_plain_relative_paths_still_pass(self):
+        for good in self.MUST_NOT_FIRE:
+            self.assertEqual(kpm.validate_manifest(self._with_path(good)), [], msg=good)
+
+
+class PerSourceQuarantineTests(unittest.TestCase):
+    def test_per_source_trust_and_review_status_must_match_quarantine_pins(self):
+        bad_values = ("verified", "accepted", "supported", "likely", "", None, 1, ["quarantined"], "Quarantined", "supported-max ")
+        for key in ("trust", "review_status"):
+            for bad in bad_values:
+                m = _valid_manifest()
+                m["sources"][1][key] = bad
+                self.assertTrue(kpm.validate_manifest(m), msg=f"per-source {key}={bad!r} unexpectedly validated")
+
+    def test_per_source_pins_absent_or_matching_still_pass(self):
+        m = _valid_manifest()
+        self.assertEqual(kpm.validate_manifest(m), [])
+        m["sources"][0]["trust"] = "supported-max"
+        m["sources"][0]["review_status"] = "quarantined"
+        self.assertEqual(kpm.validate_manifest(m), [])
+
+
+class DuplicateKeyTests(unittest.TestCase):
+    def _load_text(self, text: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sources.json"
+            path.write_text(text, encoding="utf-8")
+            return kpm.load_and_validate(path)
+
+    def _inject_duplicate(self, obj_path: tuple, key: str, first_value: object) -> str:
+        """Serialise the valid manifest with `key` repeated in the object at obj_path; the later value is the valid one."""
+        m = _valid_manifest()
+        target = m
+        for step in obj_path:
+            target = target[step]
+        marker = "__dup_marker__"
+        items = list(target.items())
+        target.clear()
+        target[marker] = None
+        target.update(items)
+        text = json.dumps(m)
+        return text.replace(f'"{marker}": null', f"{json.dumps(key)}: {json.dumps(first_value)}")
+
+    def test_duplicate_keys_rejected_at_any_depth(self):
+        cases = [
+            ((), "trust", "verified"),
+            ((), "review_status", "verified"),
+            ((), "schema", "other/v0"),
+            (("chunking",), "min_doc_chars", 0),
+            (("sources", 0), "trust", "verified"),
+            (("sources", 0), "dataset", "../../x"),
+            (("sources", 0, "files", 0), "sha256", "abc"),
+            (("deferred", 0), "reason", ""),
+        ]
+        for obj_path, key, first in cases:
+            text = self._inject_duplicate(obj_path, key, first)
+            errors = self._load_text(text)
+            self.assertTrue(errors, msg=f"duplicate {key!r} at {obj_path} unexpectedly validated")
+
+    def test_duplicate_with_identical_value_rejected(self):
+        text = self._inject_duplicate((), "trust", "supported-max")
+        self.assertTrue(self._load_text(text))
+
+    def test_same_key_in_sibling_objects_is_not_a_duplicate(self):
+        m = _valid_manifest()
+        m["sources"][0]["files"].append(
+            {"path": "other/doc.jsonl.gz", "size": 5, "sha256": "b" * 64}
+        )
+        self.assertEqual(self._load_text(json.dumps(m)), [])
 
 
 if __name__ == "__main__":

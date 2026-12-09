@@ -1,0 +1,81 @@
+Fail-first run (red-team round 1, PR #91). Tests at the tests-only commit on top of code c6b04362 (validator unchanged).
+command: python3 -m unittest scripts.knowledge_pack_manifest_tests -v
+machine: box (Linux, Python 3.12.3)
+
+test_missing_path_and_directory_exit_nonzero (scripts.knowledge_pack_manifest_tests.CliFailClosedTests.test_missing_path_and_directory_exit_nonzero) ... FAIL
+test_valid_file_exits_zero_and_invalid_nonzero (scripts.knowledge_pack_manifest_tests.CliFailClosedTests.test_valid_file_exits_zero_and_invalid_nonzero) ... ok
+test_absolute_drive_unc_and_traversal_rejected (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_absolute_drive_unc_and_traversal_rejected) ... FAIL
+test_generated_bad_dataset_variants_rejected (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_generated_bad_dataset_variants_rejected) ... FAIL
+test_plain_relative_names_still_pass (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_plain_relative_names_still_pass) ... ok
+test_duplicate_keys_rejected_at_any_depth (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_duplicate_keys_rejected_at_any_depth) ... FAIL
+test_duplicate_with_identical_value_rejected (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_duplicate_with_identical_value_rejected) ... FAIL
+test_same_key_in_sibling_objects_is_not_a_duplicate (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_same_key_in_sibling_objects_is_not_a_duplicate) ... ok
+test_absolute_drive_unc_and_traversal_rejected (scripts.knowledge_pack_manifest_tests.FilePathFamilyTests.test_absolute_drive_unc_and_traversal_rejected) ... FAIL
+test_plain_relative_paths_still_pass (scripts.knowledge_pack_manifest_tests.FilePathFamilyTests.test_plain_relative_paths_still_pass) ... ok
+test_generated_must_not_pass_neighbours (scripts.knowledge_pack_manifest_tests.InvalidManifestFamilyTests.test_generated_must_not_pass_neighbours) ... ok
+test_load_valid_and_invalid_json_file (scripts.knowledge_pack_manifest_tests.LoadPathTests.test_load_valid_and_invalid_json_file) ... ok
+test_repo_manifest_absent_or_valid (scripts.knowledge_pack_manifest_tests.LoadPathTests.test_repo_manifest_absent_or_valid) ... skipped '/agent/repos/second-brain/knowledge-packs/sources.json absent'
+test_per_source_pins_absent_or_matching_still_pass (scripts.knowledge_pack_manifest_tests.PerSourceQuarantineTests.test_per_source_pins_absent_or_matching_still_pass) ... ok
+test_per_source_trust_and_review_status_must_match_quarantine_pins (scripts.knowledge_pack_manifest_tests.PerSourceQuarantineTests.test_per_source_trust_and_review_status_must_match_quarantine_pins) ... FAIL
+test_canonical_fixture_and_generated_valid_neighbours (scripts.knowledge_pack_manifest_tests.ValidManifestFamilyTests.test_canonical_fixture_and_generated_valid_neighbours) ... ok
+
+======================================================================
+FAIL: test_missing_path_and_directory_exit_nonzero (scripts.knowledge_pack_manifest_tests.CliFailClosedTests.test_missing_path_and_directory_exit_nonzero)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/knowledge_pack_manifest_tests.py", line 187, in test_missing_path_and_directory_exit_nonzero
+    self.assertNotEqual(self._quiet_main([str(Path(tmp) / "missing.json")]), 0)
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_absolute_drive_unc_and_traversal_rejected (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_absolute_drive_unc_and_traversal_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/knowledge_pack_manifest_tests.py", line 252, in test_absolute_drive_unc_and_traversal_rejected
+    self.assertTrue(errors, msg=f"{where} dataset {bad!r} unexpectedly validated")
+AssertionError: [] is not true : source dataset 'C:/x' unexpectedly validated
+
+======================================================================
+FAIL: test_generated_bad_dataset_variants_rejected (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_generated_bad_dataset_variants_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/knowledge_pack_manifest_tests.py", line 274, in test_generated_bad_dataset_variants_rejected
+    self.assertTrue(errors, msg=f"generated {where} dataset {bad!r} unexpectedly validated")
+AssertionError: [] is not true : generated source dataset 'a.b/../org' unexpectedly validated
+
+======================================================================
+FAIL: test_duplicate_keys_rejected_at_any_depth (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_duplicate_keys_rejected_at_any_depth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/knowledge_pack_manifest_tests.py", line 357, in test_duplicate_keys_rejected_at_any_depth
+    self.assertTrue(errors, msg=f"duplicate {key!r} at {obj_path} unexpectedly validated")
+AssertionError: [] is not true : duplicate 'trust' at () unexpectedly validated
+
+======================================================================
+FAIL: test_duplicate_with_identical_value_rejected (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_duplicate_with_identical_value_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/knowledge_pack_manifest_tests.py", line 361, in test_duplicate_with_identical_value_rejected
+    self.assertTrue(self._load_text(text))
+AssertionError: [] is not true
+
+======================================================================
+FAIL: test_absolute_drive_unc_and_traversal_rejected (scripts.knowledge_pack_manifest_tests.FilePathFamilyTests.test_absolute_drive_unc_and_traversal_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/knowledge_pack_manifest_tests.py", line 298, in test_absolute_drive_unc_and_traversal_rejected
+    self.assertTrue(kpm.validate_manifest(self._with_path(bad)), msg=f"file path {bad!r} unexpectedly validated")
+AssertionError: [] is not true : file path 'C:/x' unexpectedly validated
+
+======================================================================
+FAIL: test_per_source_trust_and_review_status_must_match_quarantine_pins (scripts.knowledge_pack_manifest_tests.PerSourceQuarantineTests.test_per_source_trust_and_review_status_must_match_quarantine_pins)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/knowledge_pack_manifest_tests.py", line 312, in test_per_source_trust_and_review_status_must_match_quarantine_pins
+    self.assertTrue(kpm.validate_manifest(m), msg=f"per-source {key}={bad!r} unexpectedly validated")
+AssertionError: [] is not true : per-source trust='verified' unexpectedly validated
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.007s
+
+FAILED (failures=7, skipped=1)
