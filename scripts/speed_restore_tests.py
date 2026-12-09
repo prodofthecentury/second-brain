@@ -56,6 +56,30 @@ class OllamaEndpointTests(unittest.TestCase):
             self.assertIsNone(resolved_ollama_base_url()[0])
 
 
+try:
+    import ollama as _ollama  # noqa: F401
+
+    _HAS_OLLAMA = True
+except ImportError:
+    _HAS_OLLAMA = False
+
+
+def _run_default_stream_and_json(model: str) -> list:
+    """Call the default stream and json paths once each against a fake ollama.Client; return chat kwargs."""
+    from scripts.streaming_chat import default_json_fn, default_stream_fn
+
+    fake_client = MagicMock()
+    fake_client.chat.side_effect = [
+        iter([{"message": {"content": "ok"}}]),
+        {"message": {"content": "{}"}},
+    ]
+    with patch("ollama.Client", return_value=fake_client):
+        list(default_stream_fn("http://127.0.0.1:11434")("hi", model))
+        default_json_fn("http://127.0.0.1:11434")("hi", model, {"type": "object"})
+    assert fake_client.chat.call_count == 2, fake_client.chat.call_count
+    return [c.kwargs for c in fake_client.chat.call_args_list]
+
+
 class StreamingChatRuntimeOptionsTests(unittest.TestCase):
     """PLAN Step 1 leftover: default chat paths must send hardware-scaled num_ctx."""
 
@@ -74,7 +98,7 @@ class StreamingChatRuntimeOptionsTests(unittest.TestCase):
             hw = detect_hardware_profile(use_cache=True)
         except Exception:
             hw = None
-        expected = recommended_ollama_runtime_options(hw)
+        expected = recommended_ollama_runtime_options(hw, model_name="hermes3:3b")
         fake_client = MagicMock()
         fake_client.chat.side_effect = [
             iter([{"message": {"content": "ok"}}]),
@@ -109,6 +133,60 @@ class StreamingChatRuntimeOptionsTests(unittest.TestCase):
         self.assertEqual(options["num_predict"], 512)
         self.assertEqual(options["num_ctx"], 2048)
         self.assertIn("num_thread", options)
+
+    def test_model_name_reaches_runtime_options_on_stream_and_json(self) -> None:
+        from scripts import hardware_profile
+
+        models = ("hermes3:3b", "hermes3:3b-iq3_s", "hermes3:3b-q4_k_m", "qwen3:4b-iq2_xs")
+        for model in models:
+            with patch(
+                "scripts.streaming_chat.recommended_ollama_runtime_options",
+                wraps=hardware_profile.recommended_ollama_runtime_options,
+            ) as spy:
+                _run_default_stream_and_json(model)
+            self.assertEqual(spy.call_count, 2, msg=model)
+            for call in spy.call_args_list:
+                self.assertEqual(call.kwargs.get("model_name"), model)
+
+    def test_compact_iquant_model_gets_larger_num_ctx_on_both_paths(self) -> None:
+        """16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not."""
+        from types import SimpleNamespace
+
+        profile = SimpleNamespace(total_ram_gib=16.0, available_ram_gib=2.0, vram_gib=0.0, gpu_backend="cpu")
+        expected = {
+            "hermes3:3b": 4096,
+            "hermes3:3b-q4_k_m": 4096,
+            "hermes3:3b-iq3_s": 8192,
+            "qwen3:4b-iq2_xs": 8192,
+        }
+        for model, num_ctx in expected.items():
+            with patch("scripts.streaming_chat.detect_hardware_profile", return_value=profile):
+                stream_kwargs, json_kwargs = _run_default_stream_and_json(model)
+            self.assertEqual(stream_kwargs["options"]["num_ctx"], num_ctx, msg=f"stream {model}")
+            self.assertEqual(json_kwargs["options"]["num_ctx"], num_ctx, msg=f"json {model}")
+
+
+class StreamingChatWithoutOllamaTests(unittest.TestCase):
+    def test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked(self) -> None:
+        import subprocess
+        import sys
+
+        code = (
+            "import sys, unittest\n"
+            "sys.modules['ollama'] = None\n"
+            "from scripts import speed_restore_tests as t\n"
+            "suite = unittest.defaultTestLoader.loadTestsFromTestCase(t.StreamingChatRuntimeOptionsTests)\n"
+            "r = unittest.TextTestRunner(stream=sys.stderr, verbosity=2).run(suite)\n"
+            "print('RESULT', r.testsRun, len(r.errors), len(r.failures), len(r.skipped))\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code], cwd=str(ROOT), capture_output=True, text=True, timeout=120
+        )
+        result_lines = [line for line in proc.stdout.splitlines() if line.startswith("RESULT ")]
+        self.assertTrue(result_lines, msg=proc.stdout + proc.stderr)
+        _, run, errors, failures, skipped = result_lines[-1].split()
+        self.assertEqual((errors, failures), ("0", "0"), msg=proc.stderr)
+        self.assertGreaterEqual(int(skipped), 1, msg=proc.stderr)
 
 
 class EmbeddingCacheTests(unittest.TestCase):
