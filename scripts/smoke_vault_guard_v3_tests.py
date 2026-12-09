@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -28,7 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 _REFUSAL = "VAULT_GUARD: refused"
 # Filled with the measured count after the suite is counted. The mutant
 # baseline must equal this number, not ">0".
-EXPECTED_BASELINE_TESTS = 55
+EXPECTED_BASELINE_TESTS = 63
 
 
 def smoke_script() -> Path:
@@ -1660,6 +1661,242 @@ class ScratchPlacementTests(_Case):
         self.assertIsNotNone(chosen)
         self.assertFalse(_inside(self.world.vault, Path(str(chosen))))
         self.assertEqual(_write_names(before, _fingerprint(self.world.vault)), [])
+
+
+_DISPOSABLE_MARK = "disposable-copy.mark"
+_DISPOSABLE_MARK_BYTES = b"disposable-copy\n"
+_LOCK_PATHS = [".sidecar", ".sidecar/vector-rebuild.lock"]
+
+
+class RedTeamRound1Tests(_Case):
+    def _drop_default_pointer(self) -> None:
+        pointer = self.world.security / "vault-path.txt"
+        if pointer.exists() or pointer.is_symlink():
+            pointer.unlink()
+
+    def _plant_pointer(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_decoy_home_moved(self) -> None:
+        """A HOME pointer aimed at a copy does not make an unmarked vault safe."""
+        self._drop_default_pointer()
+        home_pointer = self.world.home / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt"
+        self._plant_pointer(home_pointer, str(self.world.copy) + "\n")
+        isolated = self.world.root / "isolated-security"
+        isolated.mkdir()
+        env = self.world.env(
+            vault_dir=str(self.world.vault),
+            extra={
+                "BRAIN_SECURITY_STATE_DIR": str(isolated),
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        self._refuse_route("decoy-home-moved", env, roots=[self.world.vault])
+
+    def test_decoy_pointer_real_vault(self) -> None:
+        """A pointer that names a different directory does not bless an unmarked vault."""
+        self._drop_default_pointer()
+        self._plant_pointer(self.world.security / "vault-path.txt", str(self.world.copy) + "\n")
+        env = self.world.env(
+            vault_dir=str(self.world.vault),
+            extra={
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        self._refuse_route("decoy-pointer-real-vault", env, roots=[self.world.vault])
+
+    def test_ci_pointer_vault_local(self) -> None:
+        """RUNNER_TEMP and the name sb-ci-vault do not unlock a pointer vault."""
+        runner = self.world.root / "runner-temp"
+        runner.mkdir()
+        vault = runner / "sb-ci-vault"
+        vault.mkdir()
+        (vault / "marker.txt").write_text("marker\n", encoding="utf-8")
+        self._drop_default_pointer()
+        self._plant_pointer(self.world.security / "vault-path.txt", str(vault) + "\n")
+        env = self.world.env(
+            vault_dir=str(vault),
+            extra={
+                "RUNNER_TEMP": str(runner),
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        self._refuse_route("ci-pointer-vault-local", env, roots=[vault])
+
+    def test_ci_unmarked_no_pointer_local(self) -> None:
+        """The same CI-shaped env with no pointer still refuses an unmarked directory."""
+        runner = self.world.root / "runner-temp"
+        runner.mkdir()
+        vault = runner / "sb-ci-vault"
+        vault.mkdir()
+        (vault / "marker.txt").write_text("marker\n", encoding="utf-8")
+        self._drop_default_pointer()
+        env = self.world.env(
+            vault_dir=str(vault),
+            extra={
+                "RUNNER_TEMP": str(runner),
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        self._refuse_route("ci-unmarked-no-pointer-local", env, roots=[vault])
+
+    def test_symlink_loop_tmpdir(self) -> None:
+        """A TMPDIR symlink loop refuses with rc 2 and no traceback."""
+        first = self.world.root / "loop-a"
+        second = self.world.root / "loop-b"
+        try:
+            first.symlink_to(second)
+            second.symlink_to(first)
+        except OSError as exc:
+            self.skipTest("symlink unavailable, so a loop cannot be built: " + str(exc))
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(first), "TEMP": str(first), "TMP": str(first)},
+        )
+        before = tree_listing(self.world.vault)
+        completed = self._run([sys.executable, str(smoke_script())], env, 30)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn(_REFUSAL, completed.stderr)
+        self.assertNotIn("Traceback", completed.stderr)
+        self.assertNotIn(str(first), completed.stderr)
+        self.assertEqual(tree_listing(self.world.vault), before)
+
+    def test_symlink_loop_vaultdir(self) -> None:
+        """A BRAIN_VAULT_DIR symlink loop refuses with rc 2 and no traceback."""
+        first = self.world.root / "vault-loop-a"
+        second = self.world.root / "vault-loop-b"
+        try:
+            first.symlink_to(second)
+            second.symlink_to(first)
+        except OSError as exc:
+            self.skipTest("symlink unavailable, so a loop cannot be built: " + str(exc))
+        env = self.world.env(
+            vault_dir=str(first),
+            extra={
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        before = tree_listing(self.world.vault)
+        completed = self._run([sys.executable, str(smoke_script())], env, 30)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn(_REFUSAL, completed.stderr)
+        self.assertNotIn("Traceback", completed.stderr)
+        self.assertNotIn(str(first), completed.stderr)
+        self.assertEqual(tree_listing(self.world.vault), before)
+
+    def test_case_spelling_vault_and_vault_upper(self) -> None:
+        """vault and VAULT are one directory on a case-insensitive volume."""
+        parent = self.world.root / "spell"
+        parent.mkdir()
+        probe = parent / "Aa"
+        probe.mkdir()
+        folds = (parent / "aa").exists()
+        probe.rmdir()
+        if not folds:
+            self.skipTest(
+                f"case-sensitive volume on {sys.platform}: vault and VAULT are different directories"
+            )
+        vault = parent / "vault"
+        vault.mkdir()
+        (vault / "marker.txt").write_text("marker\n", encoding="utf-8")
+        other = parent / "VAULT"
+        self.assertTrue(other.exists())
+        self.assertEqual((other / "marker.txt").read_text(encoding="utf-8"), "marker\n")
+        vault_stat = vault.stat()
+        other_stat = other.stat()
+        self.assertEqual((vault_stat.st_dev, vault_stat.st_ino), (other_stat.st_dev, other_stat.st_ino))
+        self._drop_default_pointer()
+        self._plant_pointer(self.world.security / "vault-path.txt", str(vault) + "\n")
+        before = tree_listing(vault)
+        env = self.world.env(
+            vault_dir=str(other),
+            extra={
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        self._refuse_route("case-spelling-vaultdir", env, roots=[vault])
+        env_temp = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(other), "TEMP": str(other), "TMP": str(other)},
+        )
+        self._refuse_route("case-spelling-tmpdir", env_temp, roots=[vault])
+        self.assertEqual(tree_listing(vault), before)
+
+    def test_tmpdir_symlink_flip_writes_nothing_in_the_pointer_vault(self) -> None:
+        """Flipping TMPDIR between scratch and the pointer vault writes 0 vault paths."""
+        link = self.world.root / "flip-temp"
+        try:
+            link.symlink_to(self.world.scratch, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest("symlink unavailable, so the temp flip cannot be built: " + str(exc))
+        mark = self.world.copy / _DISPOSABLE_MARK
+        mark.write_bytes(_DISPOSABLE_MARK_BYTES)
+        stop = threading.Event()
+
+        def point(target: Path) -> None:
+            nxt = self.world.root / "flip-temp-next"
+            if nxt.is_symlink() or nxt.exists():
+                nxt.unlink()
+            nxt.symlink_to(target, target_is_directory=True)
+            os.replace(nxt, link)
+
+        def flip() -> None:
+            targets = (self.world.scratch, self.world.notes)
+            index = 0
+            while not stop.is_set():
+                point(targets[index % 2])
+                index += 1
+
+        flipper = threading.Thread(target=flip, daemon=True)
+        flipper.start()
+        before = tree_listing(self.world.vault)
+        codes: list[int] = []
+        lock = threading.Lock()
+
+        def one_run() -> None:
+            env = self.world.env(
+                vault_dir=str(self.world.copy),
+                extra={"TMPDIR": str(link), "TEMP": str(link), "TMP": str(link)},
+            )
+            completed = self._run([sys.executable, str(smoke_script())], env, 60)
+            with lock:
+                codes.append(completed.returncode)
+
+        workers = []
+        try:
+            for _ in range(8):
+                thread = threading.Thread(target=lambda: [one_run() for _ in range(25)])
+                workers.append(thread)
+                thread.start()
+            for thread in workers:
+                thread.join()
+        finally:
+            stop.set()
+            flipper.join(timeout=5)
+        after = tree_listing(self.world.vault)
+        rc2 = sum(1 for code in codes if code == 2)
+        rc0 = sum(1 for code in codes if code == 0)
+        other = [code for code in codes if code not in (0, 2)]
+        print(
+            f"RACE runs={len(codes)} workers=8 rc2={rc2} rc0={rc0} rc_other={other} vault_listing_identical={before == after}",
+            flush=True,
+        )
+        self.assertEqual(other, [])
+        self.assertEqual(before, after)
+        self.assertEqual(len(codes), 200)
 
 
 def _mutate_411(source: str) -> str:
