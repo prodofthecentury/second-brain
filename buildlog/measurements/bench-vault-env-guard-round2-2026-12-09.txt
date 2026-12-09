@@ -1,0 +1,79 @@
+# bench-vault-env-guard round 2 (UNVERIFIED, author only)
+# card: buildlog/cards/H-20261209-bench-scripts-fail-closed.md byte-identical to 23ddb1d
+# code commit: 156f04acf2434022f168633144e732f9faf90cc0
+# merge: d79edb24f51c1bcbb8a8cc863aafa745096f1e21 (second parent origin/master aedc3df, which contains 74a5bb5)
+# git diff 156f04a d79edb2 -- scripts  was empty, so these script results apply to both
+# box: Linux 6.18.67+, Python 3.12.3, strace 6.8
+# interpreter: a venv that already had chromadb and ollama (neighbour cases import them)
+# decoys only. Paths below are the test's temp HOME, written as <decoy-home>
+
+## (1) Windows CI cause, confirmed from the job log
+command: gh job log 148116062020 (run 48249490412), windows-latest, Python 3.11
+suite bench_vault_env_guard, test_refusal_touches_no_vault_path_under_strace
+result: the case was not skipped. Every subtest raised
+  FileNotFoundError: [Errno 2] No such file or directory: ...\strace-<script>-<form>.log
+  at bench_vault_env_guard_tests.py line 143 (read of the strace -o log).
+The log does not print the strace binary path or the word Cygwin. The failure
+is the missing -o file after shutil.which("strace") had already let the case run.
+That is the Git-for-Windows Cygwin strace.exe on PATH. The round-2 test runs the
+case only when sys.platform startswith linux AND a probe `strace -o` log exists
+and is non-empty; otherwise skipTest. The importtime refuse check is not skipped.
+
+## unmutated suite (current str.strip() guard; no production-script edit)
+command: python -m unittest -v scripts/bench_vault_env_guard_tests.py
+result: Ran 4 tests in 8.833s OK
+  refuse family includes U+00A0, U+2003, U+3000 (str.strip() == "")
+  19 values (unset, empty, 6 ASCII, 3 unicode, 8 seeded) x 2 scripts x 2 forms = 76
+  neighbours 12, plain import 2, strace zero-touch 12
+  strace forbidden list adds <decoy-home>/.second_brain*, the pointer file
+  vault-path.txt, and <decoy-home>/AppData/Roaming and AppData/Local
+
+## (2a) ascii-only-strip mutant FAILS the new unicode cases
+ASCII-only strip is .strip(" \t\n\r\x0b\x0c"). Direct runs, both forms:
+  evaluate_retrieval path/module U+00A0 U+2003 U+3000: rc=2, refusal message absent
+  speed_benchmark path/module U+00A0 U+2003 U+3000: rc=0, refusal message absent
+unittest of the refuse family against that mutant: 6 failures per script
+(3 code points x 2 forms). ASCII blanks still refuse, so only the new values kill it.
+
+## (2b) pointer-before-refuse mutant FAILS the strace zero-touch test
+The mutant opens, before the refusal:
+  ~/.second_brain/vault-path.txt
+  ~/AppData/Roaming/SecondBrain/security/vault-path.txt
+  ~/AppData/Local/SecondBrain/security/vault-path.txt
+Unset, empty and one ASCII space, both forms, evaluate_retrieval: 6 failures.
+Hits named under the decoy HOME:
+  <decoy-home>/.second_brain
+  <decoy-home>/.second_brain/vault-path.txt
+  <decoy-home>/AppData/Roaming
+  <decoy-home>/AppData/Roaming/SecondBrain/security/vault-path.txt
+  <decoy-home>/AppData/Local
+  <decoy-home>/AppData/Local/SecondBrain/security/vault-path.txt
+  <decoy-home>/.second_brain*
+speed_benchmark: the same test, 6 failures.
+
+## G5 mutant runner
+command: python scripts/bench_vault_env_guard_mutants.py
+  (strace on PATH; 07:55:45Z-07:58:22Z)
+  baseline: pass
+  12 mutants x 2 scripts = 24, killed 24, survived 0, exit 0
+  includes ascii-only-strip killed and pointer-before-refuse killed
+command: PATH=<venv-bin-only> python scripts/bench_vault_env_guard_mutants.py
+  (strace hidden; 07:58:26Z-08:00:55Z)
+  baseline: pass
+  killed 22, survived 2, exit 1
+  survivors: pointer-before-refuse on both scripts
+  ascii-only-strip still killed (the refuse family does not need strace)
+The pointer mutant is killed only by the strace case. Where that case is
+skipped, this runner does not kill it.
+
+## U+200B is not blank (observed, not a gate, no code change)
+str.strip() and an ASCII-only strip both keep U+200B. isspace() is false.
+Unmutated guard, both forms:
+  evaluate_retrieval: rc=2, refusal message absent (its later path, not the guard)
+  speed_benchmark: rc=0, refusal message absent
+Not added to the refuse family.
+
+## line count
+git diff --numstat origin/master -- scripts/  -> 298 insertions, 0 deletions
+(card gate is at most 300 changed code/test lines)
+test_all was not re-run on this sha.
