@@ -2,7 +2,7 @@
 # requires-python = ">=3.11,<3.14"
 # dependencies = []
 # ///
-"""Smoke vault guard tests (card H-20261209-smoke-vault-guard-v2, Update B).
+"""Smoke vault guard tests (buildlog/cards/H-20261209-smoke-vault-guard-v2-update-b.md).
 
 Every vault here is a fresh folder. "Real vault" stand-ins live in a throwaway
 folder under the home directory (outside the temp root) that the test creates

@@ -7,7 +7,7 @@ folder directly under the resolved temp root, pins its realpath and
 ``st_dev``/``st_ino``, and exports that realpath as ``BRAIN_VAULT_DIR``.
 ``verify_pinned`` re-checks the pin before each use and before removal.
 
-Card: buildlog/cards/H-20261209-smoke-vault-guard-v2.md (Update B).
+Card: buildlog/cards/H-20261209-smoke-vault-guard-v2.md plus buildlog/cards/H-20261209-smoke-vault-guard-v2-update-b.md.
 """
 from __future__ import annotations
 
