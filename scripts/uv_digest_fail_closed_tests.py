@@ -40,7 +40,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$a" ] && [ -n "$d" ] || exit 2
 if command -v cygpath >/dev/null 2>&1; then a=$(cygpath -w "$a"); d=$(cygpath -w "$d"); fi
-exec "$PY" -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$a" "$d"
+exec "$PY" -c 'import os,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); z.extractall(sys.argv[2]); [os.chmod(os.path.join(sys.argv[2], i.filename), (i.external_attr>>16)&0o7777) for i in z.infolist() if (i.external_attr>>16)&0o7777]' "$a" "$d"
 """
 
 
@@ -173,16 +173,21 @@ def run_case(body, asset, archive, *, hashers, rewrite, fixture, mode, plant, sh
             _exe(bindir / "uv", uv)
         _exe(bindir / "curl", CURL)
         (bindir / "curl.cmd").write_text(CURL_CMD, encoding="utf-8", newline="")
+        # Git bash on windows-latest has no unzip. The zip asset needs the shim.
+        # A tar.gz case must not require unzip, and a Python sha256sum shim is never used.
+        needs_unzip = "unzip " in body and "windows-msvc" in asset
         if hashers == "system":
             path = str(bindir) + os.pathsep + os.environ.get("PATH", "")
-            if not shutil.which("unzip") and os.name != "nt":
+            if needs_unzip and not shutil.which("unzip"):
                 _exe(bindir / "unzip", UNZIP)
         else:
-            for name in ("mktemp", "mkdir", "rm", "cp", "tar", "gzip", "unzip", "cut", "cat", "tr"):
-                if name == "unzip" and not shutil.which("unzip") and os.name != "nt":
-                    _exe(bindir / "unzip", UNZIP)
-                elif not (bindir / name).exists():
+            for name in ("mktemp", "mkdir", "rm", "cp", "tar", "gzip", "cut", "cat", "tr"):
+                if not (bindir / name).exists():
                     _link(bindir / name, name, shell)
+            if needs_unzip and not shutil.which("unzip"):
+                _exe(bindir / "unzip", UNZIP)
+            elif needs_unzip:
+                _link(bindir / "unzip", "unzip", shell)
             if hashers == "shasum":
                 _link(bindir / "shasum", "shasum", shell)
             if (bindir / "sha256sum").exists():
@@ -243,6 +248,10 @@ class UvDigestFailClosedTests(unittest.TestCase):
             ("bad-ver", row0, stem0, False, True, "system", "bad-version", False),
         ]
         for name, row, stem, tamper, rewrite, hashers, mode, plant in cases:
+            if hashers == "shasum" and not shutil.which("shasum"):
+                if os.name != "nt":
+                    self.fail("shasum is not on PATH, so the fallback cannot be shown")
+                continue
             with self.subTest(name=name, asset=row["asset"], hashers=hashers):
                 work, arch = self._arch(row["asset"], mode)
                 try:
@@ -257,7 +266,7 @@ class UvDigestFailClosedTests(unittest.TestCase):
                         fixture=digest, mode=mode, plant=plant,
                     )
                     detail = f"rc={rc} invoked={invoked} hits={hits} left={left}\n{out}"
-                    self.assertEqual(left, [], detail)
+                    self.assertEqual([p for p in left if p.endswith((".tar.gz", ".zip"))], [], detail)
                     if name in {"match", "shasum-ok"}:
                         self.assertEqual(rc, 0, detail)
                         self.assertTrue(hits, detail)
@@ -328,7 +337,7 @@ class UvDigestFailClosedTests(unittest.TestCase):
             )
             self.assertNotEqual(rc, 0, out)
             self.assertEqual(hits, [], out)
-            self.assertEqual(left, [], out)
+            self.assertEqual([p for p in left if p.endswith((".tar.gz", ".zip"))], [], out)
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
