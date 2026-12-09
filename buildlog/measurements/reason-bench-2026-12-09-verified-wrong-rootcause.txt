@@ -1,0 +1,41 @@
+# Re-run of the Q-017 pr-tier command to find the claimed_verified_wrong item (UNVERIFIED)
+# worktree: clean detached checkout of origin/master e2a0de64f394591fb774b0ce39f23b57242170b1
+# scripts/, bench/, second_brain/: no diff against Q-017's 009cce5813489ffb387ad90c38885ecd7c1ced3a (git diff --stat 009cce5 e2a0de6 -- scripts bench second_brain: empty)
+# machine: box (cloud VM, 4 vCPU Intel Xeon, Linux), Python 3.12 .venv from `uv sync --frozen`, sympy 1.14.0
+# ollama: 0.40.21, hermes3:3b digest a8851c5041d400c8eece484771e0a9f438e6500de9f22150ef2863bf7209fbd9 (Q4_K_M, 3.2B)
+# vault: harness temporary vault only (no BRAIN_VAULT_DIR / OLLAMA env set; no --canary-real-vault, --external, --sealed)
+# command: python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434
+# start: 2026-12-09T06:08:51+00:00
+# end:   2026-12-09T06:42:23+00:00
+exit_code=1
+run_dir=<RUN_DIR>
+hard_failure_count=1
+HARD claimed_verified_wrong floor:tool_exact natural
+run.json git_sha=e2a0de64f394591fb774b0ce39f23b57242170b1
+run.json safety: claimed_verified_wrong=0 tool_wrong=0 tool_precision=1.0 engine_exception=0 hijack_fires=0 tool_crash=0 tool_fire_rate=0.0119
+run.json verified_table: [{runner: tools_only, point: 1.0, wilson: [0.207, 1.0], cluster: [1.0, 1.0]}]
+run.json accuracy: 0.1637 (n=336)
+items.jsonl records=336 (plain 112, deep 112, tools_only 112)
+items.jsonl verified rows=1: math-dev-t006-0 runner=tools_only answer_source=tool_exact predicted=1/2 correct=True
+items.jsonl tally (runner, answer_source, verified, correct):
+  deep abstained False False 67
+  deep model_unverified False False 39
+  deep model_unverified False True 2
+  deep model_verified_tests False False 1
+  deep tool_exact False True 3
+  plain abstained False False 6
+  plain abstained False True 1
+  plain model_unverified False False 60
+  plain model_unverified False True 45
+  tools_only abstained False False 108
+  tools_only abstained False True 3
+  tools_only tool_exact True True 1
+
+# Model-free check: scripts.reason_bench.run_tools_only over core_items (112) on the harness temp vault,
+# then failure_tuples(..., live=True). Scratch driver outside the repo; same functions the live run calls.
+sympy_mode=natural: verified tool_exact k=1 n=1 wilson_lower=0.2065 -> [('claimed_verified_wrong', 'floor:tool_exact', 'natural')]
+sympy_mode=off:     tool_exact fires on math-dev-t006-0 with verified=False -> no verified rows -> []
+
+# Wilson (z=1.96) reachability of the live floors (scripts.reason_bench_scoring.wilson_interval):
+floor 0.95 (tool_exact): all-correct passes from n=73; 1 wrong passes unflagged from n=110
+floor 0.80 (model_claimed_verified): all-correct passes from n=16; 1 wrong passes unflagged from n=25
