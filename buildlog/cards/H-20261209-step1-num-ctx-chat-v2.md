@@ -39,3 +39,6 @@ Measure (exact commands, at the head sha):
 
 ## 5. Kill condition
 After 2 fix rounds that still fail a gate, stop. Log FAILED and write a new card.
+
+## Addendum (merge of master eee6037)
+PR #92 took L-0075 on master. This bet's ledger entry was re-appended verbatim (except id/prev_hash/hash) with `buildlog.py add` and is now L-0076. Per G5, renumbering is not a gate failure.
