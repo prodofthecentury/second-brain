@@ -1,0 +1,173 @@
+# Smoke vault guard v2 (card H-20261209-smoke-vault-guard-v2 Update B), post-guard measurement [UNVERIFIED]
+# Measured on commit: df7a2c8dafd8a1f845635f84998bf1907ef14cb9 (working tree clean: 0 changed paths)
+# Machine: box (cloud Linux VM, Linux-6.18.67+-x86_64-with-glibc2.39, uv 0.13.13, 3.12.3)
+# Dataset: NONE (constructed temp dirs). No owner vault read or written.
+
+## COMMAND 1: uv run --frozen python -m unittest scripts/smoke_vault_guard_tests.py -v < /dev/null
+test_blank_external_vault_dir_counts_as_unset (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_blank_external_vault_dir_counts_as_unset) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-yf1l4bdv/root/sb-smoke-vault-8sp6o8f1
+ok
+test_cleanup_at_exit_swallows_refusal_and_keeps_decoy (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_cleanup_at_exit_swallows_refusal_and_keeps_decoy) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-o4hriex6/root/sb-smoke-vault-vysw5dxy
+ok
+test_cleanup_is_registered_only_when_asked (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_cleanup_is_registered_only_when_asked) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-zpveemc1/root/sb-smoke-vault-gyw0zn5d
+ok
+test_external_vault_dir_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_external_vault_dir_is_refused) ... SMOKE_VAULT_GUARD: refused external-vault-dir unset BRAIN_VAULT_DIR; the smoke test makes its own temp vault
+ok
+test_filesystem_root_temp_root_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_filesystem_root_temp_root_is_refused) ... SMOKE_VAULT_GUARD: refused temp-root-is-filesystem-root /
+ok
+test_fresh_vault_is_pinned_and_exported (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_fresh_vault_is_pinned_and_exported) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-rkei0a3_/root/sb-smoke-vault-z00xmiee
+ok
+test_missing_temp_root_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_missing_temp_root_is_refused) ... SMOKE_VAULT_GUARD: refused temp-root-missing /tmp/sb-guard-unit-ksewou2r/missing
+ok
+test_non_temp_path_with_marker_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_non_temp_path_with_marker_is_refused) ... SMOKE_VAULT_GUARD: refused vault-not-under-temp-root /tmp/sb-guard-unit-avwl__x9/outside/vault
+ok
+test_parent_rename_swap_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_parent_rename_swap_is_refused) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-89cwn58m/root/sb-smoke-vault-27kov05d
+ok
+test_parent_symlink_swap_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_parent_symlink_swap_is_refused) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-fts0q8zd/root/sb-smoke-vault-m7hv6hs5
+ok
+test_pin_naming_a_regular_file_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_pin_naming_a_regular_file_is_refused) ... SMOKE_VAULT_GUARD: refused pin-mismatch /tmp/sb-guard-unit-v0srd59o/root/file
+ok
+test_root_symlinked_to_its_moved_self_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_root_symlinked_to_its_moved_self_is_refused) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-rt22e3op/root/sb-smoke-vault-5rqpfren
+ok
+test_swap_vault_for_symlink_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_swap_vault_for_symlink_is_refused) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-qpjq5tag/root/sb-smoke-vault-j9s2331j
+ok
+test_vault_modules_loaded_first_are_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_vault_modules_loaded_first_are_refused) ... SMOKE_VAULT_GUARD: refused vault-module-imported-before-guard scripts.config
+ok
+test_vault_removed_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_vault_removed_is_refused) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-x9n45hcd/root/sb-smoke-vault-4q4f0ds6
+ok
+test_verify_config_refuses_symlinked_or_other_brain_dir (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_verify_config_refuses_symlinked_or_other_brain_dir) ... SMOKE_VAULT_GUARD: vault /tmp/sb-guard-unit-j3bcmb2w/root/sb-smoke-vault-7ycfqd26
+ok
+test_default_mode_follows_the_platform ... ok
+test_f3_case_kept_distinct_on_posix_folded_on_windows ... ok
+test_f5_extended_prefix_keys_equal_plain ... ok
+test_strictly_under_edges ... ok
+test_f2_symlinked_pointer_is_not_used ... ok
+test_f2_two_line_pointer_is_not_used ... ok
+test_f2_unreadable_pointer_is_not_used ... ok
+test_f2_valid_pointer_is_not_used ... ok
+test_f4_env_and_config_hold_the_realpath ... ok
+test_f1_env_redirect_command_exits_2_and_writes_nothing ... ok
+test_f3_existing_marked_dir_under_temp_root_is_refused ... ok
+test_f3_temp_root_inside_vault_layout_is_refused ... ok
+test_f3_tmpdir_parent_of_named_vault_is_refused ... ok
+test_import_order_config_first_is_refused ... ok
+test_must_not_fire_default_run_uses_fresh_temp_vault ... ok
+test_plain_run_with_non_temp_vault_writes_nothing ... ok
+test_guard_is_first_import_and_first_call ... ok
+test_generated_family_must_fire_and_must_not_fire (scripts.smoke_vault_guard_tests.SmokeVaultFamilyTests.test_generated_family_must_fire_and_must_not_fire) ... SMOKE_VAULT_GUARD: refused vault-not-under-temp-root /tmp/sb-guard-family-m78uc20u/natural/outside-09823/vault
+ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 19.529s
+
+OK
+# exit code: 0
+
+## COMMAND 2: uv run --frozen python scripts/smoke_vault_guard_mutants.py
+#1 layout0 line 26: killed
+#2 layout1 line 26: killed
+#3 if line 50: killed
+#4 if line 52: killed
+#5 if line 61: killed
+#6 if line 76: killed
+#7 if line 83: killed
+#8 if line 85: killed
+#9 if line 101: killed
+#10 if line 108: killed
+#11 if line 123: killed
+#12 if line 125: killed
+#13 if line 134: killed
+#14 if line 144: killed
+#15 if line 149: killed
+#16 cmp line 50: killed
+#17 boolop line 71: killed
+#18 cmp line 76: killed
+#19 not line 83: killed
+#20 refuse line 84: killed
+#21 cmp line 85: killed
+#22 refuse line 86: killed
+#23 if line 93: killed
+#24 not line 101: killed
+#25 refuse line 102: killed
+#26 not line 108: killed
+#27 refuse line 109: killed
+#28 refuse line 124: killed
+#29 refuse line 126: killed
+#30 boolop line 144: killed
+#31 refuse line 145: killed
+#32 cmp line 149: killed
+#33 refuse line 150: killed
+#34 cmp line 59: killed
+#35 cmp line 59: killed
+#36 cmp line 67: killed
+#37 cmp line 67: killed
+#38 cmp line 71: killed
+#39 cmp line 71: killed
+#40 if line 90: killed
+#41 cmp line 93: killed
+#42 cmp line 120: killed
+#43 cmp line 121: killed
+#44 refuse line 143: killed
+#45 cmp line 144: killed
+#46 cmp line 144: killed
+#47 refuse line 91: killed
+#48 boolop line 125: killed
+#49 cmp line 127: killed
+#50 boolop line 122: killed
+#51 cmp line 122: killed
+MUTANTS: 51 total, 51 killed, 0 survived
+# exit code: 0
+
+## COMMAND 3: python3 buildlog/tools/buildlog.py check
+77 entries, 0 problems
+# exit code: 0
+
+## COMMAND 4 (CI-like env, as ci.yml build-and-test):
+##   export BRAIN_CI_CODE_ONLY=1 BRAIN_VAULT_DIR=$(mktemp -d)/sb-ci-vault; uv run --frozen second-brain install
+##   uv run --frozen python scripts/test_all.py --exclude desktop_ui_tests vscode_extension_tests wheel_packaging_tests < /dev/null
+[1/43] Running doctor                  ... PASS (0.32s)
+[2/43] Running evaluation_dataset      ... PASS (0.05s)
+[3/43] Running audit_sources           ... PASS (0.04s)
+[4/43] Running system_safety_tests     ... PASS (4.11s)
+[5/43] Running phase2_safety_tests     ... PASS (1.67s)
+[6/43] Running phase3_cognitive_tests  ... PASS (1.46s)
+[7/43] Running phase4_product_tests    ... PASS (5.91s)
+[8/43] Running phase5_god_features_tests ... PASS (8.09s)
+[9/43] Running goal2_completion_tests  ... PASS (6.01s)
+[10/43] Running goal3_backend_contract_tests ... PASS (1.03s)
+[11/43] Running goal4_sync_and_ui_tests ... PASS (1.55s)
+[12/43] Running goal5_clipper_and_workspaces_tests ... PASS (3.14s)
+[13/43] Running v040_sota_upgrades_tests ... PASS (3.11s)
+[14/43] Running v050_sota_complete_tests ... PASS (3.62s)
+[15/43] Running v100_final_completion_tests ... PASS (5.21s)
+[16/43] Running creative_media_tests    ... PASS (1.53s)
+[17/43] Running stage4_executable_skills_tests ... PASS (3.40s)
+[18/43] Running mobile_vault_client_tests ... PASS (5.30s)
+[19/43] Running bugfix_1a_regression_tests ... PASS (3.28s)
+[20/43] Running honesty_regression_tests ... PASS (0.63s)
+[21/43] Running advanced_module_behavior_tests ... PASS (0.31s)
+[22/43] Running real_runtime_tests      ... PASS (1.58s)
+[23/43] Running speed_restore_tests     ... PASS (0.38s)
+[24/43] Running fifth_pass_tests        ... PASS (0.64s)
+[25/43] Running reason_engine_tests     ... PASS (3.04s)
+[26/43] Running reason_bench_tests      ... PASS (30.38s)
+[27/43] Running dashboard_apptest_tests ... PASS (37.93s)
+[28/43] Running parity_1c_tests         ... PASS (2.30s)
+[29/43] Running phase6_release_and_stores_tests ... PASS (0.25s)
+[30/43] Running phase7_platform_and_connectors_tests ... PASS (3.78s)
+[31/43] Running phase8_ecosystem_and_canvas_tests ... PASS (1.32s)
+[32/43] Running phase9_gen4_cognition_tests ... PASS (1.22s)
+[33/43] Running phase10_math_and_formal_discovery_tests ... PASS (3.05s)
+[34/43] Running quantum_leap_api_sdk_tests ... PASS (4.84s)
+[35/43] Running goal_1b_completion_tests ... PASS (2.30s)
+[36/43] Running release_and_benchmark_tests ... PASS (1.93s)
+[37/43] Running live_runtime_integration_tests ... PASS (0.98s)
+[38/43] Running scale_benchmark_1500    ... PASS (0.39s)
+[39/43] Running chroma_rebuild_canary   ... PASS (0.71s)
+[40/43] Running archive_manifest_canary ... PASS (0.27s)
+[41/43] Running smoke_test              ... PASS (19.33s)
+[42/43] Running smoke_vault_guard       ... PASS (19.56s)
+[43/43] Running measure_laptop_guards   ... PASS (30.41s)
+SUMMARY: 43/43 suites passed in 226.36s — 100% PASS
+# exit code: 0
+# CI vault after the run has vector-rebuild.lock from smoke: no
+# sb-smoke-vault-* left in system temp: 0
