@@ -2596,6 +2596,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "release_and_benchmark_tests",
             "live_runtime_integration_tests",
             "scale_benchmark_1500",
+            "smoke_vault_guard_v2",
             "measure_laptop_guards",
         }
         self.assertEqual(suite_ids, expected_suites)

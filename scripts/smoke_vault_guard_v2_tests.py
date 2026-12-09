@@ -51,6 +51,24 @@ def _inside(root: Path, path: Path) -> bool:
     return resolved == base or base in resolved.parents
 
 
+def _abspath_overlap(temp: Path, pointer: Path) -> bool:
+    """Lexical overlap. abspath does not follow symlinks and must not be used as the guard."""
+    temp_a = Path(os.path.abspath(os.path.expanduser(str(temp))))
+    pointer_a = Path(os.path.abspath(os.path.expanduser(str(pointer))))
+    if temp_a == pointer_a:
+        return True
+    try:
+        temp_a.relative_to(pointer_a)
+        return True
+    except ValueError:
+        pass
+    try:
+        pointer_a.relative_to(temp_a)
+        return True
+    except ValueError:
+        return False
+
+
 class _World:
     def __init__(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="sb-svg2-"))
@@ -109,10 +127,16 @@ class _Case(unittest.TestCase):
         self.world = _World()
         self.addCleanup(self.world.close)
 
-    def _run(self, argv: list[str], env: dict[str, str], timeout: float) -> subprocess.CompletedProcess[str]:
+    def _run(
+        self,
+        argv: list[str],
+        env: dict[str, str],
+        timeout: float,
+        cwd: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             argv,
-            cwd=str(REPO),
+            cwd=str(REPO if cwd is None else cwd),
             env=env,
             capture_output=True,
             text=True,
@@ -217,6 +241,52 @@ class TempOverlapScriptTests(_Case):
         for key, temp in cases:
             with self.subTest(key=key):
                 env = self.world.env(vault_dir=str(self.world.copy), extra={key: temp})
+                before = _listing(self.world.vault)
+                completed = self._run([sys.executable, str(SCRIPT)], env, 30)
+                self.assertEqual(completed.returncode, 2, completed.stderr)
+                self.assertIn(_REFUSAL, completed.stderr)
+                self.assertEqual(_listing(self.world.vault), before)
+                self.assertFalse((self.world.security / "embed-cache.sqlite3").exists())
+
+    def test_relative_none_and_space_tmpdir_refuse_when_cwd_is_the_vault(self) -> None:
+        """TMPDIR=None and TMPDIR=<space> are relative names, not blanks to skip."""
+        cases = (
+            ("none-chars", "None"),
+            ("one-space", " "),
+            ("tab", "\t"),
+            ("cf-bom", "\ufeff"),
+        )
+        for label, temp in cases:
+            with self.subTest(label=label):
+                env = self.world.env(vault_dir=str(self.world.copy), extra={"TMPDIR": temp})
+                before = _listing(self.world.vault)
+                completed = self._run(
+                    [sys.executable, str(SCRIPT)],
+                    env,
+                    30,
+                    cwd=self.world.vault,
+                )
+                self.assertEqual(completed.returncode, 2, completed.stderr)
+                self.assertIn(_REFUSAL, completed.stderr)
+                self.assertEqual(_listing(self.world.vault), before)
+                self.assertFalse((self.world.security / "embed-cache.sqlite3").exists())
+
+    def test_symlink_and_dotted_tmpdir_refuse(self) -> None:
+        """A temp symlink to the vault is invisible to abspath and still refused."""
+        link = self.world.root / "temp-link"
+        link.symlink_to(self.world.vault, target_is_directory=True)
+        self.assertFalse(_abspath_overlap(link, self.world.vault))
+        self.assertEqual(link.resolve(), self.world.vault.resolve())
+        dotted = self.world.scratch / ".." / self.world.parent.name / self.world.vault.name
+        dotted_text = dotted.as_posix()
+        self.assertIn("..", dotted_text)
+        cases = (
+            ("symlink", str(link)),
+            ("dotted", dotted_text),
+        )
+        for label, temp in cases:
+            with self.subTest(label=label):
+                env = self.world.env(vault_dir=str(self.world.copy), extra={"TMPDIR": temp})
                 before = _listing(self.world.vault)
                 completed = self._run([sys.executable, str(SCRIPT)], env, 30)
                 self.assertEqual(completed.returncode, 2, completed.stderr)

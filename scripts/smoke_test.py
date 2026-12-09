@@ -81,6 +81,12 @@ def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
 def refuse_temp_overlap_with_pointer() -> None:
     """Refuse TMPDIR, TEMP, or TMP that realpaths onto the pointer vault.
 
+    Skip only an unset or empty temp variable. Any other value is resolved
+    (symlinks and dotted paths included). Whitespace and the four characters
+    None are relative directory names: with the cwd inside the pointer vault
+    their realpath is inside that vault, so they are refused. They are not
+    treated as blank the way BRAIN_VAULT_DIR is.
+
     BRAIN_VAULT_DIR pointing at a copy does not bypass this. BRAIN_VAULT_DIR
     set to the live vault itself (exact path, trailing slash, symlink to it,
     or a dotted path that realpaths to it) stays a declared limit: when the
@@ -100,7 +106,7 @@ def refuse_temp_overlap_with_pointer() -> None:
         return
     for key in ("TMPDIR", "TEMP", "TMP"):
         temp_raw = os.environ.get(key)
-        if temp_raw is None or brain_vault_dir_refused(temp_raw):
+        if temp_raw is None or temp_raw == "":
             continue
         if temp_path_overlaps_pointer(Path(temp_raw), pointer_r):
             sys.stderr.write(_VAULT_GUARD_STDERR)
