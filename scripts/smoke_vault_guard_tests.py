@@ -71,6 +71,7 @@ class WorldCase(unittest.TestCase):
         self._dirs: list[Path] = []
         guard._write_ctx["before_recheck"] = None
         guard._write_ctx["after_verify_config"] = None
+        guard._write_ctx["after_component_walk"] = None
         guard._write_ctx["called"] = []
         guard._write_ctx["pin"] = None
         guard._write_ctx["pin_path"] = None
@@ -78,6 +79,7 @@ class WorldCase(unittest.TestCase):
     def tearDown(self) -> None:
         guard._write_ctx["before_recheck"] = None
         guard._write_ctx["after_verify_config"] = None
+        guard._write_ctx["after_component_walk"] = None
         for path in self._dirs:
             shutil.rmtree(path, ignore_errors=True)
 
@@ -144,10 +146,16 @@ class WorldCase(unittest.TestCase):
             hits = _write_hits(text, list(zones))
             self.assertEqual(hits, [], f"{label} write-class {hits}")
 
-    def mark(self, path: Path, env: dict) -> subprocess.CompletedProcess[str]:
+    def mark(
+        self,
+        path: Path | str,
+        env: dict,
+        *,
+        cwd: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, str(REPO / "scripts" / "mark_vault_copy.py"), str(path)],
-            cwd=str(REPO),
+            [sys.executable, str(REPO / "scripts" / "mark_vault_copy.py"), os.fspath(path)],
+            cwd=str(cwd or REPO),
             env=env,
             capture_output=True,
             text=True,
@@ -397,6 +405,77 @@ class StampTests(WorldCase):
         self.assertEqual(snapshot(root / "vault"), before_vault)
 
 
+class MarkCliTests(WorldCase):
+    def test_mark_refuses_repo_checkout(self) -> None:
+        _root, _vault, scratch, *_rest, env = self.world()
+        checkout = scratch / "checkout"
+        checkout.mkdir()
+        (checkout / ".git").mkdir()
+        (checkout / "canary.txt").write_text("x\n", encoding="utf-8")
+        before = snapshot(scratch)
+        proc = self.mark(checkout, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(snapshot(scratch), before)
+        self.assertFalse((checkout / ".sb-vault-copy").exists())
+        self.assertFalse((scratch / ".sb-copy-state").exists())
+
+    def test_mark_applies_temp_rule(self) -> None:
+        root, vault, scratch, *_rest, env = self.world()
+        copy = scratch / "copy"
+        copy.mkdir()
+        env["TMPDIR"] = str(root)
+        env["TEMP"] = str(root)
+        env["TMP"] = str(root)
+        before = snapshot(root)
+        proc = self.mark(copy, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(snapshot(root), before)
+        self.assertFalse((copy / ".sb-vault-copy").exists())
+        self.assertFalse((root / ".sb-copy-state").exists())
+        self.assertFalse((scratch / ".sb-copy-state").exists())
+
+    def test_mark_refuses_vault_pointer_does_not_name(self) -> None:
+        root, vault, _scratch, *_rest, env = self.world()
+        other = root / "other-vault"
+        other.mkdir()
+        (other / "canary.txt").write_text("other\n", encoding="utf-8")
+        before = snapshot(root)
+        proc = self.mark(other, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(snapshot(root), before)
+        self.assertFalse((other / ".sb-vault-copy").exists())
+        self.assertFalse((root / ".sb-copy-state").exists())
+        self.assertNotEqual(str(other.resolve()), (root / "security" / "vault-path.txt").read_text(encoding="utf-8").strip())
+        self.assertTrue(vault.is_dir())
+
+    def test_mark_refuses_nonexistent(self) -> None:
+        root, _vault, scratch, *_rest, env = self.world()
+        missing = scratch / "missing-copy"
+        before = snapshot(root)
+        proc = self.mark(missing, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse(missing.exists())
+        self.assertEqual(snapshot(root), before)
+        self.assertFalse((scratch / ".sb-copy-state").exists())
+
+    def test_mark_refuses_windows_spellings_without_junk(self) -> None:
+        _root, _vault, scratch, *_rest, env = self.world()
+        spellings = (
+            "C:\\Windows\\System32",
+            "C:/Windows/System32",
+            "\\\\server\\share\\vault",
+            "\\\\?\\C:\\Windows\\System32",
+        )
+        before = snapshot(scratch)
+        for spelling in spellings:
+            proc = self.mark(spelling, env, cwd=scratch)
+            self.assertEqual(proc.returncode, 2, spelling + "\n" + proc.stderr)
+            self.assertEqual(snapshot(scratch), before, spelling)
+        self.assertFalse((scratch / ".sb-copy-state").exists())
+        self.assertFalse((REPO / ".sb-vault-copy").exists())
+        self.assertFalse((REPO / ".sb-copy-state").exists())
+
+
 class Line54Tests(WorldCase):
     def test_unmarked_copy_exits_2(self) -> None:
         root, _vault, scratch, *_rest, env = self.world()
@@ -451,7 +530,8 @@ class RaceTests(WorldCase):
                 finally:
                     os.close(fd)
 
-            guard._write_ctx["after_verify_config"] = swap
+            # After the component walk inside the open, not before verify_pinned or verify_config.
+            guard._write_ctx["after_component_walk"] = swap
             with self.assertRaises(SystemExit) as ctx:
                 guard.recheck_then(target, op, live=vault)
             self.assertEqual(ctx.exception.code, 2)
@@ -743,8 +823,22 @@ class MarkedCopyMutantTests(WorldCase):
         outside.mkdir()
         placed = outside / "copy"
         placed.mkdir()
-        proc = self.mark(placed, env)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
+        # mark_vault_copy itself refuses a path that is not a temp child.
+        # The mutant needs a forged valid marker already on that path.
+        token = "cd" * 32
+        payload = (token + "\n").encode("ascii")
+        (placed / ".sb-vault-copy").write_bytes(payload)
+        state_dir = Path(os.path.realpath(str(placed.parent))) / ".sb-copy-state"
+        state_dir.mkdir()
+        digest = hashlib.sha256(payload).hexdigest()
+        st = placed.lstat()
+        (state_dir / digest).write_text(
+            "\n".join(
+                [token, os.path.realpath(str(placed)), str(st.st_dev), str(st.st_ino), str(int(time.time()))]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         env["BRAIN_VAULT_DIR"] = str(placed)
         env["TMPDIR"] = str(scratch)
         env["TEMP"] = str(scratch)

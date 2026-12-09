@@ -328,10 +328,15 @@ def maybe_stamp_smoke_copy(suite_id: str, env: dict[str, str]) -> bool:
 
     if not live_vault_refusal_passes(copy_real, env):
         return False
+    stamp_env = dict(env)
+    # The mark helper's temp rule uses TMPDIR. The stamp root is RUNNER_TEMP.
+    stamp_env["TMPDIR"] = str(temp_real)
+    stamp_env["TEMP"] = str(temp_real)
+    stamp_env["TMP"] = str(temp_real)
     completed = subprocess.run(
         [sys.executable, str(SCRIPTS_DIR / "mark_vault_copy.py"), str(copy_real)],
         cwd=str(ROOT),
-        env=env,
+        env=stamp_env,
         capture_output=True,
         text=True,
     )

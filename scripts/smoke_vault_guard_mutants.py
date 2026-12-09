@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -85,11 +86,27 @@ def _child_env() -> dict[str, str]:
     return env
 
 
-def _baseline_ok(proc: subprocess.CompletedProcess[str]) -> bool:
+_RAN_LINE = re.compile(r"^Ran (\d+) tests?\b")
+
+
+def _baseline_report(proc: subprocess.CompletedProcess[str]) -> tuple[bool, str | None, str | None]:
+    """Require exit 0, a line OK, and a Ran N tests line with N greater than 0."""
     if proc.returncode != 0:
-        return False
+        return False, None, None
     blob = (proc.stdout or "") + "\n" + (proc.stderr or "")
-    return any(line.strip() == "OK" for line in blob.splitlines())
+    ok_line = None
+    ran_line = None
+    ran_n = None
+    for line in blob.splitlines():
+        stripped = line.strip()
+        if stripped == "OK" and ok_line is None:
+            ok_line = stripped
+        match = _RAN_LINE.match(stripped)
+        if match is not None and ran_line is None:
+            ran_line = stripped
+            ran_n = int(match.group(1))
+    good = ok_line is not None and ran_n is not None and ran_n > 0
+    return good, ok_line, ran_line
 
 
 def _delete_line(text: str, needle: str) -> str:
@@ -132,19 +149,18 @@ def main() -> int:
             print("parent blocker did not refuse sympy", file=sys.stderr)
             return 2
     baseline = subprocess.run(_child_cmd(), cwd=str(REPO), env=_child_env(), capture_output=True, text=True)
-    if not _baseline_ok(baseline):
+    ok_baseline, ok_line, ran_line = _baseline_report(baseline)
+    if not ok_baseline or ok_line is None or ran_line is None:
         sys.stderr.write(baseline.stdout or "")
         sys.stderr.write(baseline.stderr or "")
-        print("REFUSING: baseline did not print OK and exit 0", file=sys.stderr)
+        print("REFUSING: baseline did not print Ran N tests, OK, and exit 0", file=sys.stderr)
         return 2
-    baseline_blob = (baseline.stdout or "") + "\n" + (baseline.stderr or "")
-    for line in baseline_blob.splitlines():
-        if line.strip() == "OK":
-            print(line.strip())
-            break
+    print(ran_line)
+    print(ok_line)
     original = GUARD.read_text(encoding="utf-8")
     killed = 0
     survived = 0
+    executed = 0
     try:
         for name, spec in MUTANTS:
             mutated = _apply(original, spec)
@@ -152,6 +168,7 @@ def main() -> int:
                 raise SystemExit(f"{name} did not change the guard")
             GUARD.write_text(mutated, encoding="utf-8")
             proc = subprocess.run(_child_cmd(), cwd=str(REPO), env=_child_env(), capture_output=True, text=True)
+            executed += 1
             if proc.returncode == 0:
                 survived += 1
                 print(f"SURVIVED {name}", file=sys.stderr)
@@ -161,7 +178,9 @@ def main() -> int:
         GUARD.write_text(original, encoding="utf-8")
     total = len(MUTANTS)
     print(f"MUTANTS: {total} total, {killed} killed, {survived} survived")
-    return 0 if killed == total and survived == 0 else 1
+    if executed != total or executed <= 2 or killed != total or survived != 0:
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

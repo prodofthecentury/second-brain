@@ -18,10 +18,12 @@ STATE_DIR_NAME = ".sb-copy-state"
 _MAX_POINTER_BYTES = 4096
 _MAX_AGE_S = 24 * 60 * 60
 
-# Write-path context. Tests may set "before_recheck" and "after_verify_config".
+# Write-path context. Tests may set "before_recheck", "after_verify_config",
+# and "after_component_walk" (the gap after the last symlink walk).
 _write_ctx: dict = {
     "before_recheck": None,
     "after_verify_config": None,
+    "after_component_walk": None,
     "called": [],
     "target": None,
     "live": None,
@@ -136,18 +138,79 @@ def verify_config() -> None:
     _refuse_config()
 
 
-def _refuse_symlink_components(path: str) -> None:
-    """Walk the destination and its parent. A symlink in either refuses.
+def _split_below_anchor(path: str) -> tuple[str, list[str]]:
+    """Anchor at the copy's parent and list every component below it.
 
-    Ancestors above that parent are not walked here. Replacing the parent
-    itself with a symlink before the directory fd is opened is
+    For the paths this guard writes, that parent is the directory above the
+    destination's own parent (marker is copy/name, state is
+    parent/.sb-copy-state/name). Ancestors of the anchor are not walked.
+    """
+    parent = os.path.dirname(path) or "."
+    name = os.path.basename(path)
+    if not name or name in (".", ".."):
+        raise SystemExit(2)
+    grand = os.path.dirname(parent)
+    base = os.path.basename(parent)
+    if grand and base and base not in (".", "..") and parent != grand:
+        return grand, [base, name]
+    return parent, [name]
+
+
+def _refuse_symlink_components(path: str) -> None:
+    """Refuse a symlink on every component from the copy's parent downward.
+
+    O_NOFOLLOW on the final component is not the only check. Replacing the
+    anchor itself with a symlink before the directory fd is opened is
     temp_root_symlink_before_dirfd_window, and this card does not call it closed.
     """
-    if is_symlink(path):
+    anchor, parts = _split_below_anchor(path)
+    if is_symlink(anchor):
         raise SystemExit(2)
-    parent = os.path.dirname(path)
-    if parent and parent != path and is_symlink(parent):
+    current = anchor
+    for part in parts:
+        current = os.path.join(current, part)
+        if is_symlink(current):
+            raise SystemExit(2)
+
+
+def _consume_after_walk() -> None:
+    """Run a test hook in the gap after the last component walk, before the syscall."""
+    hook = _write_ctx.get("after_component_walk")
+    if hook is None:
+        return
+    _write_ctx["after_component_walk"] = None
+    hook()
+
+
+def _open_from_anchor(anchor: str, parts: list[str], flags: int, mode: int) -> int:
+    """Open one component at a time from a directory fd on the anchor.
+
+    Where os.O_NOFOLLOW is absent, a symlink swapped in after the walk and
+    before this open is post_walk_pre_open_symlink_window. That window is not closed.
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if not _dirfd_open_supported():
+        path = anchor
+        for part in parts:
+            path = os.path.join(path, part)
+        try:
+            return os.open(path, flags | nofollow, mode)
+        except OSError:
+            raise SystemExit(2)
+    try:
+        dirfd = os.open(anchor, _dir_flags())
+    except OSError:
         raise SystemExit(2)
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, _dir_flags() | nofollow, dir_fd=dirfd)
+            os.close(dirfd)
+            dirfd = nxt
+        return os.open(parts[-1], flags | nofollow, mode, dir_fd=dirfd)
+    except OSError:
+        raise SystemExit(2)
+    finally:
+        os.close(dirfd)
 
 
 def _dir_flags() -> int:
@@ -162,32 +225,15 @@ def _dirfd_open_supported() -> bool:
 
 
 def _open_nofollow(path: str, flags: int, mode: int = 0o644) -> int:
-    """Open path without following a symlink in the final component.
+    """Walk every component, then open. A post-walk swap is the caller's gap.
 
     Where os.O_NOFOLLOW is absent, a symlink swapped in after the walk and
     before this open is post_walk_pre_open_symlink_window. That window is not closed.
     """
     _refuse_symlink_components(path)
-    nofollow = getattr(os, "O_NOFOLLOW", 0)
-    parent = os.path.dirname(path) or "."
-    name = os.path.basename(path)
-    if not name or name in (".", ".."):
-        raise SystemExit(2)
-    if _dirfd_open_supported():
-        try:
-            dirfd = os.open(parent, _dir_flags())
-        except OSError:
-            raise SystemExit(2)
-        try:
-            return os.open(name, flags | nofollow, mode, dir_fd=dirfd)
-        except OSError:
-            raise SystemExit(2)
-        finally:
-            os.close(dirfd)
-    try:
-        return os.open(path, flags | nofollow, mode)
-    except OSError:
-        raise SystemExit(2)
+    _consume_after_walk()
+    anchor, parts = _split_below_anchor(path)
+    return _open_from_anchor(anchor, parts, flags, mode)
 
 
 def recheck_then(path: os.PathLike[str] | str, op: Callable[[], None], *, live: os.PathLike[str] | str) -> None:
@@ -341,32 +387,37 @@ def _token_from_bytes(data: bytes) -> str | None:
 def _mkdir(path: str, live: str) -> None:
     def op() -> None:
         _refuse_symlink_components(path)
+        _consume_after_walk()
         if os.path.isdir(path) and not is_symlink(path):
             return
-        parent = os.path.dirname(path) or "."
-        name = os.path.basename(path)
-        if _dirfd_open_supported():
+        anchor, parts = _split_below_anchor(path)
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        if not _dirfd_open_supported():
             try:
-                dirfd = os.open(parent, _dir_flags())
-            except OSError:
-                raise SystemExit(2)
-            try:
-                os.mkdir(name, dir_fd=dirfd)
+                os.mkdir(path)
             except FileExistsError:
                 if is_symlink(path) or not os.path.isdir(path):
                     raise SystemExit(2)
             except OSError:
                 raise SystemExit(2)
-            finally:
-                os.close(dirfd)
             return
         try:
-            os.mkdir(path)
+            dirfd = os.open(anchor, _dir_flags())
+        except OSError:
+            raise SystemExit(2)
+        try:
+            for part in parts[:-1]:
+                nxt = os.open(part, _dir_flags() | nofollow, dir_fd=dirfd)
+                os.close(dirfd)
+                dirfd = nxt
+            os.mkdir(parts[-1], dir_fd=dirfd)
         except FileExistsError:
             if is_symlink(path) or not os.path.isdir(path):
                 raise SystemExit(2)
         except OSError:
             raise SystemExit(2)
+        finally:
+            os.close(dirfd)
 
     recheck_then(path, op, live=live)
 
@@ -385,24 +436,29 @@ def _write_new(path: str, data: bytes, live: str) -> None:
 def _unlink(path: str, live: str) -> None:
     def op() -> None:
         _refuse_symlink_components(path)
-        parent = os.path.dirname(path) or "."
-        name = os.path.basename(path)
-        if _dirfd_open_supported():
+        _consume_after_walk()
+        anchor, parts = _split_below_anchor(path)
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        if not _dirfd_open_supported():
             try:
-                dirfd = os.open(parent, _dir_flags())
+                os.unlink(path)
             except OSError:
                 raise SystemExit(2)
-            try:
-                os.unlink(name, dir_fd=dirfd)
-            except OSError:
-                raise SystemExit(2)
-            finally:
-                os.close(dirfd)
             return
         try:
-            os.unlink(path)
+            dirfd = os.open(anchor, _dir_flags())
         except OSError:
             raise SystemExit(2)
+        try:
+            for part in parts[:-1]:
+                nxt = os.open(part, _dir_flags() | nofollow, dir_fd=dirfd)
+                os.close(dirfd)
+                dirfd = nxt
+            os.unlink(parts[-1], dir_fd=dirfd)
+        except OSError:
+            raise SystemExit(2)
+        finally:
+            os.close(dirfd)
 
     recheck_then(path, op, live=live)
 
@@ -456,12 +512,53 @@ def _inside_or_equal(child: str, parent: str, env: Mapping[str, str]) -> bool:
     return relation(child, parent, env) in ("inside", "equal")
 
 
+def _windows_spelled(text: str) -> bool:
+    raw = text.strip()
+    if raw.startswith("\\\\?\\") or raw.startswith("//?/"):
+        return True
+    return _is_drive_or_unc(raw)
+
+
+def _refuse_mark_spelling(text: str) -> None:
+    """Refuse Windows spellings before any create. On Windows a real temp child stays."""
+    raw = text.strip()
+    extended = raw.startswith("\\\\?\\") or raw.startswith("//?/")
+    if extended:
+        raise SystemExit(2)
+    if os.name != "nt" and _windows_spelled(raw):
+        raise SystemExit(2)
+    if os.name == "nt" and raw.startswith("\\\\"):
+        raise SystemExit(2)
+
+
+def _under_repo_checkout(path: str) -> bool:
+    """True when path is a git checkout or sits inside one. Does not write."""
+    current = os.path.realpath(path)
+    for _ in range(32):
+        git = os.path.join(current, ".git")
+        if os.path.isdir(git) or os.path.isfile(git):
+            return True
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        current = parent
+    return False
+
+
 def create_marker(copy: os.PathLike[str] | str, env: Mapping[str, str] | None = None) -> None:
-    """Write marker (a). Live-vault refusal runs before any write."""
+    """Write marker (a). Every refusal below happens before any write."""
     env = _env(env)
-    live = load_pointer(env)
     copy_s = os.fspath(copy)
-    if is_symlink(copy_s) or relation(copy_s, live, env) is not None:
+    _refuse_mark_spelling(copy_s)
+    live = load_pointer(env)
+    if is_symlink(copy_s) or not os.path.isdir(copy_s):
+        raise SystemExit(2)
+    _refuse_temp(env, live)
+    if not _strict_child(copy_s, active_temp_root(env), env):
+        raise SystemExit(2)
+    if _under_repo_checkout(copy_s):
+        raise SystemExit(2)
+    if relation(copy_s, live, env) is not None:
         raise SystemExit(2)
     token = os.urandom(32).hex()
     payload = (token + "\n").encode("ascii")
@@ -472,8 +569,6 @@ def create_marker(copy: os.PathLike[str] | str, env: Mapping[str, str] | None = 
         raise SystemExit(2)
     if _inside_or_equal(state, copy_s, env) or _inside_or_equal(state_dir, copy_s, env):
         raise SystemExit(2)
-    if not os.path.isdir(copy_s):
-        _mkdir(copy_s, live)
     _write_new(marker, payload, live)
     if not os.path.isdir(state_dir):
         _mkdir(state_dir, live)
