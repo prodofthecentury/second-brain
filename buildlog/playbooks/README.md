@@ -13,3 +13,4 @@ A playbook is not proof. Only the ledger (and `proven-patterns.md` for reproduce
 | Playbook | Problem | Ledger | Outcome |
 |---|---|---|---|
 | [agent-without-connector.md](agent-without-connector.md) | Working autonomously with a local agent that has no connector or API (Antigravity) | L-0025 | PENDING, UNVERIFIED |
+| [test-all-needs-uv-on-path.md](test-all-needs-uv-on-path.md) | `test_all.py` fails `doctor`, `system_safety_tests`, `fifth_pass_tests`, `wheel_packaging_tests` in a VM where `uv` is not on PATH | draft only | UNVERIFIED |
