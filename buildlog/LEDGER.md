@@ -76,6 +76,7 @@
 | L-0072 | 2026-12-03 | harness | FAILED | A guard can stop smoke_test and speed_benchmark from touching the owner's live vault, with zero filesystem touches of the vault, a race-free write path and no import-hook bypass, within about 300 lines. |
 | L-0073 | 2026-12-03 | harness | FAILED | A guard can stop smoke_test and speed_benchmark from touching the owner's live vault, with zero filesystem touches of the vault, a race-free write path and no import-hook bypass, within about 300 lines. |
 | L-0074 | 2026-12-09 | process | INCONCLUSIVE | If we append the four Overseer FAILED verdicts for PRs #51, #63, #66 and #67 as new ledger ids on current origin/master (re-chained after today's L-0069) and add DE-20, then buildlog.py check stays clean and search returns each do_not_retry_unless. |
+| L-0075 | 2026-12-09 | laptop | INCONCLUSIVE | If a generated temp-fixture family covers every structural vault-copy refuse relation plus must-not-fire neighbours and runs in both SymPy modes, then must-fire cases exit via refuse_vault_relations/resolve_vault_copy and must-not-fire neighbours are allowed, with no keyword lists and no live vault. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -825,3 +826,13 @@
 - Why: The four FAILED Overseer verdicts and DE-20 are on the chain and searchable, and check is clean on this head. Verdict is INCONCLUSIVE (not WORKED) because claim_status stays UNVERIFIED until a different bot re-runs check/search, and because this session did not re-run the Overseer's original reproduction commands for #51/#63/#66/#67.
 - Do not retry unless: Retry only if master still lacks the FAILED rows for #51/#63/#66/#67 after this PR is closed unmerged, or if a later ledger append collides and needs a fresh re-chain. Never edit or delete L-0070..L-0073; corrections are new entries with supersedes.
 - Evidence: buildlog/cards/H-20261209-ledger-failed-51-63-66-67.md; https://github.com/prodofthecentury/second-brain/pull/77; buildlog/known-dead-ends.md DE-20
+
+## L-0075 [INCONCLUSIVE] laptop: If a generated temp-fixture family covers every structural vault-copy refuse relation plus must-not-fire neighbours and runs in both SymPy modes, then must-fire cases exit via refuse_vault_relations/resolve_vault_copy and must-not-fire neighbours are allowed, with no keyword lists and no live vault.
+
+- Date: 2026-12-09T03:46+00:00. Author: Cursor cloud agent (parallel helper). Claim status: UNVERIFIED.
+- Tried: pr: pending; sha: 04bd52ed442a5d3f6eb4647ce29b3371d0295c93; summary: Appended VaultCopyRefusalFamilyTests to measure_laptop_guard_tests.py (27 generated cases: 18 must-fire, 9 must-not-fire); card first; no production/allowlist/QUEUE edits.
+- Measured: command: python3 -m pytest scripts/measure_laptop_guard_tests.py -k VaultCopyRefusalFamily -q; dataset_hash: NONE (constructed temp fixtures only); machine: box
+- Result: family_size: 27 (must_fire=18, must_not_fire=9); pytest: 1 passed, 16 deselected (exit 0); sympy_modes: natural summary == blocked summary
+- Why: Author-only pytest on constructed temp fixtures passed. Per H2 this stays UNVERIFIED until a different bot re-runs the same command on this sha. Not a production rule change; strengthens neighbour coverage around existing vault-copy refusals used by smoke/vault-copy workflows. Closed PR #66 is not revived.
+- Do not retry unless: A second bot reproduces the pytest command on this sha, or the refuse_vault_relations / resolve_vault_copy contract on master changes and the family needs new relation classes.
+- Evidence: buildlog/cards/H-20261209-vault-copy-refusal-family.md; buildlog/measurements/vault-copy-refusal-family-2026-12-09.txt; scripts/measure_laptop_guard_tests.py
