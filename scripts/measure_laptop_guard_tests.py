@@ -595,20 +595,127 @@ def _sympy_blocked():
         sys.modules.update(saved)
 
 
+@contextlib.contextmanager
+def _record_sympy_imports():
+    """Yield a list that collects every attempted sympy import while active."""
+    import builtins
+
+    real = builtins.__import__
+    seen: list[str] = []
+
+    def recording(name, *args, **kwargs):  # noqa: ANN001
+        if name == "sympy" or name.startswith("sympy."):
+            seen.append(name)
+        return real(name, *args, **kwargs)
+
+    builtins.__import__ = recording
+    try:
+        yield seen
+    finally:
+        builtins.__import__ = real
+
+
+def _sympy_references(source: str) -> list[str]:
+    """Static sympy imports or sympy-named string constants (dynamic imports)."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [a.name for a in node.names if a.name.split(".")[0] == "sympy"]
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "sympy":
+            found.append(node.module or "")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if node.value == "sympy" or node.value.startswith("sympy."):
+                found.append(node.value)
+    return found
+
+
+# Fresh interpreter. The meta_path guard is installed before this file (and therefore
+# before tools/measure_laptop.py) is loaded. stdlib only; JSON on stdout.
+_FRESH_SUBPROCESS_DRIVER = r"""
+import importlib.util
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+class _SympyMetaPath:
+    def __init__(self):
+        self.found = []
+
+    def find_spec(self, fullname, path, target=None):
+        if fullname == "sympy" or fullname.startswith("sympy."):
+            self.found.append(fullname)
+            raise ModuleNotFoundError(fullname)
+        return None
+
+guard = _SympyMetaPath()
+sys.meta_path.insert(0, guard)
+root = Path(sys.argv[1]).resolve()
+test_path = root / "scripts" / "measure_laptop_guard_tests.py"
+spec = importlib.util.spec_from_file_location("measure_laptop_guard_tests_fresh", test_path)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+sys.modules[spec.name] = module
+error = None
+cases_n = 0
+try:
+    spec.loader.exec_module(module)
+    with tempfile.TemporaryDirectory() as tmp:
+        cases = module.generate_vault_copy_refusal_family(Path(tmp) / "natural")
+        cases_n = len(cases)
+        for case in cases:
+            outcome = module._run_family_case(case)
+            expected = module._EXPECTED_REFUSAL[case.relation] if case.must_refuse else "allowed"
+            if outcome != expected:
+                raise AssertionError("%s: %r != %r" % (case.relation, outcome, expected))
+except Exception as exc:
+    error = "%s: %s" % (type(exc).__name__, exc)
+loaded = sorted(name for name in sys.modules if name == "sympy" or name.startswith("sympy."))
+sys.stdout.write(json.dumps({
+    "found": guard.found,
+    "loaded": loaded,
+    "cases": cases_n,
+    "error": error,
+}))
+raise SystemExit(0 if error is None and not guard.found and not loaded else 1)
+"""
+
+
+def _fresh_subprocess_natural_family(root: Path) -> subprocess.CompletedProcess[str]:
+    """Run the natural-mode family in a new interpreter.
+
+    The child installs the meta_path blocker before importing the guard module.
+    """
+    return subprocess.run(
+        [sys.executable, "-c", _FRESH_SUBPROCESS_DRIVER, str(root)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+
+
+# Test oracle: the exact refusal each relation must hit through resolve_vault_copy.
+_EXPECTED_REFUSAL = {
+    "equal_live": "Refusing --vault-copy that is the live vault (R2), including via a symlink",
+    "inside_live": "Refusing --vault-copy inside the live vault (R2)",
+    "contains_live": "Refusing --vault-copy that contains the live vault (R2)",
+    "unmarked": "Refusing --vault-copy without a .sb-vault-copy marker file",
+    "in_repo": "Refusing in-repo --vault-copy (R2)",
+    "ancestor_of_repo": "Refusing --vault-copy that is an ancestor of the repo (R2)",
+}
+
+
 def _run_family_case(case: _FamilyCase) -> str:
-    """Return 'refused' or 'allowed'. Never inspects refusal message keywords."""
+    """Return the refusal message, or 'allowed'. Every case uses resolve_vault_copy."""
     original = ml.REPO_ROOT
     if case.repo_root is not None:
         ml.REPO_ROOT = case.repo_root
     try:
         if case.must_refuse:
             try:
-                if case.relation == "unmarked":
-                    ml.resolve_vault_copy(str(case.copy), list(case.lives))
-                else:
-                    ml.refuse_vault_relations(case.copy, list(case.lives))
-            except SystemExit:
-                return "refused"
+                ml.resolve_vault_copy(str(case.copy), list(case.lives))
+            except SystemExit as exc:
+                return str(exc.code)
             raise AssertionError(f"must-fire {case.relation} did not raise SystemExit")
         allowed = ml.resolve_vault_copy(str(case.copy), list(case.lives))
         if not (allowed / ".sb-vault-copy").is_file():
@@ -632,7 +739,7 @@ class VaultCopyRefusalFamilyTests(unittest.TestCase):
         rows: list[tuple[str, bool, str]] = []
         for case in cases:
             outcome = _run_family_case(case)
-            expected = "refused" if case.must_refuse else "allowed"
+            expected = _EXPECTED_REFUSAL[case.relation] if case.must_refuse else "allowed"
             self.assertEqual(outcome, expected, f"{case.relation} path={case.copy}")
             rows.append((case.relation, case.must_refuse, outcome))
         return rows
@@ -656,12 +763,38 @@ class VaultCopyRefusalFamilyTests(unittest.TestCase):
             self.assertFalse(ml.path_contains(live, case.copy))
             self.assertFalse(ml.path_contains(case.copy, live))
             self.assertTrue(case.copy.name.startswith(live.name))
-        natural = self._summarise(cases)
+        before = {k for k in sys.modules if k == "sympy" or k.startswith("sympy.")}
+        with _record_sympy_imports() as attempts:
+            natural = self._summarise(cases)
+        after = {k for k in sys.modules if k == "sympy" or k.startswith("sympy.")}
+        self.assertEqual(attempts, [], "guard path attempted a sympy import")
+        self.assertEqual(after, before, "guard path loaded sympy modules")
+        # Both SymPy modes are required (DE-04); the guard path is SymPy-free
+        # (checked above and in test_guard_module_is_sympy_free), so this
+        # equality holds by construction rather than by comparison.
         with _sympy_blocked():
             with self.assertRaises(ImportError):
                 import sympy  # noqa: F401
             blocked = self._summarise(generate_vault_copy_refusal_family(self.base / "blocked"))
         self.assertEqual(natural, blocked)
+
+    def test_guard_module_is_sympy_free(self) -> None:
+        source = (ROOT / "tools" / "measure_laptop.py").read_text(encoding="utf-8")
+        self.assertEqual(_sympy_references(source), [])
+        self.assertTrue(_sympy_references("def f():\n    import sympy.core\n"))
+        self.assertTrue(_sympy_references("from sympy import S\n"))
+        self.assertTrue(_sympy_references("import importlib\nimportlib.import_module('sympy')\n"))
+        self.assertEqual(_sympy_references("SYMPY = 'SymPy mode'\nimport os\n"), [])
+
+    def test_fresh_subprocess_natural_family_loads_no_sympy(self) -> None:
+        """meta_path guard is installed before tools.measure_laptop, then the natural family runs."""
+        proc = _fresh_subprocess_natural_family(ROOT)
+        self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["found"], [], "a sympy or sympy.* module was found")
+        self.assertEqual(payload["loaded"], [], "a sympy or sympy.* module was loaded")
+        self.assertIsNone(payload["error"])
+        self.assertGreaterEqual(payload["cases"], 24)
 
 
 if __name__ == "__main__":

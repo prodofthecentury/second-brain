@@ -1,0 +1,40 @@
+# UNVERIFIED author measurement for H-20261209-vault-copy-family-residuals (supersedes the recorded command of L-0075)
+# No vault paths, filenames from live vault, or owner data.
+sha: b866cf4074561f107d5eb2cdb0be955e682a9bf4
+machine: box (cloud agent VM, Linux x86_64), Python 3.12.3, uv 0.13.13 (x86_64-unknown-linux-gnu)
+dataset_hash: NONE (constructed temp fixtures only)
+
+command: uv run --frozen python -m unittest scripts.measure_laptop_guard_tests.VaultCopyRefusalFamilyTests -v
+test_generated_family_must_fire_and_must_not_fire (scripts.measure_laptop_guard_tests.VaultCopyRefusalFamilyTests.test_generated_family_must_fire_and_must_not_fire) ... ok
+test_guard_module_is_sympy_free (scripts.measure_laptop_guard_tests.VaultCopyRefusalFamilyTests.test_guard_module_is_sympy_free) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.027s
+
+OK
+exit=0
+
+command: uv run --frozen python buildlog/measurements/vault-copy-family-residuals-mutants.py
+unmutated: old=pass new=pass
+M1 optional sympy import inside refuse_vault_relations: old=missed new=caught
+M1b unguarded sympy import inside refuse_vault_relations: old=caught new=caught
+M2 sympy import at module top: old=missed new=caught
+M3 resolve_vault_copy skips refuse_vault_relations: old=missed new=caught
+M4 inside/contains refusal messages swapped: old=missed new=caught
+RESULT: all expectations met
+exit=0
+
+command: uv run --frozen python -m unittest scripts.measure_laptop_guard_tests -v (tail)
+
+----------------------------------------------------------------------
+Ran 18 tests in 23.578s
+
+OK
+exit=0
+
+command: uv run --frozen python scripts/test_all.py --only measure_laptop_guards (tail)
+measure_laptop_guards     PASS            26.88  Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)
+====================================================================================
+SUMMARY: 1/1 suites passed in 26.89s — 100% PASS
+====================================================================================
+exit=0
