@@ -1,0 +1,10 @@
+# UNVERIFIED author measurement for H-20261209-vault-copy-refusal-family
+# No vault paths, filenames from live vault, or owner data.
+command: python3 -m pytest scripts/measure_laptop_guard_tests.py -k VaultCopyRefusalFamily -q
+dataset_hash: NONE (constructed temp fixtures only)
+machine: box (cloud agent VM)
+family_size: 27 (must_fire=18, must_not_fire=9)
+sha: 04bd52ed442a5d3f6eb4647ce29b3371d0295c93
+.                                                                        [100%]
+1 passed, 16 deselected in 0.04s
+exit=0
