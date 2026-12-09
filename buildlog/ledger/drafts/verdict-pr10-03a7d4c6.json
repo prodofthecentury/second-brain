@@ -1,0 +1,33 @@
+{
+  "author": "Brain Ledger Keeper draft (records the Brain Overseer's verdict as relayed by gork; drafted by Cloud Agent cursor/record-verdicts-9-10-11-660b)",
+  "area": "harness",
+  "hypothesis": "PR #10 ('Add the stage-6 reasoning benchmark harness') at 03a7d4c6 is ready to merge per the Overseer.",
+  "tried": {
+    "pr": "https://github.com/prodofthecentury/second-brain/pull/10",
+    "sha": "03a7d4c6d4a35ba70da9006a79417b87da122d63",
+    "summary": "Overseer verdict WORKED at 03a7d4c6 ('docs: record the interpreter symlink fix in the build log', committed 2026-12-02T08:05:52Z), relayed by gork from off-repo review notes; verdict time not relayed. Base cursor/reason-core-2e0f, not master."
+  },
+  "measured": {
+    "command": "Overseer review commands: in gork's off-repo review notes, not in the repo. Sha facts in this entry: gh pr view 10 --json baseRefName,headRefOid,mergeCommit,mergedAt,commits; git log --format='%h %p %s' 03a7d4c6^..ea4f2628; git diff --stat 03a7d4c6 ea4f2628; git rev-parse ea4f2628^{tree} 2fdec1f1^{tree}; git merge-base --is-ancestor 2fdec1f1 origin/master",
+    "dataset_hash": "NONE relayed (harness review; suite hash not relayed)",
+    "machine": "Overseer review machine per off-repo notes (not seen); sha facts on cloud Linux box, 9 Dec 2026"
+  },
+  "result": {
+    "verdict_sha_vs_merged_head": "Differ. Verdict sha 03a7d4c6d4a35ba70da9006a79417b87da122d63; PR head at merge ea4f26282c9dd0e40b65655d0962f7f38fba9648. ea4f2628 is the direct child of 03a7d4c6.",
+    "changes_between_verdict_and_merged_head": "One commit, ea4f2628 'ci: fetch full history for the hard-gates checkout' (2026-12-02T09:02:13Z): .github/workflows/ci.yml +5, nothing else.",
+    "merged_as": "Squash commit 2fdec1f1515a73032d2a2a3df6b61106348591eb into cursor/reason-core-2e0f (single parent f51d45a, the PR #9 verdict sha), mergedAt 2026-12-02T10:29:05Z = 11:29 PM NZDT 2 Dec. Tree of 2fdec1f1 equals tree of ea4f2628 (2812a5060d21f5b0bbcbe0cf7c4037a2514e0103). Neither 03a7d4c6 nor ea4f2628 is an ancestor of master (squash); 2fdec1f1 reached master through PR #9's merge dc06eb06.",
+    "pin_note": "L-0048 and L-0049 record PINNED_HARNESS_SHA as ea4f2628 before later pin moves, i.e. the merged head, not the verdict sha. Recorded as a fact only.",
+    "overseer_checks": "Not visible in the repo. Relayed only as WORKED; no numbers relayed. PLAN Step 4 exit (5 new bypass variants exit non-zero, honest numbers unchanged, Red-team reproduces) is not asserted by this entry."
+  },
+  "verdict": "WORKED",
+  "why": "Recorded as relayed: the Overseer ruled WORKED at 03a7d4c6. The merged head ea4f2628 adds one ci.yml commit on top; this entry records that gap as a fact and does not change the verdict or say whether that commit was reviewed. claim_status REPRODUCED follows L-0042/L-0051, where the Overseer's own re-run is the reproduction; this drafting author has not seen the review notes and re-ran only the git sha checks above.",
+  "do_not_retry_unless": "Not a retryable experiment. This verdict covers 03a7d4c6 only; a new commit needs a new verdict. Supersede if gork's review notes, once read by a second reader, show a different sha, date or verdict, or show a separate ruling on ea4f2628.",
+  "evidence": [
+    "gork's off-repo Overseer review notes for PR #10 (not in repo; relayed by the owner; not seen by the drafting author)",
+    "https://github.com/prodofthecentury/second-brain/pull/10",
+    "squash commit 2fdec1f1515a73032d2a2a3df6b61106348591eb (git)",
+    "L-0048, L-0049",
+    "buildlog/cards/H-20261209-record-verdicts-9-10-11.md"
+  ],
+  "claim_status": "REPRODUCED"
+}

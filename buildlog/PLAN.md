@@ -4,7 +4,7 @@ Status: a proposal from the parent assistant, now in the repo. The Overseer shou
 
 ## 1. Honest starting point
 
-- **What works today, measured:** the exact-maths/date/unit engine at PR #9 `80d3172` answers 132 of 160 "should answer" questions with **0 hard failures** in both SymPy modes, and declines the rest (L-0007). Memory capture on the laptop improved on one held-out set but collapsed on an unseen one (L-0016). **Nothing from PR #8, #9 or #10 is merged yet.**
+- **What works today, measured:** the exact-maths/date/unit engine at PR #9 `80d3172` answers 132 of 160 "should answer" questions with **0 hard failures** in both SymPy modes, and declines the rest (L-0007). Memory capture on the laptop improved on one held-out set but collapsed on an unseen one (L-0016). **PR #11 and #10 merged on 2 Dec 2026 and PR #9 at 3:56 AM NZDT on 3 Dec, each with an Overseer WORKED verdict recorded in gork's off-repo notes (ledger drafts in buildlog/ledger/drafts/); #9's caveat: its fb57089 harness numbers hold only for a non-adversarial engine (L-0012). PR #8 is still open and conflicting.**
 - **What 5 days of work taught us** (22 review rounds, 0 merges): the bottleneck was never ideas. It was builders over-claiming, narrow patches reopening old bugs, gates that could be cheated, and too many agents producing more claims than one reviewer could check (L-0004, L-0006, L-0011, L-0012, L-0023).
 - **What a 3B laptop model can and can't do** (brutally honest):
   - It **can't** be trusted to check anything: contradiction judging came out 9/20, with 9 of 11 flagged contradictions false (L-0020). Self-critique without an outside signal doesn't help small models. It's slow on CPU, so multi-sample voting and tree search cost seconds to minutes per question.

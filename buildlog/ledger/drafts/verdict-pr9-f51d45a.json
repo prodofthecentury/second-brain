@@ -1,0 +1,33 @@
+{
+  "author": "Brain Ledger Keeper draft (records the Brain Overseer's verdict as relayed by gork; drafted by Cloud Agent cursor/record-verdicts-9-10-11-660b)",
+  "area": "reasoning",
+  "hypothesis": "PR #9 ('Make deep reasoning the default') at f51d45a is ready to merge per the Overseer, with its fb57089 harness numbers valid only for a non-adversarial engine.",
+  "tried": {
+    "pr": "https://github.com/prodofthecentury/second-brain/pull/9",
+    "sha": "f51d45ae0ff264670568e91434a5d1e053c1ee97",
+    "summary": "Overseer verdict WORKED at f51d45a ('ci: record the pull request head in the harness artifact', committed 2026-12-02T07:39:10Z), 2 Dec 2026, relayed by gork from off-repo review notes. Caveat relayed with it: the fb57089 harness numbers are valid only for a non-adversarial engine (L-0012 risk)."
+  },
+  "measured": {
+    "command": "Overseer review commands: in gork's off-repo review notes, not in the repo. Sha facts in this entry: gh pr view 9 --json headRefOid,mergeCommit,mergedAt,commits; git merge-base --is-ancestor f51d45a 3d11c555; git diff --stat f51d45a 3d11c555; git diff --shortstat for f51d45a..2fdec1f1, 2fdec1f1..17373287, 17373287..22b5fac6, 22b5fac6..3d11c555; git diff --stat f51d45a 3d11c555 -- scripts/reason_engine.py scripts/symbolic_sandbox.py; git diff --stat 3d11c555 dc06eb06",
+    "dataset_hash": "fb57089 harness (frozen suites as in L-0007); exact suite hash not relayed",
+    "machine": "Overseer review machine per off-repo notes (not seen); sha facts on cloud Linux box, 9 Dec 2026"
+  },
+  "result": {
+    "verdict_sha_vs_merged_head": "Differ. Verdict sha f51d45ae0ff264670568e91434a5d1e053c1ee97; PR head at merge 3d11c5557024e38b129435c5f2deccb1cc3a9f5c. f51d45a is an ancestor of 3d11c555.",
+    "merged_as": "Merge commit dc06eb0664df52e2321367ececd6480be937405f (parents 9b9dd6a master and 3d11c555), mergedAt 2026-12-02T14:56:40Z = 3:56 AM NZDT 3 Dec. dc06eb06's tree differs from 3d11c555 only by buildlog/QUEUE.md +17 from the master side.",
+    "changes_between_verdict_and_merged_head": "git diff --stat f51d45a 3d11c555: 316 files, +22149/-38, in four first-parent steps: 2fdec1f1 squash of PR #10 (285 files, +18689/-18); 17373287 merge of PR #22 (.github/workflows/ci.yml +15); 22b5fac6 merge of PR #26 (5 files, +175/-1; its own WORKED is L-0051 at 08badffc); 3d11c555 merge-up of master ebc09022 (34 files, +3292/-41: AGENTS.md, tools/measure_laptop.py, scripts/measure_laptop_guard_tests.py, scripts/system_safety_tests.py, scripts/test_all.py, 29 buildlog files). scripts/reason_engine.py and scripts/symbolic_sandbox.py are unchanged between f51d45a and 3d11c555.",
+    "caveat": "fb57089 harness numbers are valid only for a non-adversarial engine (L-0012: same-OS-user isolation is cheatable). PLAN Step 2 says no later large engine change should be gated on that harness until Step 4 isolation lands.",
+    "overseer_checks": "Not visible in the repo. Relayed only as WORKED with the caveat; no numbers relayed. L-0007 holds the earlier 80d3172 numbers (0 HARD, 132/160 both modes)."
+  },
+  "verdict": "WORKED",
+  "why": "Recorded as relayed: the Overseer ruled WORKED at f51d45a with the L-0012 caveat. The merged head 3d11c555 is a later descendant; this entry records that gap as a fact and does not change the verdict or say whether the later commits were reviewed. claim_status REPRODUCED follows L-0042/L-0051, where the Overseer's own re-run is the reproduction; this drafting author has not seen the review notes and re-ran only the git sha checks above.",
+  "do_not_retry_unless": "Not a retryable experiment. This verdict covers f51d45a only; a new commit needs a new verdict. Supersede if gork's review notes, once read by a second reader, show a different sha, date, caveat or verdict, or show a separate ruling on 3d11c555.",
+  "evidence": [
+    "gork's off-repo Overseer review notes for PR #9 (not in repo; relayed by the owner; not seen by the drafting author)",
+    "https://github.com/prodofthecentury/second-brain/pull/9",
+    "merge commit dc06eb0664df52e2321367ececd6480be937405f (git)",
+    "L-0007, L-0012, L-0051",
+    "buildlog/cards/H-20261209-record-verdicts-9-10-11.md"
+  ],
+  "claim_status": "REPRODUCED"
+}
