@@ -288,6 +288,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
+    (
+        "uv_digest_fail_closed",
+        "Playbook uv install blocks fail closed on a tampered archive (scripts/uv_digest_fail_closed_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "uv_digest_fail_closed_tests.py")),
+    ),
 )
 
 
