@@ -42,8 +42,9 @@ class UnmarkedAndEqualVaultTests(unittest.TestCase):
                 _mark(pointer)
                 plain = base / "plain"; plain.mkdir(); os.environ["CI"] = "1"
                 _expect(str(plain), str(pointer), "unmarked"); os.environ.pop("CI", None)
-                for body in (b"", b"other\n", MARK_BYTES + b"x"):
-                    folder = base / f"b{len(body)}"; folder.mkdir(); (folder / MARK_NAME).write_bytes(body)
+                bodies = (b"", b"other\n", MARK_BYTES + b"x", b" disposable-copy\n", b"disposable-copy\n ", b"disposable-copy \n", b"disposable copy\n", b"Disposable-copy\n", b"DISPOSABLE-COPY\n", MARK_BYTES + b"\n")
+                for i, body in enumerate(bodies):
+                    folder = base / f"m{i}"; folder.mkdir(); (folder / MARK_NAME).write_bytes(body)
                     _expect(str(folder), str(pointer), "unmarked")
                 linked, target = base / "link-mark", base / "bytes"
                 linked.mkdir(); target.write_bytes(MARK_BYTES); (linked / MARK_NAME).symlink_to(target)

@@ -61,6 +61,9 @@ EXTRAS = (
     ("mark-name", 'MARK_NAME = "disposable-copy.mark"', 'MARK_NAME = "not-the-mark"'),
     ("mark-read", "len(MARK_BYTES) + 1", "len(MARK_BYTES)"),
     ("mark-any", "return data == MARK_BYTES", "return len(data) > 0"),
+    ("mark-strip", "return data == MARK_BYTES", "return data.strip() == MARK_BYTES.strip()"),
+    ("mark-casefold", "return data == MARK_BYTES", "return data.decode().casefold() == MARK_BYTES.decode().casefold()"),
+    ("mark-extra-nl", "return data == MARK_BYTES", 'return data == MARK_BYTES or data == MARK_BYTES + b"\\n"'),
     ("ci-allow", 'vault = str(vault_dir or "").strip()\n', 'vault = str(vault_dir or "").strip()\n    if "sb-ci-vault" in vault or "RUNNER_TEMP" in vault: return None\n'),
 )
 def _mutants(src: str) -> list[tuple[str, str]]:
