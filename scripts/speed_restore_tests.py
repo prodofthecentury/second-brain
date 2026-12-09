@@ -13,7 +13,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,6 +54,181 @@ class OllamaEndpointTests(unittest.TestCase):
             self.assertIn("Refusing", ollama_host_warning() or "")
         with patch.dict(os.environ, {"BRAIN_OLLAMA_HOST": "http://169.254.169.254:80"}):
             self.assertIsNone(resolved_ollama_base_url()[0])
+
+
+try:
+    import ollama as _ollama  # noqa: F401
+
+    _HAS_OLLAMA = True
+except ImportError:
+    _HAS_OLLAMA = False
+
+
+def _run_default_stream_and_json(model: str) -> list:
+    """Call the default stream and json paths once each against a fake ollama.Client; return chat kwargs."""
+    from scripts.streaming_chat import default_json_fn, default_stream_fn
+
+    fake_client = MagicMock()
+    fake_client.chat.side_effect = [
+        iter([{"message": {"content": "ok"}}]),
+        {"message": {"content": "{}"}},
+    ]
+    with patch("ollama.Client", return_value=fake_client):
+        list(default_stream_fn("http://127.0.0.1:11434")("hi", model))
+        default_json_fn("http://127.0.0.1:11434")("hi", model, {"type": "object"})
+    assert fake_client.chat.call_count == 2, fake_client.chat.call_count
+    return [c.kwargs for c in fake_client.chat.call_args_list]
+
+
+class StreamingChatRuntimeOptionsTests(unittest.TestCase):
+    """PLAN Step 1 leftover: default chat paths must send hardware-scaled num_ctx."""
+
+    @unittest.skipUnless(_HAS_OLLAMA, "ollama package not installed")
+    def test_default_stream_and_json_include_num_ctx_and_keep_alive(self) -> None:
+        from scripts.hardware_profile import (
+            detect_hardware_profile,
+            recommended_ollama_runtime_options,
+        )
+        from scripts.ollama_endpoint import ollama_keep_alive
+        from scripts.streaming_chat import default_json_fn, default_stream_fn
+
+        # Match _default_ollama_options: None-profile always yields 4096, but
+        # production merges detect_hardware_profile(use_cache=True), which is
+        # 8192 on typical CI hosts (total_ram>=12 and avail_ram>=5).
+        try:
+            hw = detect_hardware_profile(use_cache=True)
+        except Exception:
+            hw = None
+        expected = recommended_ollama_runtime_options(hw, model_name="hermes3:3b")
+        fake_client = MagicMock()
+        fake_client.chat.side_effect = [
+            iter([{"message": {"content": "ok"}}]),
+            {"message": {"content": "{}"}},
+        ]
+        with patch("ollama.Client", return_value=fake_client):
+            list(default_stream_fn("http://127.0.0.1:11434")("hi", "hermes3:3b"))
+            default_json_fn("http://127.0.0.1:11434")("hi", "hermes3:3b", {"type": "object"})
+
+        self.assertEqual(fake_client.chat.call_count, 2)
+        stream_kwargs = fake_client.chat.call_args_list[0].kwargs
+        json_kwargs = fake_client.chat.call_args_list[1].kwargs
+        for kwargs, temperature, num_predict in (
+            (stream_kwargs, 0.2, 512),
+            (json_kwargs, 0, 64),
+        ):
+            options = kwargs["options"]
+            self.assertIn("num_ctx", options)
+            self.assertIn("num_thread", options)
+            self.assertEqual(options["num_ctx"], expected["num_ctx"])
+            self.assertEqual(options["num_thread"], expected["num_thread"])
+            self.assertEqual(options["temperature"], temperature)
+            self.assertEqual(options["num_predict"], num_predict)
+            self.assertEqual(kwargs["keep_alive"], ollama_keep_alive())
+
+    def test_explicit_temperature_and_num_predict_still_win(self) -> None:
+        """Must-not-fire neighbour: hardware defaults must not clobber chat overrides."""
+        from scripts.streaming_chat import _default_ollama_options
+
+        options = _default_ollama_options(temperature=0.2, num_predict=512, num_ctx=2048)
+        self.assertEqual(options["temperature"], 0.2)
+        self.assertEqual(options["num_predict"], 512)
+        self.assertEqual(options["num_ctx"], 2048)
+        self.assertIn("num_thread", options)
+
+    @unittest.skipUnless(_HAS_OLLAMA, "ollama package not installed")
+    def test_model_name_reaches_runtime_options_on_stream_and_json(self) -> None:
+        from scripts import hardware_profile
+
+        models = ("hermes3:3b", "hermes3:3b-iq3_s", "hermes3:3b-q4_k_m", "qwen3:4b-iq2_xs")
+        for model in models:
+            with patch(
+                "scripts.streaming_chat.recommended_ollama_runtime_options",
+                wraps=hardware_profile.recommended_ollama_runtime_options,
+            ) as spy:
+                _run_default_stream_and_json(model)
+            self.assertEqual(spy.call_count, 2, msg=model)
+            for call in spy.call_args_list:
+                self.assertEqual(call.kwargs.get("model_name"), model)
+
+    @unittest.skipUnless(_HAS_OLLAMA, "ollama package not installed")
+    def test_compact_iquant_model_gets_larger_num_ctx_on_both_paths(self) -> None:
+        """16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not."""
+        from types import SimpleNamespace
+
+        profile = SimpleNamespace(total_ram_gib=16.0, available_ram_gib=2.0, vram_gib=0.0, gpu_backend="cpu")
+        expected = {
+            "hermes3:3b": 4096,
+            "hermes3:3b-q4_k_m": 4096,
+            "hermes3:3b-iq3_s": 8192,
+            "qwen3:4b-iq2_xs": 8192,
+        }
+        for model, num_ctx in expected.items():
+            with patch("scripts.streaming_chat.detect_hardware_profile", return_value=profile):
+                stream_kwargs, json_kwargs = _run_default_stream_and_json(model)
+            self.assertEqual(stream_kwargs["options"]["num_ctx"], num_ctx, msg=f"stream {model}")
+            self.assertEqual(json_kwargs["options"]["num_ctx"], num_ctx, msg=f"json {model}")
+
+
+class HardwareProbeFailureLogTests(unittest.TestCase):
+    """A failed hardware probe must be logged (type only) and still fall back to num_ctx 4096."""
+
+    _SENSITIVE = "C:\\Users\\owner\\vault token=abc123"
+
+    def test_probe_failure_logs_warning_with_exception_type_and_falls_back(self) -> None:
+        from scripts.streaming_chat import _default_ollama_options
+
+        for exc_type in (RuntimeError, OSError, ValueError):
+            with patch(
+                "scripts.streaming_chat.detect_hardware_profile",
+                side_effect=exc_type(self._SENSITIVE),
+            ):
+                with self.assertLogs("scripts.streaming_chat", level="WARNING") as captured:
+                    options = _default_ollama_options("hermes3:3b", temperature=0.2)
+            self.assertEqual(options["num_ctx"], 4096, msg=exc_type.__name__)
+            self.assertEqual(options["temperature"], 0.2)
+            self.assertEqual(len(captured.records), 1, msg=captured.output)
+            record = captured.records[0]
+            self.assertEqual(record.levelname, "WARNING")
+            message = record.getMessage()
+            self.assertIn(exc_type.__name__, message)
+            self.assertNotIn("vault", message)
+            self.assertNotIn("token", message)
+            self.assertIsNone(record.exc_info)
+
+    def test_successful_probe_logs_nothing(self) -> None:
+        """Must-not-fire neighbour: a working probe emits no warning."""
+        from types import SimpleNamespace
+
+        from scripts.streaming_chat import _default_ollama_options
+
+        profile = SimpleNamespace(total_ram_gib=16.0, available_ram_gib=8.0, vram_gib=0.0, gpu_backend="cpu")
+        with patch("scripts.streaming_chat.detect_hardware_profile", return_value=profile):
+            with self.assertNoLogs("scripts.streaming_chat", level="WARNING"):
+                options = _default_ollama_options("hermes3:3b")
+        self.assertEqual(options["num_ctx"], 8192)
+
+
+class StreamingChatWithoutOllamaTests(unittest.TestCase):
+    def test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked(self) -> None:
+        import subprocess
+        import sys
+
+        code = (
+            "import sys, unittest\n"
+            "sys.modules['ollama'] = None\n"
+            "from scripts import speed_restore_tests as t\n"
+            "suite = unittest.defaultTestLoader.loadTestsFromTestCase(t.StreamingChatRuntimeOptionsTests)\n"
+            "r = unittest.TextTestRunner(stream=sys.stderr, verbosity=2).run(suite)\n"
+            "print('RESULT', r.testsRun, len(r.errors), len(r.failures), len(r.skipped))\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code], cwd=str(ROOT), capture_output=True, text=True, timeout=120
+        )
+        result_lines = [line for line in proc.stdout.splitlines() if line.startswith("RESULT ")]
+        self.assertTrue(result_lines, msg=proc.stdout + proc.stderr)
+        _, run, errors, failures, skipped = result_lines[-1].split()
+        self.assertEqual((errors, failures), ("0", "0"), msg=proc.stderr)
+        self.assertGreaterEqual(int(skipped), 1, msg=proc.stderr)
 
 
 class EmbeddingCacheTests(unittest.TestCase):
