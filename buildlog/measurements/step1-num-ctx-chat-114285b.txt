@@ -1,0 +1,15 @@
+COMMAND: uv run --frozen python -u -m unittest scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests scripts.speed_restore_tests.OllamaEndpointTests -v
+SHA: 114285b615a1497a874626742a8d1459621fe28a
+DATE_UTC: 2026-12-09T03:48Z
+---
+test_default_stream_and_json_include_num_ctx_and_keep_alive (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_default_stream_and_json_include_num_ctx_and_keep_alive) ... ok
+test_explicit_temperature_and_num_predict_still_win (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_explicit_temperature_and_num_predict_still_win)
+Must-not-fire neighbour: hardware defaults must not clobber chat overrides. ... ok
+test_keep_alive_defaults_to_30m_and_can_be_overridden (scripts.speed_restore_tests.OllamaEndpointTests.test_keep_alive_defaults_to_30m_and_can_be_overridden) ... ok
+test_remote_host_allows_private_lan_and_refuses_public (scripts.speed_restore_tests.OllamaEndpointTests.test_remote_host_allows_private_lan_and_refuses_public) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.206s
+
+OK
+EXIT:0
