@@ -77,6 +77,7 @@
 | L-0073 | 2026-12-03 | harness | FAILED | A guard can stop smoke_test and speed_benchmark from touching the owner's live vault, with zero filesystem touches of the vault, a race-free write path and no import-hook bypass, within about 300 lines. |
 | L-0074 | 2026-12-09 | process | INCONCLUSIVE | If we append the four Overseer FAILED verdicts for PRs #51, #63, #66 and #67 as new ledger ids on current origin/master (re-chained after today's L-0069) and add DE-20, then buildlog.py check stays clean and search returns each do_not_retry_unless. |
 | L-0075 | 2026-12-09 | laptop | INCONCLUSIVE | If a generated temp-fixture family covers every structural vault-copy refuse relation plus must-not-fire neighbours and runs in both SymPy modes, then must-fire cases exit via refuse_vault_relations/resolve_vault_copy and must-not-fire neighbours are allowed, with no keyword lists and no live vault. |
+| L-0076 | 2026-12-09 | security | INCONCLUSIVE | If smoke_test runs a pre-config resolve-both vault guard, unset/live/non-temp BRAIN_VAULT_DIR exits 2 before scripts.config binds BRAIN_DIR, while a temp-dir copy is allowed. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -836,3 +837,13 @@
 - Why: Author-only pytest on constructed temp fixtures passed. Per H2 this stays UNVERIFIED until a different bot re-runs the same command on this sha. Not a production rule change; strengthens neighbour coverage around existing vault-copy refusals used by smoke/vault-copy workflows. Closed PR #66 is not revived.
 - Do not retry unless: A second bot reproduces the pytest command on this sha, or the refuse_vault_relations / resolve_vault_copy contract on master changes and the family needs new relation classes.
 - Evidence: buildlog/cards/H-20261209-vault-copy-refusal-family.md; buildlog/measurements/vault-copy-refusal-family-2026-12-09.txt; scripts/measure_laptop_guard_tests.py
+
+## L-0076 [INCONCLUSIVE] security: If smoke_test runs a pre-config resolve-both vault guard, unset/live/non-temp BRAIN_VAULT_DIR exits 2 before scripts.config binds BRAIN_DIR, while a temp-dir copy is allowed.
+
+- Date: 2026-12-09T03:48+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: pending; sha: 3738c345ba82c34fe30485d91bf28e8435bee96b; summary: New resolve-both smoke_vault_guard after FAILED PR #66; does not redo open PR #48.
+- Measured: command: python3 -m unittest scripts.smoke_vault_guard_tests; python3 -m unittest scripts.measure_laptop_guard_tests; dataset_hash: NONE; machine: box
+- Result: measure_laptop_guard_tests_with_reexport: 23/23 OK [UNVERIFIED]; smoke_vault_guard_tests: 7/7 OK (natural and PYTHONNOUSERSITE=1) [UNVERIFIED]; unset_smoke_exit: 2 with VAULT_GUARD: refused unset [UNVERIFIED]
+- Why: Author ran the family suite and the measure_laptop_guard re-export. Nobody else has re-run them. Pointer read + resolve of the live path is an intentional identity check, not a zero-touch claim. Helps Q-023/Q-024 unblock path once merged and reviewed.
+- Do not retry unless: A different bot re-runs python3 -m unittest scripts.smoke_vault_guard_tests and scripts.measure_laptop_guard_tests on this PR head, or Overseer requires a different refuse order / temp-root rule.
+- Evidence: buildlog/cards/H-20261209-smoke-resolved-vault-guard.md; scripts/smoke_vault_guard.py; scripts/smoke_vault_guard_tests.py
