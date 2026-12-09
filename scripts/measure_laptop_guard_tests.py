@@ -498,5 +498,9 @@ def struct_pack(relationship: int, size: int) -> bytes:
     return struct.pack("<II", relationship, size)
 
 
+# Load smoke vault-guard family tests without adding a frozen test_all suite id.
+from scripts.smoke_vault_guard_tests import SmokeVaultGuardTests as SmokeVaultGuardTests  # noqa: E402,F401
+
+
 if __name__ == "__main__":
     unittest.main()
