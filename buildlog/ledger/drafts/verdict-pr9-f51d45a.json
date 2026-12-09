@@ -20,7 +20,7 @@
     "overseer_checks": "Not visible in the repo. Relayed only as WORKED with the caveat; no numbers relayed. L-0007 holds the earlier 80d3172 numbers (0 HARD, 132/160 both modes)."
   },
   "verdict": "WORKED",
-  "why": "Recorded as relayed: the Overseer ruled WORKED at f51d45a with the L-0012 caveat. The merged head 3d11c555 is a later descendant; this entry records that gap as a fact and does not change the verdict or say whether the later commits were reviewed. claim_status REPRODUCED follows L-0042/L-0051, where the Overseer's own re-run is the reproduction; this drafting author has not seen the review notes and re-ran only the git sha checks above.",
+  "why": "Recorded as relayed: the Overseer ruled WORKED at f51d45a with the L-0012 caveat. The merged head 3d11c555 is a later descendant; this entry records that gap as a fact and does not change the verdict or say whether the later commits were reviewed. claim_status is UNVERIFIED (Red-team Risk Gate on PR #102): no Overseer or Measurer re-run is visible in the repo; this drafting author has not seen the review notes and re-ran only the git sha checks above. buildlog.py add rejects WORKED with UNVERIFIED, so this draft cannot be appended as written; see the drafts README.",
   "do_not_retry_unless": "Not a retryable experiment. This verdict covers f51d45a only; a new commit needs a new verdict. Supersede if gork's review notes, once read by a second reader, show a different sha, date, caveat or verdict, or show a separate ruling on 3d11c555.",
   "evidence": [
     "gork's off-repo Overseer review notes for PR #9 (not in repo; relayed by the owner; not seen by the drafting author)",
@@ -29,5 +29,5 @@
     "L-0007, L-0012, L-0051",
     "buildlog/cards/H-20261209-record-verdicts-9-10-11.md"
   ],
-  "claim_status": "REPRODUCED"
+  "claim_status": "UNVERIFIED"
 }

@@ -19,7 +19,7 @@
     "related_entries": "L-0008 (FAILED: Windows limits not enforced; fix named as PR #11) and L-0024 (INCONCLUSIVE, UNVERIFIED: three-case Windows smoke log, Overseer had not reproduced it). This entry does not supersede either. PLAN Step 1 exit also asks for a Red-team reproduction of the Windows fault-injection test; whether that happened is not recorded here."
   },
   "verdict": "WORKED",
-  "why": "Recorded as relayed: the Overseer ruled WORKED on the exact head sha that merged. claim_status REPRODUCED follows L-0042/L-0051, where the Overseer's own re-run is the reproduction; this drafting author has not seen the review notes and re-ran only the git sha checks above.",
+  "why": "Recorded as relayed: the Overseer ruled WORKED on the exact head sha that merged. claim_status is UNVERIFIED (Red-team Risk Gate on PR #102): no Overseer or Measurer re-run is visible in the repo; this drafting author has not seen the review notes and re-ran only the git sha checks above. buildlog.py add rejects WORKED with UNVERIFIED, so this draft cannot be appended as written; see the drafts README.",
   "do_not_retry_unless": "Not a retryable experiment. This verdict covers ab0e650b only; a new commit needs a new verdict. Supersede if gork's review notes, once read by a second reader, show a different sha, date or verdict.",
   "evidence": [
     "gork's off-repo Overseer review notes for PR #11 (not in repo; relayed by the owner; not seen by the drafting author)",
@@ -27,5 +27,5 @@
     "squash commit 5efb2049f6db0e7efdaebb60900c2ac439f9ef80 (git)",
     "buildlog/cards/H-20261209-record-verdicts-9-10-11.md"
   ],
-  "claim_status": "REPRODUCED"
+  "claim_status": "UNVERIFIED"
 }

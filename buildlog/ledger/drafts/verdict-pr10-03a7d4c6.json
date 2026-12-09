@@ -20,7 +20,7 @@
     "overseer_checks": "Not visible in the repo. Relayed only as WORKED; no numbers relayed. PLAN Step 4 exit (5 new bypass variants exit non-zero, honest numbers unchanged, Red-team reproduces) is not asserted by this entry."
   },
   "verdict": "WORKED",
-  "why": "Recorded as relayed: the Overseer ruled WORKED at 03a7d4c6. The merged head ea4f2628 adds one ci.yml commit on top; this entry records that gap as a fact and does not change the verdict or say whether that commit was reviewed. claim_status REPRODUCED follows L-0042/L-0051, where the Overseer's own re-run is the reproduction; this drafting author has not seen the review notes and re-ran only the git sha checks above.",
+  "why": "Recorded as relayed: the Overseer ruled WORKED at 03a7d4c6. The merged head ea4f2628 adds one ci.yml commit on top; this entry records that gap as a fact and does not change the verdict or say whether that commit was reviewed. claim_status is UNVERIFIED (Red-team Risk Gate on PR #102): no Overseer or Measurer re-run is visible in the repo; this drafting author has not seen the review notes and re-ran only the git sha checks above. buildlog.py add rejects WORKED with UNVERIFIED, so this draft cannot be appended as written; see the drafts README.",
   "do_not_retry_unless": "Not a retryable experiment. This verdict covers 03a7d4c6 only; a new commit needs a new verdict. Supersede if gork's review notes, once read by a second reader, show a different sha, date or verdict, or show a separate ruling on ea4f2628.",
   "evidence": [
     "gork's off-repo Overseer review notes for PR #10 (not in repo; relayed by the owner; not seen by the drafting author)",
@@ -29,5 +29,5 @@
     "L-0048, L-0049",
     "buildlog/cards/H-20261209-record-verdicts-9-10-11.md"
   ],
-  "claim_status": "REPRODUCED"
+  "claim_status": "UNVERIFIED"
 }
