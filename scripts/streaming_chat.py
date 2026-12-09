@@ -49,6 +49,7 @@ if __name__ == "__main__" and not __package__:
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -109,6 +110,7 @@ from scripts.hardware_profile import (  # noqa: E402
     call_ollama_chat_maybe_no_think,
     detect_hardware_profile,
     is_reasoning_model_name,
+    recommended_ollama_runtime_options,
     strip_reasoning_think_blocks,
 )
 from scripts.host_adapters import (  # noqa: E402
@@ -148,10 +150,28 @@ NOTE_EXCERPT_CHARS = 700
 KEEP_ALIVE = "30m"
 
 
+_LOG = logging.getLogger("scripts.streaming_chat")
+
+
 def _ollama_keep_alive() -> str:
     from scripts.ollama_endpoint import ollama_keep_alive
 
     return ollama_keep_alive()
+
+
+def _default_ollama_options(model_name: str | None = None, **overrides: Any) -> dict[str, Any]:
+    """Hardware-scaled num_ctx/num_thread for model_name, then caller overrides (temperature, num_predict)."""
+    try:
+        hw = detect_hardware_profile(use_cache=True)
+    except Exception as exc:
+        _LOG.warning(
+            "hardware profile probe failed (%s); using fallback Ollama runtime options",
+            type(exc).__name__,
+        )
+        hw = None
+    options: dict[str, Any] = dict(recommended_ollama_runtime_options(hw, model_name=model_name))
+    options.update(overrides)
+    return options
 
 
 def _ollama_client_host(rule) -> str:
@@ -438,7 +458,7 @@ def default_stream_fn(endpoint: str) -> StreamFn:
             messages=[{"role": "user", "content": prompt}],
             stream=True,
             keep_alive=_ollama_keep_alive(),
-            options={"temperature": 0.2, "num_predict": 512},
+            options=_default_ollama_options(model, temperature=0.2, num_predict=512),
         )
         for part in stream_iter:
             piece = part["message"]["content"]
@@ -460,7 +480,7 @@ def default_json_fn(endpoint: str) -> JsonFn:
             messages=[{"role": "user", "content": prompt}],
             format=schema,
             keep_alive=_ollama_keep_alive(),
-            options={"temperature": 0, "num_predict": 64},
+            options=_default_ollama_options(model, temperature=0, num_predict=64),
         )
         return strip_reasoning_think_blocks(str(resp["message"]["content"])) or "{}"
 
