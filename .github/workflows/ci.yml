@@ -22,7 +22,7 @@ jobs:
   build-and-test:
     name: ${{ matrix.os }} (Python ${{ matrix.python-version }})
     # Fork/PR builds always execute on GitHub-hosted runners; optional SB_*_RUNNER overrides apply only to trusted push/dispatch runs.
-    runs-on: ${{ (github.event_name != 'pull_request' && ((matrix.os == 'windows-latest' && vars.SB_WINDOWS_RUNNER) || (matrix.os == 'macos-latest' && vars.SB_MACOS_RUNNER) || (matrix.os == 'ubuntu-latest' && vars.SB_LINUX_RUNNER))) || (github.event_name == 'pull_request' && matrix.os == 'macos-latest' && 'macos-15-intel') || matrix.os }}
+    runs-on: ${{ (github.event_name != 'pull_request' && ((matrix.os == 'windows-latest' && vars.SB_WINDOWS_RUNNER) || (matrix.os == 'macos-latest' && vars.SB_MACOS_RUNNER) || (matrix.os == 'ubuntu-latest' && vars.SB_LINUX_RUNNER))) || (github.event_name == 'pull_request' && matrix.os == 'macos-latest' && 'macos-15') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
