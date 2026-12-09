@@ -301,6 +301,38 @@ def _prepare_doctor_vault(root: Path) -> None:
     rebuild_lexical_index(str(root / "2-atoms"), str(root / ".sidecar" / "lexical.sqlite3"))
 
 
+_SMOKE_STAMP_NAMES = frozenset({"sb-ci-vault", "sb-release-vault"})
+
+
+def maybe_stamp_smoke_copy(suite_id: str, env: dict[str, str]) -> bool:
+    """Call mark_vault_copy only when every stamp rule holds. Otherwise write nothing."""
+    if suite_id != "smoke_test":
+        return False
+    runner = (env.get("RUNNER_TEMP") or "").strip()
+    raw = (env.get("BRAIN_VAULT_DIR") or "").strip()
+    if not runner or not raw:
+        return False
+    try:
+        copy_real = Path(raw).expanduser().resolve(strict=False)
+        temp_real = Path(runner).expanduser().resolve(strict=False)
+    except OSError:
+        return False
+    if temp_real not in copy_real.parents or copy_real.name not in _SMOKE_STAMP_NAMES:
+        return False
+    from scripts.smoke_vault_guard import live_vault_refusal_passes
+
+    if not live_vault_refusal_passes(copy_real, env):
+        return False
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "mark_vault_copy.py"), str(copy_real)],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    return completed.returncode == 0
+
+
 def run_suite(
     suite_id: str,
     description: str,
@@ -312,6 +344,8 @@ def run_suite(
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
+    if suite_id == "smoke_test":
+        maybe_stamp_smoke_copy(suite_id, env)
     started = time.perf_counter()
     completed = subprocess.run(
         command,

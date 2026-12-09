@@ -1,0 +1,401 @@
+"""Refuse a smoke vault copy before any write.
+
+A refusal is exit 2 and writes nothing, including the marker state directory.
+The config module is not loaded before that decision. Claims about a run are
+UNVERIFIED until a different bot re-runs them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import stat
+import time
+from collections.abc import Callable, Mapping
+
+MARKER_NAME = ".sb-vault-copy"
+STATE_DIR_NAME = ".sb-copy-state"
+_MAX_POINTER_BYTES = 4096
+_MAX_AGE_S = 24 * 60 * 60
+
+# Write-path context. Tests may set "between_check_and_write".
+_write_ctx: dict = {"between_check_and_write": None, "called": [], "target": None, "live": None}
+
+
+def _env(env: Mapping[str, str] | None) -> Mapping[str, str]:
+    return os.environ if env is None else env
+
+
+def _expand(text: str, env: Mapping[str, str]) -> str:
+    if text == "~" or text.startswith("~/") or text.startswith("~\\"):
+        home = (env.get("HOME") or "").strip() or str(os.path.expanduser("~"))
+        if text == "~":
+            return home
+        return str(os.path.join(home, text[2:].replace("\\", "/")))
+    return text
+
+
+def _is_drive_or_unc(text: str) -> bool:
+    norm = text.replace("\\", "/")
+    if norm.startswith("//?/"):
+        norm = norm[4:]
+    if norm.startswith("//") and len(norm) > 2:
+        return True
+    return len(norm) >= 2 and norm[0].isalpha() and norm[1] == ":"
+
+
+def path_key(value: os.PathLike[str] | str, env: Mapping[str, str] | None = None) -> str:
+    """Realpath both sides, then casefold. Drive and UNC forms stay lexical off Windows."""
+    env = _env(env)
+    text = _expand(str(value).strip(), env).replace("\\", "/")
+    if text.startswith("//?/"):
+        text = text[4:]
+    if os.name != "nt" and _is_drive_or_unc(text) and not text.startswith("//"):
+        parts: list[str] = []
+        for part in text[2:].split("/"):
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if parts:
+                    parts.pop()
+                continue
+            parts.append(part)
+        return (text[0] + ":/" + "/".join(parts)).casefold()
+    if os.name != "nt" and text.startswith("//") and not text.startswith("///"):
+        # UNC. Do not join it onto the local cwd.
+        parts = [part for part in text.split("/") if part not in ("", ".")]
+        return ("//" + "/".join(parts)).casefold()
+    resolved = os.path.realpath(text)
+    return os.path.normpath(resolved).replace("\\", "/").casefold()
+
+
+def relation(left: os.PathLike[str] | str, right: os.PathLike[str] | str, env: Mapping[str, str] | None = None) -> str | None:
+    """Return equal, inside (left inside right), contains (left contains right), or None."""
+    a = path_key(left, env).rstrip("/")
+    b = path_key(right, env).rstrip("/")
+    if a == b:
+        return "equal"
+    if a.startswith(b + "/"):
+        return "inside"
+    if b.startswith(a + "/"):
+        return "contains"
+    return None
+
+
+def is_symlink(path: os.PathLike[str] | str) -> bool:
+    try:
+        return os.path.islink(os.fspath(path))
+    except OSError:
+        return False
+
+
+def _refuse_current() -> None:
+    target = _write_ctx.get("target")
+    live = _write_ctx.get("live")
+    if target is None or live is None:
+        raise SystemExit(2)
+    if is_symlink(target):
+        raise SystemExit(2)
+    if relation(target, live) is not None:
+        raise SystemExit(2)
+
+
+def verify_pinned() -> None:
+    _write_ctx.setdefault("called", []).append("verify_pinned")
+    _refuse_current()
+
+
+def verify_config() -> None:
+    _write_ctx.setdefault("called", []).append("verify_config")
+    _refuse_current()
+
+
+def recheck_then(path: os.PathLike[str] | str, op: Callable[[], None], *, live: os.PathLike[str] | str) -> None:
+    """Check, optionally let a test swap the target, then re-check and run op."""
+    _write_ctx["target"] = path
+    _write_ctx["live"] = live
+    _write_ctx["called"] = []
+    _refuse_current()
+    hook = _write_ctx.get("between_check_and_write")
+    if hook is not None:
+        _write_ctx["between_check_and_write"] = None
+        hook()
+    verify_pinned()  # re-check before write
+    verify_config()  # re-check before write
+    if _write_ctx.get("called") != ["verify_pinned", "verify_config"]:
+        raise SystemExit(2)
+    op()
+
+
+def pointer_file(env: Mapping[str, str] | None = None) -> os.PathLike[str]:
+    env = _env(env)
+    override = (env.get("BRAIN_SECURITY_STATE_DIR") or "").strip()
+    if override:
+        base = override
+    elif os.name == "nt":
+        local = (env.get("LOCALAPPDATA") or "").strip()
+        if not local:
+            local = os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        base = os.path.join(local, "SecondBrain", "security")
+    else:
+        xdg = (env.get("XDG_STATE_HOME") or "").strip()
+        if not xdg:
+            xdg = os.path.join(os.path.expanduser("~"), ".local", "state")
+        base = os.path.join(xdg, "SecondBrain", "security")
+    return os.path.join(base, "vault-path.txt")
+
+
+def _absolute_form(body: str) -> bool:
+    if body == "~" or body.startswith("~/") or body.startswith("~\\"):
+        return True
+    if _is_drive_or_unc(body):
+        return True
+    return os.path.isabs(body)
+
+
+def load_pointer(env: Mapping[str, str] | None = None):
+    """Return the realpath of the pointer vault, or exit 2. Does not write."""
+    env = _env(env)
+    path = os.fspath(pointer_file(env))
+    if is_symlink(path) or not os.path.isfile(path):
+        raise SystemExit(2)
+    try:
+        st = os.lstat(path)
+    except OSError:
+        raise SystemExit(2)
+    if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
+        raise SystemExit(2)
+    if (st.st_mode & 0o777) == 0 or st.st_size <= 0 or st.st_size > _MAX_POINTER_BYTES:
+        raise SystemExit(2)
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read(_MAX_POINTER_BYTES + 1)
+    except OSError:
+        raise SystemExit(2)
+    if len(raw) > _MAX_POINTER_BYTES:
+        raise SystemExit(2)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise SystemExit(2)
+    if "\x00" in text:
+        raise SystemExit(2)
+    lines = text.splitlines()
+    if len(lines) != 1:
+        raise SystemExit(2)
+    body = lines[0].strip()
+    if not body or not _absolute_form(body):
+        raise SystemExit(2)
+    target = _expand(body, env)
+    if is_symlink(target) or not os.path.isdir(target):
+        raise SystemExit(2)
+    return os.path.realpath(target)
+
+
+def live_vault_refusal_passes(copy: os.PathLike[str] | str, env: Mapping[str, str] | None = None) -> bool:
+    """True only when the copy is known not to be the pointer vault. Does not write."""
+    try:
+        live = load_pointer(env)
+    except SystemExit:
+        return False
+    if is_symlink(copy):
+        return False
+    if relation(copy, live, env) is not None:
+        return False
+    return True
+
+
+def _temp_values(env: Mapping[str, str]) -> list[tuple[str, str]]:
+    found = []
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        val = (env.get(key) or "").strip()
+        if val:
+            found.append((key, val))
+    return found
+
+
+def active_temp_root(env: Mapping[str, str] | None = None) -> str:
+    env = _env(env)
+    for _key, val in _temp_values(env):
+        return val
+    import tempfile
+
+    return tempfile.gettempdir()
+
+
+def _refuse_temp(env: Mapping[str, str], live: str) -> None:
+    for _key, val in _temp_values(env):
+        if is_symlink(val) or relation(val, live, env) is not None:
+            raise SystemExit(2)
+
+
+def _strict_child(child: str, parent: str, env: Mapping[str, str]) -> bool:
+    return relation(child, parent, env) == "inside"
+
+
+def state_path_for(copy: os.PathLike[str] | str, marker_payload: bytes) -> str:
+    parent = os.path.realpath(os.path.dirname(os.fspath(copy)) or ".")
+    digest = hashlib.sha256(marker_payload).hexdigest()
+    return os.path.join(parent, STATE_DIR_NAME, digest)
+
+
+def _token_from_bytes(data: bytes) -> str | None:
+    if data.count(b"\n") != 1 or not data.endswith(b"\n"):
+        return None
+    token = data[:-1]
+    if len(token) != 64 or any(byte not in b"0123456789abcdef" for byte in token):
+        return None
+    return token.decode("ascii")
+
+
+def _mkdir(path: str, live: str) -> None:
+    def op() -> None:
+        try:
+            os.mkdir(path)
+        except FileExistsError:
+            if is_symlink(path) or not os.path.isdir(path):
+                raise SystemExit(2)
+        except OSError:
+            raise SystemExit(2)
+
+    recheck_then(path, op, live=live)
+
+
+def _write_new(path: str, data: bytes, live: str) -> None:
+    def op() -> None:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path, flags | nofollow, 0o644)
+        except OSError:
+            raise SystemExit(2)
+        try:
+            os.write(fd, data)
+        finally:
+            os.close(fd)
+
+    recheck_then(path, op, live=live)
+
+
+def _unlink(path: str, live: str) -> None:
+    def op() -> None:
+        try:
+            os.unlink(path)
+        except OSError:
+            raise SystemExit(2)
+
+    recheck_then(path, op, live=live)
+
+
+def _check_state(state: str, token: str, copy: str) -> None:
+    if is_symlink(state) or not os.path.isfile(state):
+        raise SystemExit(2)
+    try:
+        with open(state, "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError:
+        raise SystemExit(2)
+    lines = text.splitlines()
+    if len(lines) != 5:
+        raise SystemExit(2)
+    got_token, real, dev, ino, marked = lines
+    if got_token != token or real != os.path.realpath(copy):
+        raise SystemExit(2)
+    try:
+        st = os.lstat(copy)
+        if int(dev) != st.st_dev or int(ino) != st.st_ino:
+            raise SystemExit(2)
+        age = time.time() - int(marked)
+    except (OSError, ValueError):
+        raise SystemExit(2)
+    if age >= _MAX_AGE_S or age < -300:
+        raise SystemExit(2)
+
+
+def marker_ok(copy: str, live: str) -> str:
+    """Return the state path when marker (a) checks out. Does not write."""
+    marker = os.path.join(copy, MARKER_NAME)
+    if is_symlink(marker) or not os.path.isfile(marker):
+        raise SystemExit(2)
+    try:
+        with open(marker, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        raise SystemExit(2)
+    token = _token_from_bytes(data)
+    if token is None:
+        raise SystemExit(2)
+    state = state_path_for(copy, data)
+    if relation(state, live) is not None or relation(os.path.dirname(state), live) is not None:
+        raise SystemExit(2)
+    _check_state(state, token, copy)
+    return state
+
+
+def _inside_or_equal(child: str, parent: str, env: Mapping[str, str]) -> bool:
+    return relation(child, parent, env) in ("inside", "equal")
+
+
+def create_marker(copy: os.PathLike[str] | str, env: Mapping[str, str] | None = None) -> None:
+    """Write marker (a). Live-vault refusal runs before any write."""
+    env = _env(env)
+    live = load_pointer(env)
+    copy_s = os.fspath(copy)
+    if is_symlink(copy_s) or relation(copy_s, live, env) is not None:
+        raise SystemExit(2)
+    token = os.urandom(32).hex()
+    payload = (token + "\n").encode("ascii")
+    marker = os.path.join(copy_s, MARKER_NAME)
+    state = state_path_for(copy_s, payload)
+    state_dir = os.path.dirname(state)
+    if relation(marker, live, env) is not None or relation(state, live, env) is not None or relation(state_dir, live, env) is not None:
+        raise SystemExit(2)
+    if _inside_or_equal(state, copy_s, env) or _inside_or_equal(state_dir, copy_s, env):
+        raise SystemExit(2)
+    if not os.path.isdir(copy_s):
+        _mkdir(copy_s, live)
+    _write_new(marker, payload, live)
+    if not os.path.isdir(state_dir):
+        _mkdir(state_dir, live)
+    st = os.lstat(copy_s)
+    body = "\n".join([token, os.path.realpath(copy_s), str(st.st_dev), str(st.st_ino), str(int(time.time()))]) + "\n"
+    _write_new(state, body.encode("utf-8"), live)
+
+
+def evaluate(env: Mapping[str, str] | None = None) -> int:
+    """Return 0 when a marked copy may continue, else 2. Refusal writes nothing."""
+    env = _env(env)
+    try:
+        live = load_pointer(env)
+        _refuse_temp(env, live)
+        raw = (env.get("BRAIN_VAULT_DIR") or "").strip()
+        if not raw:
+            raise SystemExit(2)
+        if is_symlink(_expand(raw, env)) or is_symlink(raw):
+            raise SystemExit(2)
+        if relation(raw, live, env) is not None:
+            raise SystemExit(2)
+        if not _strict_child(raw, active_temp_root(env), env):
+            raise SystemExit(2)
+        copy = os.path.realpath(_expand(raw, env))
+        if is_symlink(copy) or not os.path.isdir(copy):
+            raise SystemExit(2)
+        if relation(copy, live, env) is not None:
+            raise SystemExit(2)
+        state = marker_ok(copy, live)
+        _unlink(state, live)
+    except SystemExit as exc:
+        code = exc.code
+        if code in (None, 2):
+            return 2
+        return code if isinstance(code, int) else 2
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    del argv
+    return evaluate(os.environ)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
