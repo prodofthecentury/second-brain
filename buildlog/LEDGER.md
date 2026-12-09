@@ -77,6 +77,8 @@
 | L-0073 | 2026-12-03 | harness | FAILED | A guard can stop smoke_test and speed_benchmark from touching the owner's live vault, with zero filesystem touches of the vault, a race-free write path and no import-hook bypass, within about 300 lines. |
 | L-0074 | 2026-12-09 | process | INCONCLUSIVE | If we append the four Overseer FAILED verdicts for PRs #51, #63, #66 and #67 as new ledger ids on current origin/master (re-chained after today's L-0069) and add DE-20, then buildlog.py check stays clean and search returns each do_not_retry_unless. |
 | L-0075 | 2026-12-09 | laptop | INCONCLUSIVE | If a generated temp-fixture family covers every structural vault-copy refuse relation plus must-not-fire neighbours and runs in both SymPy modes, then must-fire cases exit via refuse_vault_relations/resolve_vault_copy and must-not-fire neighbours are allowed, with no keyword lists and no live vault. |
+| L-0076 | 2026-12-09 | security | INCONCLUSIVE | If smoke_test runs a pre-config resolve-both vault guard, unset/live/non-temp BRAIN_VAULT_DIR exits 2 before scripts.config binds BRAIN_DIR, while a temp-dir copy is allowed. |
+| L-0077 | 2026-12-09 | harness | INCONCLUSIVE | If the post-loop digest check turns any non-ModelClientError into a BenchError carrying DIGEST_CHECK_FAILED (exit 2, no traceback), a hang reopens the httpx client before the next item, and items.jsonl plus an incomplete run.json are written before that check, then fake warm() transport/runtime errors at the check exit 2 with the token and items on disk, the item after a watchdog hang still gets a live client, and a clean run plus a ModelClientError digest mismatch keep their current exit and message. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -836,3 +838,23 @@
 - Why: Author-only pytest on constructed temp fixtures passed. Per H2 this stays UNVERIFIED until a different bot re-runs the same command on this sha. Not a production rule change; strengthens neighbour coverage around existing vault-copy refusals used by smoke/vault-copy workflows. Closed PR #66 is not revived.
 - Do not retry unless: A second bot reproduces the pytest command on this sha, or the refuse_vault_relations / resolve_vault_copy contract on master changes and the family needs new relation classes.
 - Evidence: buildlog/cards/H-20261209-vault-copy-refusal-family.md; buildlog/measurements/vault-copy-refusal-family-2026-12-09.txt; scripts/measure_laptop_guard_tests.py
+
+## L-0076 [INCONCLUSIVE] security: If smoke_test runs a pre-config resolve-both vault guard, unset/live/non-temp BRAIN_VAULT_DIR exits 2 before scripts.config binds BRAIN_DIR, while a temp-dir copy is allowed.
+
+- Date: 2026-12-09T03:48+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: pending; sha: 3738c345ba82c34fe30485d91bf28e8435bee96b; summary: New resolve-both smoke_vault_guard after FAILED PR #66; does not redo open PR #48.
+- Measured: command: python3 -m unittest scripts.smoke_vault_guard_tests; python3 -m unittest scripts.measure_laptop_guard_tests; dataset_hash: NONE; machine: box
+- Result: measure_laptop_guard_tests_with_reexport: 23/23 OK [UNVERIFIED]; smoke_vault_guard_tests: 7/7 OK (natural and PYTHONNOUSERSITE=1) [UNVERIFIED]; unset_smoke_exit: 2 with VAULT_GUARD: refused unset [UNVERIFIED]
+- Why: Author ran the family suite and the measure_laptop_guard re-export. Nobody else has re-run them. Pointer read + resolve of the live path is an intentional identity check, not a zero-touch claim. Helps Q-023/Q-024 unblock path once merged and reviewed.
+- Do not retry unless: A different bot re-runs python3 -m unittest scripts.smoke_vault_guard_tests and scripts.measure_laptop_guard_tests on this PR head, or Overseer requires a different refuse order / temp-root rule.
+- Evidence: buildlog/cards/H-20261209-smoke-resolved-vault-guard.md; scripts/smoke_vault_guard.py; scripts/smoke_vault_guard_tests.py
+
+## L-0077 [INCONCLUSIVE] harness: If the post-loop digest check turns any non-ModelClientError into a BenchError carrying DIGEST_CHECK_FAILED (exit 2, no traceback), a hang reopens the httpx client before the next item, and items.jsonl plus an incomplete run.json are written before that check, then fake warm() transport/runtime errors at the check exit 2 with the token and items on disk, the item after a watchdog hang still gets a live client, and a clean run plus a ModelClientError digest mismatch keep their current exit and message.
+
+- Date: 2026-12-09T03:46+00:00. Author: Cursor cloud agent (parallel helper). Claim status: UNVERIFIED.
+- Tried: pr: to-be-filled; sha: 5ea24aa1dcd702089d1c4aed2f43fb96228cf2c3; summary: Smallest fail-closed hardening for Q-022/L-0068 crash path: DIGEST_CHECK_FAILED, reopen after hang, write items first. No pin/QUEUE/allowlist/scorer/frozen/sealed edits. Supersedes approach of closed #75 without repeating its pin flip.
+- Measured: command: uv run --frozen --no-dev python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v ; uv pip uninstall --python .venv/bin/python sympy ; uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v; dataset_hash: NONE: generated fakes, not the 160-item suite. Harness sha 5ea24aa1dcd702089d1c4aed2f43fb96228cf2c3.; machine: box
+- Result: comparability: reason_bench results before and after this harness change are not comparable without a re-baseline; fingerprint_ci: expected fail-closed until a separate pin move; pin_file: unchanged (intentionally; Risk Gate / DE-19); q022_cause: supported, not reproduced; sympy_1_14_0: 6/6 OK, exit 0 [UNVERIFIED]; sympy_uninstalled: 6/6 OK, exit 0 [UNVERIFIED]
+- Why: Unit/integration family proves the fail-closed control flow in both SymPy modes. Author run is UNVERIFIED. Q-022's traceback was not recovered. These fakes do not bound an error rate on the 160-item suite. No pin move in this PR (unlike closed #75).
+- Do not retry unless: A second reader re-runs the unittest command in both SymPy modes on 5ea24aa1dcd702089d1c4aed2f43fb96228cf2c3 and gets the same counts, or a later edit drops the Exception→BenchError digest path, the reopen-after-hang path, or writing items before the digest check.
+- Evidence: buildlog/cards/H-20261209-reason-bench-crash-hardening.md; buildlog/measurements/reason-bench-crash-hardening-2026-12-09.txt; https://github.com/prodofthecentury/second-brain/pull/71

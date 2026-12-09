@@ -18,6 +18,9 @@ if __name__ == "__main__" and not __package__:
         _sb_sys.path[0] = str(_sb_repo)
     elif str(_sb_repo) not in _sb_sys.path:
         _sb_sys.path.insert(0, str(_sb_repo))
+    from scripts.smoke_vault_guard import enforce_smoke_vault_guard as _sb_guard
+
+    _sb_guard()
     _sb_runpy.run_module("scripts." + _sb_Path(__file__).stem, run_name="__main__")
     raise SystemExit(0)
 
@@ -28,7 +31,9 @@ This avoids importing runtime-heavy modules so it can run before Ollama,
 ChromaDB, Streamlit, or Whisper dependencies are installed.
 """
 
+from scripts.smoke_vault_guard import enforce_smoke_vault_guard as _sb_guard
 
+_sb_guard()
 
 import pathlib
 import json

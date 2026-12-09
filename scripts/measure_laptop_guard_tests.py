@@ -664,5 +664,9 @@ class VaultCopyRefusalFamilyTests(unittest.TestCase):
         self.assertEqual(natural, blocked)
 
 
+# Load smoke vault-guard family tests without adding a frozen test_all suite id.
+from scripts.smoke_vault_guard_tests import SmokeVaultGuardTests as SmokeVaultGuardTests  # noqa: E402,F401
+
+
 if __name__ == "__main__":
     unittest.main()

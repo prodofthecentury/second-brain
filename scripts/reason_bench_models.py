@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Iterator
@@ -177,6 +178,7 @@ class RawChatClient:
         self.seed = seed
         self.timeout = timeout or httpx.Timeout(connect=10.0, read=30.0, write=30.0, pool=10.0)
         self.client = httpx.Client(timeout=self.timeout)
+        self._stop = threading.Event()
         self.digest: str | None = None
         self.quantization: str | None = None
         self.parameter_size: str | None = None
@@ -187,6 +189,18 @@ class RawChatClient:
 
     def close(self) -> None:
         self.client.close()
+
+    def reopen(self) -> None:
+        """Replace a transport abandoned by the hang watchdog with a live one.
+
+        httpx 0.28 raises RuntimeError if send is called on a closed client.
+        An in-flight stream keeps the client object it already bound.
+        """
+        previous = self.client
+        self._stop.set()
+        self._stop = threading.Event()
+        self.client = httpx.Client(timeout=self.timeout)
+        previous.close()
 
     def _options(self, *, num_predict: int, temperature: float | None, seed: int | None, top_p: float | None, early_stop: bool) -> dict[str, Any]:
         options: dict[str, Any] = {
@@ -219,6 +233,8 @@ class RawChatClient:
             early_stop=early_stop,
         )
         intended = sha256_text(prompt)
+        if self._stop.is_set():
+            raise TimeoutError("model call abandoned")
         if self.backend == "ollama":
             return self._ollama(prompt, options, intended, early_stop)
         if self.backend == "openai":
@@ -289,9 +305,13 @@ class RawChatClient:
         response_model = None
         first_token_at = None
         last_token_at = None
-        with self.client.stream("POST", f"{self.base_url}/api/chat", json=body) as response:
+        transport = self.client
+        stop = self._stop
+        with transport.stream("POST", f"{self.base_url}/api/chat", json=body) as response:
             response.raise_for_status()
             for line in response.iter_lines():
+                if stop.is_set():
+                    raise TimeoutError("model call abandoned")
                 if not line:
                     continue
                 event = json.loads(line)
