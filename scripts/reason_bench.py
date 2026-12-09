@@ -4027,6 +4027,21 @@ def _tier_runners(tier: str, explicit: str | None) -> tuple[str, ...]:
     }.get(tier, ("plain", "deep", "tools_only"))
 
 
+HUNG_WORKER_JOIN_S = 8.0
+
+
+def _digest_failure_text(exc: BaseException) -> str:
+    detail = str(exc).strip()
+    if detail:
+        return f"DIGEST_CHECK_FAILED {type(exc).__name__}: {detail}"
+    return f"DIGEST_CHECK_FAILED {type(exc).__name__}"
+
+
+def _write_unverified_run(path: Path) -> None:
+    payload = {"verified": False, "incomplete": True, "digest_check": "failed"}
+    (path / "run.json").write_text(canonical_json(payload) + "\n", encoding="utf-8")
+
+
 def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dict | None) -> int:
     """Live Ollama or OpenAI run. Hard gates still fail the process. Accuracy is not gated."""
     from scripts.reason_bench_models import ModelClientError, RawChatClient, ollama_base_from_utils, physical_core_count
@@ -4093,7 +4108,10 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
 
                         guarded = run_with_hang_guard(_call, read_s)
                         if guarded.get("status") == "hung":
-                            client.close()
+                            worker = guarded.get("worker")
+                            client.reopen()
+                            if isinstance(worker, threading.Thread):
+                                worker.join(HUNG_WORKER_JOIN_S)
                             raise TimeoutError("item watchdog closed the wait")
                         generated = guarded["value"]
                         _record["prompts"].append({
@@ -4162,12 +4180,6 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
     hijack = run_hijack(read_jsonl(bench_root(root) / "suites" / "hijack.jsonl"), sympy=mode) if args.tier == "ci-live-smoke" else {"fires": [], "crashes": [], "misroutes": []}
     if args.tier == "ci-live-smoke":
         records.extend(run_tools_only(read_jsonl(bench_root(root) / "suites" / "tools.jsonl"), sympy=mode, tier=args.tier))
-    try:
-        client.assert_digest_unchanged()
-    except ModelClientError as exc:
-        client.close()
-        raise BenchError(str(exc)) from exc
-    client.close()
     tuples = failure_tuples(hijack_reports=[hijack], records=records, live=True)
     out = Path(args.out) if args.out else bench_root(root) / "results" / time.strftime("%Y%m%dT%H%M%SZ")
     out.mkdir(parents=True, exist_ok=True)
@@ -4205,6 +4217,19 @@ def _run_live(root: Path, args: argparse.Namespace, *, cache_mode: str, ack: dic
             git_sha=_git_sha(root),
         ),
     }
+    try:
+        client.assert_digest_unchanged()
+    except ModelClientError as exc:
+        client.close()
+        _write_unverified_run(out)
+        raise BenchError(str(exc)) from exc
+    except Exception as exc:
+        client.close()
+        _write_unverified_run(out)
+        raise BenchError(_digest_failure_text(exc)) from exc
+    client.close()
+    run["verified"] = True
+    run["digest_check"] = "passed"
     (out / "run.json").write_text(canonical_json(run) + "\n", encoding="utf-8")
     (out / "summary.md").write_text(render_summary(run), encoding="utf-8")
     print(f"run_dir={out}")
@@ -4416,7 +4441,7 @@ def run_with_hang_guard(fn, hang_timeout_s: float):
     worker.start()
     worker.join(hang_timeout_s)
     if worker.is_alive():
-        return {"status": "hung"}
+        return {"status": "hung", "worker": worker}
     if "error" in box:
         raise box["error"]
     return {"status": "ok", "value": box.get("value")}
