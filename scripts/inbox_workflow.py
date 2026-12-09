@@ -393,7 +393,7 @@ def list_inbox_items(
                 )
             )
 
-    if os.path.isdir(resolved_raw) and os.path.abspath(resolved_raw) != os.path.abspath(inbox_dir):
+    if os.path.isdir(resolved_raw) and os.path.abspath(resolved_raw) != os.path.abspath(eff_inbox):
         for entry in sorted(os.listdir(resolved_raw)):
             if not entry.lower().endswith(".intake") or entry in seen_names:
                 continue
