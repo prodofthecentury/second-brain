@@ -1264,6 +1264,7 @@ def retrieve_atoms(
     limit: int = 5,
 ) -> list[dict[str, Any]]:
     from scripts.config import CHROMA_PATH, LEXICAL_INDEX_PATH
+    from scripts.memory_review import parse_atom_record_text
     from scripts.recall import RecallOptions, search_memory
 
     derived_index, derived_chroma = vault_search_paths(atoms_dir)
@@ -1282,11 +1283,12 @@ def retrieve_atoms(
     )
     rows = []
     for result in list(direct) + list(neighbors):
-        content = str(getattr(result, "content", "") or "")
+        filename = str(getattr(result, "filename", "") or "")
+        record = parse_atom_record_text(filename, str(getattr(result, "content", "") or ""))
         rows.append({
-            "atom_id": str(getattr(result, "filename", "") or ""),
-            "claim": content[:800],
-            "evidence": content[:800],
+            "atom_id": filename,
+            "claim": record["claim"][:800],
+            "evidence": record["evidence"][:800],
         })
         if len(rows) >= limit:
             break
