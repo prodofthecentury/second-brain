@@ -1,0 +1,15 @@
+test_must_not_fire_neighbours (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_must_not_fire_neighbours) ... ok
+test_plain_import_does_not_refuse (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_plain_import_does_not_refuse) ... ok
+test_refusal_strace_has_no_brain_spelling (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refusal_strace_has_no_brain_spelling) ... ok
+test_refusal_strace_has_no_home_path (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refusal_strace_has_no_home_path) ... ok
+test_refusal_strace_has_no_home_write (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refusal_strace_has_no_home_write) ... ok
+test_refusal_touches_no_vault_path_under_strace (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refusal_touches_no_vault_path_under_strace) ... ok
+test_refuse_family_unset_empty_whitespace (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refuse_family_unset_empty_whitespace) ... ok
+test_refuse_partial_blank_family (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_refuse_partial_blank_family) ... ok
+test_score_exit_requires_execution (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_score_exit_requires_execution) ... ok
+test_strace_probe_rejects_junk_log (scripts.bench_vault_env_guard_tests.BenchVaultEnvGuardTests.test_strace_probe_rejects_junk_log) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 20.156s
+
+OK

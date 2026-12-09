@@ -1,0 +1,27 @@
+baseline: pass
+evaluate_retrieval no-strip: killed
+evaluate_retrieval inverted: killed
+evaluate_retrieval exit-0: killed
+evaluate_retrieval no-exit: killed
+evaluate_retrieval name-ne: killed
+evaluate_retrieval wrong-var: killed
+evaluate_retrieval no-default: killed
+evaluate_retrieval path-form-only: killed
+evaluate_retrieval guard-removed: killed
+evaluate_retrieval message-to-stdout: killed
+evaluate_retrieval ascii-only-strip: killed
+evaluate_retrieval pointer-before-refuse: SURVIVED
+speed_benchmark no-strip: killed
+speed_benchmark inverted: killed
+speed_benchmark exit-0: killed
+speed_benchmark no-exit: killed
+speed_benchmark name-ne: killed
+speed_benchmark wrong-var: killed
+speed_benchmark no-default: killed
+speed_benchmark path-form-only: killed
+speed_benchmark guard-removed: killed
+speed_benchmark message-to-stdout: killed
+speed_benchmark ascii-only-strip: killed
+speed_benchmark pointer-before-refuse: SURVIVED
+executed: 24
+mutants: 24, killed: 22, survived: 2
