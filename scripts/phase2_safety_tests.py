@@ -336,6 +336,105 @@ class QuarantinedInboxPromotionTests(Phase2IsolatedTestCase):
             self.assertFalse(second.exists())
 
 
+class InboxListDefaultPathFamilyTests(Phase2IsolatedTestCase):
+    """`inbox list` resolves its directories the way the other inbox commands do, including no arguments."""
+
+    def _seed(self, brain: Path, *, notes: int, intakes: int, raw: Path) -> set[str]:
+        inbox = brain / "0-raw" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        raw.mkdir(parents=True, exist_ok=True)
+        expected: set[str] = set()
+        for index in range(notes):
+            name = f"capture-{index}.{'md' if index % 2 == 0 else 'txt'}"
+            (inbox / name).write_text(f"Captured shop note {index}.\n", encoding="utf-8")
+            expected.add(name)
+        (inbox / "photo.png").write_bytes(b"\x89PNG")
+        for index in range(intakes):
+            name = f"link-{index}.intake"
+            (raw / name).write_text(f"url: https://example.invalid/{index}\n", encoding="utf-8")
+            expected.add(name)
+        (raw / "approved.intake").write_text("url: https://example.invalid/ok\nintake_status: approved\n", encoding="utf-8")
+        (raw / "rejected.intake").write_text("url: https://example.invalid/no\nintake_status: rejected\n", encoding="utf-8")
+        return expected
+
+    def _cli_list(self, brain: Path, home: Path) -> tuple[int, str, str]:
+        import subprocess
+
+        env = {key: value for key, value in os.environ.items() if not key.startswith("BRAIN_")}
+        env.update({"BRAIN_VAULT_DIR": str(brain), "HOME": str(home), "USERPROFILE": str(home)})
+        proc = subprocess.run(
+            [sys.executable, "-m", "second_brain", "inbox", "list", "--json"],
+            cwd=str(Path(__file__).resolve().parents[1]),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def test_every_argument_shape_lists_each_quarantined_capture_once(self):
+        from scripts.inbox_workflow import list_inbox_items
+
+        for notes in (0, 1, 3):
+            for intakes in (0, 2):
+                for shape in ("cli", "brain_dir", "explicit_inbox", "custom_inbox_with_raw"):
+                    with self.subTest(notes=notes, intakes=intakes, shape=shape), tempfile.TemporaryDirectory() as tmp:
+                        root = Path(tmp)
+                        brain = root / "brain"
+                        raw = brain / "0-raw"
+                        expected = self._seed(brain, notes=notes, intakes=intakes, raw=raw)
+                        if shape == "cli":
+                            code, out, err = self._cli_list(brain, root / "home")
+                            self.assertEqual(code, 0, err[-800:])
+                            names = [row["filename"] for row in json.loads(out)]
+                        elif shape == "brain_dir":
+                            names = [item.filename for item in list_inbox_items(brain_dir=str(brain))]
+                        elif shape == "explicit_inbox":
+                            names = [item.filename for item in list_inbox_items(str(raw / "inbox"))]
+                        else:
+                            custom = root / "drop-box"
+                            custom.mkdir()
+                            for path in list((raw / "inbox").iterdir()):
+                                path.rename(custom / path.name)
+                            names = [item.filename for item in list_inbox_items(str(custom), raw_dir=str(raw), brain_dir=str(brain))]
+                        self.assertEqual(sorted(names), sorted(expected))
+                        self.assertEqual(len(names), len(set(names)))
+                        for never in ("photo.png", "approved.intake", "rejected.intake"):
+                            self.assertNotIn(never, names)
+
+    def test_raw_dir_equal_to_inbox_is_not_listed_twice(self):
+        from scripts.inbox_workflow import list_inbox_items
+
+        with tempfile.TemporaryDirectory() as tmp:
+            brain = Path(tmp) / "brain"
+            raw = brain / "0-raw"
+            self._seed(brain, notes=0, intakes=0, raw=raw)
+            inbox = raw / "inbox"
+            (inbox / "pointer.intake").write_text("url: https://example.invalid/p\n", encoding="utf-8")
+            names = [item.filename for item in list_inbox_items(raw_dir=str(inbox), brain_dir=str(brain))]
+            self.assertEqual(names, ["pointer.intake"])
+
+    def test_empty_vault_cli_prints_empty_and_exits_zero(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            brain = root / "brain"
+            (brain / "0-raw" / "inbox").mkdir(parents=True)
+            env = {key: value for key, value in os.environ.items() if not key.startswith("BRAIN_")}
+            env.update({"BRAIN_VAULT_DIR": str(brain), "HOME": str(root / "home"), "USERPROFILE": str(root / "home")})
+            proc = subprocess.run(
+                [sys.executable, "-m", "second_brain", "inbox", "list"],
+                cwd=str(Path(__file__).resolve().parents[1]),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            self.assertIn("Quarantined inbox is empty.", proc.stdout)
+
+
 class HostAdapterConsentAndRedactionTests(Phase2IsolatedTestCase):
     def test_default_deny_ssrf_redaction_scope_isolation_and_multi_provider_grounding(self):
         from scripts.answer_policy import AnswerRequest
