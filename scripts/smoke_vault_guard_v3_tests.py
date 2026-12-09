@@ -613,7 +613,12 @@ class TempOverlapScriptTests(_Case):
         self._refuse_route("vault-var-symlink-tmpdir-notes", env)
 
     def test_case_variant_uses_one_name_on_insensitive_volume(self) -> None:
-        """SecondVault and SECONDVAULT are two dirs only on a case-sensitive volume."""
+        """SecondVault and SECONDVAULT are two dirs only on a case-sensitive volume.
+
+        A case-insensitive volume is one directory. Sameness is the device and
+        inode, and a marker written through one spelling and read through the
+        other. Path.resolve() is not asked to rewrite the spelling.
+        """
         parent = self.world.root / "casefold"
         parent.mkdir()
         probe = parent / "SbCaseProbe"
@@ -627,7 +632,14 @@ class TempOverlapScriptTests(_Case):
         if folds:
             other = parent / "SECONDVAULT"
             self.assertTrue(other.exists())
-            self.assertEqual(other.resolve(), vault.resolve())
+            self.assertEqual((other / "marker.txt").read_text(encoding="utf-8"), "marker\n")
+            vault_stat = vault.stat()
+            other_stat = other.stat()
+            self.assertEqual((vault_stat.st_dev, vault_stat.st_ino), (other_stat.st_dev, other_stat.st_ino))
+            # The pointer and the temp dir use one spelling. The guard compares
+            # resolved paths and does not rewrite case. The marker above already
+            # showed the other spelling is this same directory.
+            (self.world.security / "vault-path.txt").write_text(str(other) + "\n", encoding="utf-8")
             env = self.world.env(
                 vault_dir=str(self.world.copy),
                 extra={"TMPDIR": str(other), "TEMP": str(other), "TMP": str(other)},
@@ -638,6 +650,11 @@ class TempOverlapScriptTests(_Case):
         self.assertFalse(other.exists())
         other.mkdir()
         (other / "keep.txt").write_text("keep\n", encoding="utf-8")
+        vault_stat = vault.stat()
+        other_stat = other.stat()
+        self.assertNotEqual((vault_stat.st_dev, vault_stat.st_ino), (other_stat.st_dev, other_stat.st_ino))
+        self.assertFalse((other / "marker.txt").exists())
+        self.assertFalse((vault / "keep.txt").exists())
         neighbour = parent / "SecondVaults"
         neighbour.mkdir()
         env = self.world.env(
