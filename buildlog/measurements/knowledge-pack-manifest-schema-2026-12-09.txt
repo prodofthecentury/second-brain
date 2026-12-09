@@ -25,3 +25,5 @@ BLOCKERS observed on #58/#59 (not fixed here; would rewrite those branches):
 - #59 CI: expected_suites missing knowledge_pack_importer_tests
 - #59 ledger entry reuses L-0054; master already has sandbox L-0054 (next free is L-0070+)
 - #59 merge-tree dirty vs current master; stacked on draft #58
+
+LEDGER NOTE (2026-12-09): parallel helper PR #89 (cursor/ledger-failed-51-63-66-67-660b) already claims L-0070–L-0074 on an open PR. This branch therefore does NOT append a ledger id (would collide). After #89 merges (or is closed), append via buildlog.py add as the next free id. Local attempt previously produced L-0070 at c4a7fb79 (code sha) and was withheld from the mergeable tree for this reason. Numbers remain UNVERIFIED.
