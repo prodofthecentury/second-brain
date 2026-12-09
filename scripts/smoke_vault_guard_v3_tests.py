@@ -28,7 +28,7 @@ REPO = Path(__file__).resolve().parents[1]
 _REFUSAL = "VAULT_GUARD: refused"
 # Filled with the measured count after the suite is counted. The mutant
 # baseline must equal this number, not ">0".
-EXPECTED_BASELINE_TESTS = 53
+EXPECTED_BASELINE_TESTS = 55
 
 
 def smoke_script() -> Path:
@@ -1206,6 +1206,124 @@ class RejectedPointerTests(_Case):
                 )
                 self._refuse_route("missing-pointer-temp-" + label, env)
 
+    def test_ci_shaped_runner_copy_is_not_a_vault_guard_refusal(self) -> None:
+        """The isolated copy ci.yml and release.yml use is allowed to run.
+
+        It is a direct child of RUNNER_TEMP named sb-ci-vault or sb-release-vault.
+        The same name outside RUNNER_TEMP, a neighbour name, and a pointer at a
+        different vault still refuse. Allowing the copy does not mean the live
+        vault is safe, and SMOKE_TEST_OK would not mean that either.
+        """
+        self._drop_default_pointer()
+        runner = self.world.root / "runner-temp"
+        runner.mkdir()
+        scratch = self.world.scratch
+        for name in ("sb-ci-vault", "sb-release-vault"):
+            vault = runner / name
+            vault.mkdir()
+            (vault / "marker.txt").write_text("ci-copy\n", encoding="utf-8")
+            outside = {"TMPDIR": str(scratch), "TEMP": str(scratch), "TMP": str(scratch), "RUNNER_TEMP": str(runner)}
+            env = self.world.env(vault_dir=str(vault), extra=outside)
+            self._allow_route("ci-allow-missing-" + name, env, roots=[self.world.vault])
+            pointer = self.world.security / "vault-path.txt"
+            pointer.write_text(str(vault) + "\n", encoding="utf-8")
+            self._allow_route("ci-allow-pointer-" + name, env, roots=[self.world.vault])
+            parent_temp = {"TMPDIR": str(runner), "TEMP": str(runner), "TMP": str(runner), "RUNNER_TEMP": str(runner)}
+            self._allow_route(
+                "ci-allow-temp-parent-" + name,
+                self.world.env(vault_dir=str(vault), extra=parent_temp),
+                roots=[self.world.vault],
+            )
+            pointer.unlink()
+        cache = self.world.security / "embed-cache.sqlite3"
+        if cache.exists():
+            cache.unlink()
+        elsewhere = self.world.root / "sb-ci-vault"
+        elsewhere.mkdir()
+        (elsewhere / "marker.txt").write_text("not-runner\n", encoding="utf-8")
+        self._refuse_route(
+            "ci-name-outside-runner-temp",
+            self.world.env(
+                vault_dir=str(elsewhere),
+                extra={
+                    "TMPDIR": str(scratch),
+                    "TEMP": str(scratch),
+                    "TMP": str(scratch),
+                    "RUNNER_TEMP": str(runner),
+                },
+            ),
+            roots=[elsewhere, self.world.vault],
+        )
+        neighbour = runner / "sb-ci-vaults"
+        neighbour.mkdir()
+        self._refuse_route(
+            "ci-neighbour-name",
+            self.world.env(
+                vault_dir=str(neighbour),
+                extra={
+                    "TMPDIR": str(scratch),
+                    "TEMP": str(scratch),
+                    "TMP": str(scratch),
+                    "RUNNER_TEMP": str(runner),
+                },
+            ),
+            roots=[neighbour, self.world.vault],
+        )
+        real = runner / "sb-ci-vault"
+        (self.world.security / "vault-path.txt").write_text(str(self.world.vault) + "\n", encoding="utf-8")
+        self._refuse_route(
+            "ci-copy-with-other-pointer",
+            self.world.env(
+                vault_dir=str(real),
+                extra={
+                    "TMPDIR": str(scratch),
+                    "TEMP": str(scratch),
+                    "TMP": str(scratch),
+                    "RUNNER_TEMP": str(runner),
+                },
+            ),
+            roots=[real, self.world.vault],
+        )
+
+    def test_ci_shaped_copy_tmpdir_on_itself_writes_nothing(self) -> None:
+        """TMPDIR on the CI copy, on notes, or deeper still exits 2 before any write."""
+        self._drop_default_pointer()
+        runner = self.world.root / "runner-temp"
+        runner.mkdir()
+        vault = runner / "sb-ci-vault"
+        notes = vault / "notes"
+        deep = notes / "a" / "b"
+        deep.mkdir(parents=True)
+        (vault / "marker.txt").write_text("ci-copy\n", encoding="utf-8")
+        places = (("vault", vault), ("notes", notes), ("deep", deep))
+        for label, place in places:
+            with self.subTest(place=label):
+                env = self.world.env(
+                    vault_dir=str(vault),
+                    extra={
+                        "RUNNER_TEMP": str(runner),
+                        "TMPDIR": str(place),
+                        "TEMP": str(place),
+                        "TMP": str(place),
+                    },
+                )
+                self._refuse_route("ci-tmpdir-" + label, env, roots=[vault])
+        pointer = self.world.security / "vault-path.txt"
+        pointer.write_text(str(vault) + "\n", encoding="utf-8")
+        self._refuse_route(
+            "ci-pointer-tmpdir-vault",
+            self.world.env(
+                vault_dir=str(vault),
+                extra={
+                    "RUNNER_TEMP": str(runner),
+                    "TMPDIR": str(vault),
+                    "TEMP": str(vault),
+                    "TMP": str(vault),
+                },
+            ),
+            roots=[vault],
+        )
+
     def test_symlink_pointer_refuses_without_o_nofollow(self) -> None:
         """The guard does not expect SystemExit from os.open(O_NOFOLLOW).
 
@@ -1592,9 +1710,10 @@ def _mutate_override_ignored(source: str) -> str:
 def _mutate_equal_skip(source: str) -> str:
     old = (
         "    # VAULT-EQUALS-POINTER: the vault variable realpath is the pointer vault.\n"
-        "    for pointer_r in pointers:\n"
-        "        if realpath_inside(vault_path, pointer_r):\n"
-        "            _refuse_vault_guard()\n"
+        "    if ci_vault is None:\n"
+        "        for pointer_r in pointers:\n"
+        "            if realpath_inside(vault_path, pointer_r):\n"
+        "                _refuse_vault_guard()\n"
     )
     if source.count(old) != 1:
         raise AssertionError("equal-skip anchor missing")

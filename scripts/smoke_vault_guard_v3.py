@@ -98,6 +98,56 @@ def realpath_inside(path: Path, root: Path) -> bool:
         return False
 
 
+# Directory names ci.yml and release.yml give the isolated runner copy.
+# A live vault is not one of these, and this is not a claim that smoke is safe.
+_CI_RUNNER_VAULT_NAMES = frozenset({"sb-ci-vault", "sb-release-vault"})
+
+
+def _ci_runner_vault(raw: str) -> Path | None:
+    """The resolved CI copy, or None.
+
+    It is a direct child of RUNNER_TEMP whose name is sb-ci-vault or
+    sb-release-vault. Any other path, including the same name outside
+    RUNNER_TEMP, is not this copy.
+    """
+    runner = (os.environ.get("RUNNER_TEMP") or "").strip()
+    if not runner:
+        return None
+    try:
+        vault_r = Path(raw).expanduser().resolve()
+        runner_r = Path(runner).expanduser().resolve()
+    except OSError:
+        return None
+    if os.path.normcase(str(vault_r)) == os.path.normcase(str(runner_r)):
+        return None
+    if os.path.normcase(str(vault_r.parent)) != os.path.normcase(str(runner_r)):
+        return None
+    allowed = {os.path.normcase(name) for name in _CI_RUNNER_VAULT_NAMES}
+    if os.path.normcase(vault_r.name) not in allowed:
+        return None
+    return vault_r
+
+
+def temp_path_is_inside_vault(temp: Path, vault: Path) -> bool:
+    """True when realpath(temp) is the vault or a directory inside it.
+
+    A temp directory that only contains the vault, such as RUNNER_TEMP above
+    sb-ci-vault, is not inside it.
+    """
+    try:
+        temp_r = temp.expanduser().resolve()
+        vault_r = vault.expanduser().resolve()
+    except OSError:
+        return False
+    if temp_r == vault_r:
+        return True
+    try:
+        temp_r.relative_to(vault_r)
+        return True
+    except ValueError:
+        return False
+
+
 def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
     """True when realpath(temp) is the pointer vault, inside it, or contains it.
 
@@ -264,15 +314,25 @@ def _pointer_realpaths() -> list[Path]:
     return found
 
 
+def _same_resolved(left: Path, right: Path) -> bool:
+    return os.path.normcase(str(left)) == os.path.normcase(str(right))
+
+
 def refuse_temp_overlap_with_pointer() -> None:
     """Refuse before any temp directory is created.
 
     A pointer file that exists but is rejected refuses. A missing pointer
-    refuses as well: there is no vault the guard can prove is safe to write
-    near. BRAIN_VAULT_DIR that realpaths onto the pointer vault, including
-    equal, a notes subdirectory, notes/.., or a symlink, refuses.
-    TMPDIR, TEMP, and TMP that realpath onto that vault (the root, notes, or
-    a deeper folder) refuse, including a spelling that looks outside.
+    refuses, except for the isolated CI copy (a direct child of RUNNER_TEMP
+    named sb-ci-vault or sb-release-vault). That copy is what ci.yml and
+    release.yml run. Allowing it does not mean a live vault is safe.
+    BRAIN_VAULT_DIR that realpaths onto a pointer vault, including equal, a
+    notes subdirectory, notes/.., or a symlink, refuses, unless that path is
+    the CI copy itself. A different pointer, including one reached through
+    HOME, XDG, or a redirected security dir, still refuses.
+    TMPDIR, TEMP, and TMP that realpath onto a vault (the root, notes, or a
+    deeper folder) refuse before mkdtemp. For the CI copy, a temp directory
+    that merely contains it does not refuse, because the runner's TEMP is
+    that parent.
     """
     raw = os.environ.get("BRAIN_VAULT_DIR")
     if brain_vault_dir_refused(raw):
@@ -280,13 +340,19 @@ def refuse_temp_overlap_with_pointer() -> None:
     if _existing_pointer_rejected():
         _refuse_vault_guard()
     pointers = _pointer_realpaths()
-    if not pointers:
+    ci_vault = _ci_runner_vault(str(raw))
+    if not pointers and ci_vault is None:
         _refuse_vault_guard()  # MISSING-POINTER-FAIL-CLOSED
     vault_path = Path(str(raw))
     # VAULT-EQUALS-POINTER: the vault variable realpath is the pointer vault.
-    for pointer_r in pointers:
-        if realpath_inside(vault_path, pointer_r):
-            _refuse_vault_guard()
+    if ci_vault is None:
+        for pointer_r in pointers:
+            if realpath_inside(vault_path, pointer_r):
+                _refuse_vault_guard()
+    if ci_vault is not None:
+        for pointer_r in pointers:
+            if not _same_resolved(pointer_r, ci_vault):
+                _refuse_vault_guard()
     # EQUAL-VAULT-STILL-CHECKS-TEMP: a copy vault still refuses a temp dir on the pointer.
     for key in ("TMPDIR", "TEMP", "TMP"):
         temp_raw = os.environ.get(key)
@@ -295,8 +361,13 @@ def refuse_temp_overlap_with_pointer() -> None:
         temp = Path(temp_raw)
         # BLANK-TEMP-IS-A-NAME: nil, undefined, U+3164, U+115F, U+FFA0, and U+2800 are not skipped.
         blank_token = temp_name_is_blank_token(temp_raw)
+        if ci_vault is not None and temp_path_is_inside_vault(temp, ci_vault):
+            _refuse_vault_guard()
         for pointer_r in pointers:
-            overlap = temp_path_overlaps_pointer(temp, pointer_r)
+            if ci_vault is not None and _same_resolved(pointer_r, ci_vault):
+                overlap = temp_path_is_inside_vault(temp, pointer_r)
+            else:
+                overlap = temp_path_overlaps_pointer(temp, pointer_r)
             if overlap or (blank_token and overlap):
                 _refuse_vault_guard()
 
