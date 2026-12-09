@@ -445,7 +445,11 @@ class TempOverlapScriptTests(_Case):
         )
         self._mark(self.world.copy)
         for _label, temp in cases:
-            (self.world.vault / temp).mkdir(exist_ok=True)
+            try:
+                (self.world.vault / temp).mkdir(exist_ok=True)
+            except OSError:
+                # Windows rejects some of these names. The refusal does not need the directory.
+                continue
         for label, temp in cases:
             with self.subTest(label=label):
                 env = self.world.env(
@@ -1786,6 +1790,10 @@ class RedTeamRound1Tests(_Case):
 
     def test_tmpdir_symlink_flip_writes_nothing_in_the_pointer_vault(self) -> None:
         """Flipping TMPDIR between scratch and the pointer vault writes 0 vault paths."""
+        if os.name == "nt":
+            self.skipTest(
+                "platform-gated: Windows blocks while a process resolves a directory symlink that is being replaced, so this 200-run flip is not run on nt"
+            )
         link = self.world.root / "flip-temp"
         try:
             link.symlink_to(self.world.scratch, target_is_directory=True)
