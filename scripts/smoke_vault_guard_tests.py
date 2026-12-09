@@ -978,7 +978,12 @@ class RecheckBehaviorTests(WorldCase):
 
 class RedTeamRoundTests(WorldCase):
     def test_final_symlink_needs_o_nofollow(self) -> None:
-        """A new vault file must not appear when the last component is swapped for a symlink."""
+        """post_walk_pre_open_symlink_window: a final symlink must not be followed.
+
+        On Windows this is a real check of the reparse-point create, not a skip.
+        The swapped name already exists when the create runs, so the create
+        raises SystemExit instead of writing the symlink target.
+        """
         _root, vault, scratch, *_rest, _env = self.world()
         copy = scratch / "copy"
         copy.mkdir()
@@ -1001,6 +1006,41 @@ class RedTeamRoundTests(WorldCase):
             guard.recheck_then(dest, op, live=vault)
         self.assertEqual(ctx.exception.code, 2)
         self.assertFalse(planted.exists())
+        self.assertEqual(snapshot(vault), before)
+
+    def test_temp_root_symlink_before_dirfd_window_closed(self) -> None:
+        """temp_root_symlink_before_dirfd_window: replacing the anchor must not follow.
+
+        The vault contains the same child name, so a followed open would create
+        race-plant.txt inside the vault. The held directory must be the one
+        lstat saw.
+        """
+        _root, vault, scratch, *_rest, _env = self.world()
+        slot = scratch / "slot"
+        slot.mkdir()
+        inner = slot / "inner"
+        inner.mkdir()
+        (vault / "inner").mkdir()
+        dest = inner / "race-plant.txt"
+        before = snapshot(vault)
+
+        def swap(slot: Path = slot, vault: Path = vault, scratch: Path = scratch) -> None:
+            real = scratch / "slot-real"
+            slot.rename(real)
+            slot.symlink_to(vault, target_is_directory=True)
+
+        def op(dest: Path = dest) -> None:
+            fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            try:
+                os.write(fd, b"x\n")
+            finally:
+                os.close(fd)
+
+        guard._write_ctx["after_component_walk"] = swap
+        with self.assertRaises(SystemExit) as ctx:
+            guard.recheck_then(dest, op, live=vault)
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertFalse((vault / "inner" / "race-plant.txt").exists())
         self.assertEqual(snapshot(vault), before)
 
     def test_open_passes_o_nofollow(self) -> None:
@@ -1075,9 +1115,25 @@ class RedTeamRoundTests(WorldCase):
         self.assertFalse((vault / ".sb-vault-copy").exists())
         self.assertEqual(snapshot(vault), before)
 
+    def _case_insensitive(self, directory: Path) -> bool:
+        token = "SbCase" + secrets.token_hex(4)
+        probe = directory / token
+        probe.mkdir()
+        try:
+            other = directory / token.swapcase()
+            return other.exists() and os.path.samefile(probe, other)
+        finally:
+            probe.rmdir()
+
     def test_secondvault_inside_temp_refuses(self) -> None:
         _root, vault, scratch, *_rest, env = self.world()
-        for name in ("SecondVault", "SECONDVAULT", "secondvault"):
+        # One name on a case-insensitive volume. The other spellings are the
+        # same directory there, so a second mkdir would raise FileExistsError.
+        if self._case_insensitive(scratch):
+            names = ("SecondVault",)
+        else:
+            names = ("SecondVault", "SECONDVAULT", "secondvault")
+        for name in names:
             target = scratch / name
             target.mkdir()
             before = snapshot(target)
@@ -1180,6 +1236,75 @@ class RedTeamRoundTests(WorldCase):
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = value
+
+    def test_smoke_test_refuses_live_vault_before_write(self) -> None:
+        """Allowlist line 54: smoke_test exits 2 before it writes the live vault."""
+        _root, vault, _scratch, *_rest, env = self.world()
+        env["BRAIN_VAULT_DIR"] = str(vault)
+        before = snapshot(vault)
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "scripts" / "smoke_test.py")],
+            cwd=str(REPO),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertNotIn("SMOKE_TEST_OK", proc.stdout)
+        self.assertEqual(snapshot(vault), before)
+
+    def test_smoke_test_marked_copy_passes_line_54(self) -> None:
+        """A marked temp copy gets past the line-54 guard. The live vault stays unchanged."""
+        _root, vault, scratch, *_rest, env = self.world()
+        copy = scratch / "copy"
+        copy.mkdir()
+        marked = self.mark(copy, env)
+        self.assertEqual(marked.returncode, 0, marked.stderr)
+        env["BRAIN_VAULT_DIR"] = str(copy)
+        before = snapshot(vault)
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "scripts" / "smoke_test.py")],
+            cwd=str(REPO),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        self.assertNotEqual(proc.returncode, 2, proc.stderr)
+        self.assertEqual(snapshot(vault), before)
+
+    def test_ci_copy_without_pointer_passes_line_54(self) -> None:
+        """CI has no pointer. The named copy under RUNNER_TEMP may start."""
+        root = self.mk()
+        runner = root / "runner"
+        runner.mkdir()
+        copy = runner / "sb-ci-vault"
+        copy.mkdir()
+        home = root / "home"
+        home.mkdir()
+        xdg = root / "xdg"
+        xdg.mkdir()
+        local = root / "local"
+        local.mkdir()
+        env = {
+            "HOME": str(home),
+            "XDG_STATE_HOME": str(xdg),
+            "LOCALAPPDATA": str(local),
+            "RUNNER_TEMP": str(runner),
+            "BRAIN_VAULT_DIR": str(copy),
+            "TMPDIR": str(runner),
+            "TEMP": str(runner),
+            "TMP": str(runner),
+        }
+        self.assertEqual(guard.smoke_entry_status(env), 0)
+        other = root / "not-the-ci-copy"
+        other.mkdir()
+        env["BRAIN_VAULT_DIR"] = str(other)
+        self.assertEqual(guard.smoke_entry_status(env), 2)
+        env["BRAIN_VAULT_DIR"] = str(copy)
+        env.pop("RUNNER_TEMP", None)
+        self.assertEqual(guard.smoke_entry_status(env), 2)
 
 
 if __name__ == "__main__":

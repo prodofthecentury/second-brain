@@ -176,9 +176,9 @@ def _split_below_anchor(path: str) -> tuple[str, list[str]]:
 def _refuse_symlink_components(path: str) -> None:
     """Refuse a symlink on every component from the copy's parent downward.
 
-    O_NOFOLLOW on the final component is not the only check. Replacing the
-    anchor itself with a symlink before the directory fd is opened is
-    temp_root_symlink_before_dirfd_window, and this card does not call it closed.
+    The open that follows also closes temp_root_symlink_before_dirfd_window:
+    the anchor fd must be the directory lstat saw, not a directory reached by
+    following a symlink.
     """
     anchor, parts = _split_below_anchor(path)
     if is_symlink(anchor):
@@ -199,43 +199,240 @@ def _consume_after_walk() -> None:
     hook()
 
 
-def _open_from_anchor(anchor: str, parts: list[str], flags: int, mode: int) -> int:
-    """Open one component at a time from a directory fd on the anchor.
+def _open_dir_checked(path: str) -> int:
+    """Open a directory. A final symlink is not followed.
 
-    Where os.O_NOFOLLOW is absent, a symlink swapped in after the walk and
-    before this open is post_walk_pre_open_symlink_window. That window is not closed.
+    temp_root_symlink_before_dirfd_window is closed here: lstat the path, open
+    it, and refuse unless the fd is that same directory. Following a symlink
+    yields the target's inode, which does not match the lstat.
     """
     nofollow = getattr(os, "O_NOFOLLOW", 0)
-    if not _dirfd_open_supported():
-        path = anchor
-        for part in parts[:-1]:
-            path = os.path.join(path, part)
-        try:
-            held = os.lstat(path)
-        except OSError:
-            raise SystemExit(2)
-        _held_dir_matches_pin(held)
-        try:
-            fd = os.open(os.path.join(path, parts[-1]), flags | nofollow, mode)
-        except OSError:
-            raise SystemExit(2)
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_dev != held.st_dev:
-            os.close(fd)
-            raise SystemExit(2)
-        return fd
+    if is_symlink(path):
+        raise SystemExit(2)
     try:
-        dirfd = os.open(anchor, _dir_flags())
+        pre = os.lstat(path)
+    except OSError:
+        raise SystemExit(2)
+    if not stat.S_ISDIR(pre.st_mode):
+        raise SystemExit(2)
+    try:
+        fd = os.open(path, _dir_flags() | nofollow)
     except OSError:
         raise SystemExit(2)
     try:
+        info = os.fstat(fd)
+    except OSError:
+        os.close(fd)
+        raise SystemExit(2)
+    if (info.st_dev, info.st_ino) != (pre.st_dev, pre.st_ino) or not stat.S_ISDIR(info.st_mode):
+        os.close(fd)
+        raise SystemExit(2)
+    return fd
+
+
+def _replace_dirfd(dirfd: int, full: str, part: str) -> int:
+    """Open one child directory from dirfd and drop the previous fd.
+
+    post_walk_pre_open_symlink_window is closed for a directory component:
+    the open uses O_NOFOLLOW, and the fd must still be the directory lstat saw.
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if is_symlink(full):
+        raise SystemExit(2)
+    try:
+        pre = os.lstat(full)
+    except OSError:
+        raise SystemExit(2)
+    if not stat.S_ISDIR(pre.st_mode):
+        raise SystemExit(2)
+    try:
+        nxt = os.open(part, _dir_flags() | nofollow, dir_fd=dirfd)
+    except OSError:
+        raise SystemExit(2)
+    try:
+        info = os.fstat(nxt)
+    except OSError:
+        os.close(nxt)
+        raise SystemExit(2)
+    if (info.st_dev, info.st_ino) != (pre.st_dev, pre.st_ino) or not stat.S_ISDIR(info.st_mode):
+        os.close(nxt)
+        raise SystemExit(2)
+    os.close(dirfd)
+    return nxt
+
+
+def _win_create_on_parent(parent: str, name: str) -> int:
+    """Create ``name`` inside ``parent`` without following a reparse point.
+
+    The parent is opened with FILE_FLAG_OPEN_REPARSE_POINT. A symlink or
+    junction is refused. The new file is created relative to that handle, so
+    a path swap after the open cannot land the file in another directory.
+    """
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    ntdll = ctypes.WinDLL("ntdll")
+    kernel32.CreateFileW.restype = ctypes.c_void_p
+    kernel32.CreateFileW.argtypes = [
+        ctypes.c_wchar_p,
+        ctypes.c_uint,
+        ctypes.c_uint,
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_uint,
+        ctypes.c_void_p,
+    ]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.GetFileInformationByHandle.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    invalid = ctypes.c_void_p(-1).value
+    backup = 0x02000000
+    open_reparse = 0x00200000
+    share = 0x7
+    parent_handle = kernel32.CreateFileW(
+        parent,
+        0x80000000,
+        share,
+        None,
+        3,
+        backup | open_reparse,
+        None,
+    )
+    if parent_handle is None or parent_handle == invalid:
+        raise SystemExit(2)
+
+    class _ByHandle(ctypes.Structure):
+        _fields_ = [
+            ("dwFileAttributes", wintypes.DWORD),
+            ("ftCreationTime", wintypes.FILETIME),
+            ("ftLastAccessTime", wintypes.FILETIME),
+            ("ftLastWriteTime", wintypes.FILETIME),
+            ("dwVolumeSerialNumber", wintypes.DWORD),
+            ("nFileSizeHigh", wintypes.DWORD),
+            ("nFileSizeLow", wintypes.DWORD),
+            ("nNumberOfLinks", wintypes.DWORD),
+            ("nFileIndexHigh", wintypes.DWORD),
+            ("nFileIndexLow", wintypes.DWORD),
+        ]
+
+    info = _ByHandle()
+    if not kernel32.GetFileInformationByHandle(parent_handle, ctypes.byref(info)):
+        kernel32.CloseHandle(parent_handle)
+        raise SystemExit(2)
+    reparse = 0x400
+    directory = 0x10
+    if info.dwFileAttributes & reparse or not info.dwFileAttributes & directory:
+        kernel32.CloseHandle(parent_handle)
+        raise SystemExit(2)
+
+    class _Unicode(ctypes.Structure):
+        _fields_ = [
+            ("Length", ctypes.c_ushort),
+            ("MaximumLength", ctypes.c_ushort),
+            ("Buffer", ctypes.c_wchar_p),
+        ]
+
+    class _ObjectAttributes(ctypes.Structure):
+        _fields_ = [
+            ("Length", ctypes.c_ulong),
+            ("RootDirectory", ctypes.c_void_p),
+            ("ObjectName", ctypes.POINTER(_Unicode)),
+            ("Attributes", ctypes.c_ulong),
+            ("SecurityDescriptor", ctypes.c_void_p),
+            ("SecurityQualityOfService", ctypes.c_void_p),
+        ]
+
+    class _IoStatus(ctypes.Structure):
+        _fields_ = [("Status", ctypes.c_void_p), ("Information", ctypes.c_void_p)]
+
+    buf = ctypes.create_unicode_buffer(name)
+    uni = _Unicode()
+    uni.Buffer = ctypes.cast(buf, ctypes.c_wchar_p)
+    uni.Length = len(name) * 2
+    uni.MaximumLength = uni.Length + 2
+    obj = _ObjectAttributes()
+    obj.Length = ctypes.sizeof(_ObjectAttributes)
+    obj.RootDirectory = parent_handle
+    obj.ObjectName = ctypes.pointer(uni)
+    obj.Attributes = 0x40
+    iosb = _IoStatus()
+    created = ctypes.c_void_p()
+    ntdll.NtCreateFile.restype = ctypes.c_ulong
+    status = ntdll.NtCreateFile(
+        ctypes.byref(created),
+        ctypes.c_ulong(0x40100000),
+        ctypes.byref(obj),
+        ctypes.byref(iosb),
+        None,
+        ctypes.c_ulong(0x80),
+        ctypes.c_ulong(1),
+        ctypes.c_ulong(2),
+        ctypes.c_ulong(0x20 | 0x40 | open_reparse),
+        None,
+        ctypes.c_ulong(0),
+    )
+    kernel32.CloseHandle(parent_handle)
+    if status != 0 or not created.value:
+        if created.value:
+            kernel32.CloseHandle(created)
+        raise SystemExit(2)
+    return msvcrt.open_osfhandle(int(created.value), os.O_WRONLY | getattr(os, "O_BINARY", 0))
+
+
+def _open_from_anchor_nt(anchor: str, parts: list[str], flags: int, mode: int) -> int:
+    """Windows open. A reparse point on the parent or the final name is refused."""
+    del flags, mode
+    parent = anchor
+    for part in parts[:-1]:
+        parent = os.path.join(parent, part)
+        if is_symlink(parent):
+            raise SystemExit(2)
+    final_name = parts[-1]
+    final = os.path.join(parent, final_name)
+    if os.path.lexists(final) and is_symlink(final):
+        raise SystemExit(2)
+    try:
+        fd = _win_create_on_parent(parent, final_name)
+    except OSError:
+        raise SystemExit(2)
+    try:
+        info = os.fstat(fd)
+    except OSError:
+        os.close(fd)
+        raise SystemExit(2)
+    if not stat.S_ISREG(info.st_mode):
+        os.close(fd)
+        raise SystemExit(2)
+    return fd
+
+
+def _open_from_anchor(anchor: str, parts: list[str], flags: int, mode: int) -> int:
+    """Open one component at a time from a held directory fd on the anchor.
+
+    post_walk_pre_open_symlink_window and temp_root_symlink_before_dirfd_window
+    are closed: the anchor and every directory component are opened without
+    following a final symlink, the held fd is checked against the pre-open
+    lstat, and the new file is created on that fd with O_NOFOLLOW|O_CREAT|O_EXCL.
+    """
+    if os.name == "nt":
+        return _open_from_anchor_nt(anchor, parts, flags, mode)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    dirfd = _open_dir_checked(anchor)
+    try:
+        current = anchor
         for part in parts[:-1]:
-            nxt = os.open(part, _dir_flags() | nofollow, dir_fd=dirfd)
-            os.close(dirfd)
-            dirfd = nxt
+            current = os.path.join(current, part)
+            dirfd = _replace_dirfd(dirfd, current, part)
         held = os.fstat(dirfd)
         _held_dir_matches_pin(held)
-        fd = os.open(parts[-1], flags | nofollow, mode, dir_fd=dirfd)
+        final = os.path.join(current, parts[-1])
+        if os.path.lexists(final) and is_symlink(final):
+            raise SystemExit(2)
+        try:
+            fd = os.open(parts[-1], flags | nofollow, mode, dir_fd=dirfd)
+        except OSError:
+            raise SystemExit(2)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_dev != held.st_dev:
             os.close(fd)
@@ -282,10 +479,10 @@ def _held_dir_matches_pin(st: os.stat_result) -> None:
 def _open_nofollow(path: str, flags: int, mode: int = 0o644) -> int:
     """Walk every component, then open. A post-walk swap is the caller's gap.
 
-    Where os.O_NOFOLLOW is absent, a symlink swapped in after the walk and
-    before this open is post_walk_pre_open_symlink_window. That window is not closed.
-    The held directory fd is checked against the pin taken before that gap, so a
-    followed symlink cannot receive .sb-vault-copy.
+    post_walk_pre_open_symlink_window is closed by creating the file on the
+    held parent fd with O_NOFOLLOW|O_CREAT|O_EXCL (and, on Windows, on a
+    directory handle opened at the reparse point). A symlink swapped in after
+    the walk is not followed.
     """
     _remember_dir_pin(path)
     _refuse_symlink_components(path)
@@ -498,7 +695,6 @@ def _mkdir(path: str, live: str) -> None:
         if os.path.isdir(path) and not is_symlink(path):
             return
         anchor, parts = _split_below_anchor(path)
-        nofollow = getattr(os, "O_NOFOLLOW", 0)
         if not _dirfd_open_supported():
             try:
                 os.mkdir(path)
@@ -508,15 +704,12 @@ def _mkdir(path: str, live: str) -> None:
             except OSError:
                 raise SystemExit(2)
             return
+        dirfd = _open_dir_checked(anchor)
         try:
-            dirfd = os.open(anchor, _dir_flags())
-        except OSError:
-            raise SystemExit(2)
-        try:
+            current = anchor
             for part in parts[:-1]:
-                nxt = os.open(part, _dir_flags() | nofollow, dir_fd=dirfd)
-                os.close(dirfd)
-                dirfd = nxt
+                current = os.path.join(current, part)
+                dirfd = _replace_dirfd(dirfd, current, part)
             os.mkdir(parts[-1], dir_fd=dirfd)
         except FileExistsError:
             if is_symlink(path) or not os.path.isdir(path):
@@ -550,22 +743,18 @@ def _unlink(path: str, live: str) -> None:
         _refuse_symlink_components(path)
         _consume_after_walk()
         anchor, parts = _split_below_anchor(path)
-        nofollow = getattr(os, "O_NOFOLLOW", 0)
         if not _dirfd_open_supported():
             try:
                 os.unlink(path)
             except OSError:
                 raise SystemExit(2)
             return
+        dirfd = _open_dir_checked(anchor)
         try:
-            dirfd = os.open(anchor, _dir_flags())
-        except OSError:
-            raise SystemExit(2)
-        try:
+            current = anchor
             for part in parts[:-1]:
-                nxt = os.open(part, _dir_flags() | nofollow, dir_fd=dirfd)
-                os.close(dirfd)
-                dirfd = nxt
+                current = os.path.join(current, part)
+                dirfd = _replace_dirfd(dirfd, current, part)
             os.unlink(parts[-1], dir_fd=dirfd)
         except OSError:
             raise SystemExit(2)
@@ -723,6 +912,45 @@ def evaluate(env: Mapping[str, str] | None = None) -> int:
         if code in (None, 2):
             return 2
         return code if isinstance(code, int) else 2
+    return 0
+
+
+_CI_COPY_NAMES = frozenset({"sb-ci-vault", "sb-release-vault"})
+
+
+def smoke_entry_status(env: Mapping[str, str] | None = None) -> int:
+    """Return 0 when smoke_test may start, else 2. A refusal writes nothing.
+
+    Allowlist line 54: when a live vault is configured, smoke_test may run only
+    on a marked copy. With no pointer, only the named CI copy under RUNNER_TEMP
+    may start. Every other path, including the configured live vault, is 2.
+    """
+    env = _env(env)
+    try:
+        lives = load_lives(env)
+    except SystemExit:
+        lives = []
+    if lives:
+        return evaluate(env)
+    raw = (env.get("BRAIN_VAULT_DIR") or "").strip()
+    runner = (env.get("RUNNER_TEMP") or "").strip()
+    if not raw or not runner:
+        return 2
+    if is_symlink(raw) or is_symlink(runner):
+        return 2
+    try:
+        if not os.path.isdir(raw) or not os.path.isdir(runner):
+            return 2
+    except OSError:
+        return 2
+    if not _strict_child(raw, runner, env):
+        return 2
+    try:
+        base = os.path.basename(os.path.realpath(raw))
+    except OSError:
+        return 2
+    if base not in _CI_COPY_NAMES:
+        return 2
     return 0
 
 

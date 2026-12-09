@@ -20,7 +20,8 @@ REPO = Path(__file__).resolve().parents[1]
 GUARD = REPO / "scripts" / "smoke_vault_guard.py"
 MARK = REPO / "scripts" / "mark_vault_copy.py"
 TEST_ALL = REPO / "scripts" / "test_all.py"
-FILES = {"guard": GUARD, "mark": MARK, "test_all": TEST_ALL}
+SMOKE = REPO / "scripts" / "smoke_test.py"
+FILES = {"guard": GUARD, "mark": MARK, "test_all": TEST_ALL, "smoke": SMOKE}
 # The first eight are the card's marked-copy mutants. The next twelve widen past the guard.
 MUTANTS = (
     ("M-TEMP", "guard", ("delete", "        _refuse_temp(env, live)")),
@@ -43,6 +44,7 @@ MUTANTS = (
     ("M-STAMP-NAME", "test_all", ("replace", "copy_real.name not in _SMOKE_STAMP_NAMES", "False")),
     ("M-STAMP-SUITE", "test_all", ("replace", '    if suite_id != "smoke_test":', '    if False and suite_id != "smoke_test":')),
     ("M-TEMP-OFF", "test_all", ("replace", '("TMPDIR", "TEMP", "TMP")', "()")),
+    ("M-LINE54", "smoke", ("delete", "    _guard_line_54()  # line 54 before imports")),
 )
 
 
