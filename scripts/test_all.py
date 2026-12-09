@@ -312,9 +312,12 @@ def run_suite(
     cmd_args: tuple[str, ...],
     *,
     extra_env: dict[str, str] | None = None,
+    drop_env: tuple[str, ...] = (),
 ) -> dict:
     command = [sys.executable, *cmd_args]
     env = os.environ.copy()
+    for name in drop_env:
+        env.pop(name, None)
     if extra_env:
         env.update(extra_env)
     started = time.perf_counter()
@@ -404,7 +407,9 @@ def main(argv: list[str] | None = None) -> int:
         for index, (suite_id, description, cmd_args) in enumerate(selected, start=1):
             print(f"[{index}/{len(selected)}] Running {suite_id:<23} ... ", end="", flush=True)
             extra_env = doctor_env if suite_id == "doctor" else None
-            outcome = run_suite(suite_id, description, cmd_args, extra_env=extra_env)
+            # smoke_test makes its own temp vault and refuses an inherited BRAIN_VAULT_DIR.
+            drop_env = ("BRAIN_VAULT_DIR",) if suite_id == "smoke_test" else ()
+            outcome = run_suite(suite_id, description, cmd_args, extra_env=extra_env, drop_env=drop_env)
             results.append(outcome)
             status_label = "PASS" if outcome["passed"] else "FAIL"
             print(f"{status_label} ({outcome['elapsed_seconds']:.2f}s)")

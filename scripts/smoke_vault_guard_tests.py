@@ -293,6 +293,14 @@ class PathKeyTests(unittest.TestCase):
         self.assertFalse(g.is_strictly_under("/t/v/..", "/t", nt=False))
         self.assertTrue(g.is_strictly_under("/v", "/", nt=False))
 
+    def test_default_mode_follows_the_platform(self) -> None:
+        g = _g()
+        nt = os.name == "nt"
+        self.assertEqual(g.path_key("X/Y"), g.path_key("X/Y", nt=nt))
+        self.assertEqual(g.is_strictly_under("/h/Tmp/b", "/h/tmp"), nt)
+        if not nt:
+            self.assertEqual(g.canonical("\\\\?\\x"), os.path.realpath("\\\\?\\x"))
+
 
 class GuardInProcessTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -401,6 +409,41 @@ class GuardInProcessTests(unittest.TestCase):
         os.symlink(lookalike, self.root, target_is_directory=True)
         exc = _refused(_g().verify_pinned, pin)
         self.assertEqual(getattr(exc, "reason", None), "pin-mismatch")
+
+    def test_root_symlinked_to_its_moved_self_is_refused(self) -> None:
+        if not _can_symlink(self.base):
+            self.skipTest("symlinks unavailable")
+        pin = self.guard()
+        moved = self.base / "root-moved"
+        os.rename(self.root, moved)
+        os.symlink(moved, self.root, target_is_directory=True)
+        exc = _refused(_g().verify_pinned, pin)
+        self.assertEqual(getattr(exc, "reason", None), "pin-mismatch")
+
+    def test_pin_naming_a_regular_file_is_refused(self) -> None:
+        target = self.root / "file"
+        target.write_text("x\n", encoding="utf-8")
+        st = os.lstat(target)
+        pin = _g().PinnedVault(str(target), st.st_dev, st.st_ino)
+        _refused(_g().verify_pinned, pin)
+
+    def test_cleanup_is_registered_only_when_asked(self) -> None:
+        from unittest import mock
+
+        g = _g()
+        with mock.patch.object(g.atexit, "register") as register:
+            pin = g.guard_smoke_vault(environ={}, modules={}, temp_root=str(self.root), register_cleanup=True)
+            register.assert_called_once_with(g._cleanup_at_exit, pin)
+            self.guard()
+            register.assert_called_once()
+
+    def test_cleanup_at_exit_swallows_refusal_and_keeps_decoy(self) -> None:
+        pin = self.guard()
+        os.rename(pin.path, str(self.base / "moved-vault"))
+        Path(pin.path).mkdir()
+        (Path(pin.path) / "keep.md").write_text("x\n", encoding="utf-8")
+        _g()._cleanup_at_exit(pin)
+        self.assertTrue((Path(pin.path) / "keep.md").is_file())
 
     def test_vault_removed_is_refused(self) -> None:
         pin = self.guard()

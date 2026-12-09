@@ -28,7 +28,9 @@ This avoids importing runtime-heavy modules so it can run before Ollama,
 ChromaDB, Streamlit, or Whisper dependencies are installed.
 """
 
+from scripts.smoke_vault_guard import guard_smoke_vault, verify_config, verify_pinned
 
+_SMOKE_VAULT = guard_smoke_vault()
 
 import pathlib
 import json
@@ -54,6 +56,8 @@ from scripts.recall import RecallOptions, rerank_candidates
 from scripts.answer_policy import NO_APPROVED_MEMORY_RESPONSE, UNVALIDATED_DRAFT_RESPONSE, answer_from_memory
 from scripts.refinery_targets import intake_status, is_supported_refinery_target
 from scripts.vector_store import JsonVectorCollection, json_collection_path, reset_vector_collection
+
+verify_config(_SMOKE_VAULT, BRAIN_DIR)
 
 
 def check(condition: bool, message: str):
@@ -1270,36 +1274,41 @@ def test_python_syntax():
 
 
 def main():
-    test_memory_chat_refuses_unvalidated_model_prose()
-    test_path_guards()
-    test_archive_manifest_entry_shape_and_append()
-    test_json_vector_collection_reset_removes_stale_items()
-    test_json_vector_collection_rejects_unproven_or_incompatible_embeddings()
-    test_dashboard_launcher_uses_the_supported_python_version()
-    test_dashboard_has_noninteractive_local_streamlit_configuration()
-    test_embedding_failure_is_explicit_and_never_returns_a_fabricated_vector()
-    test_rebuild_refuses_to_reset_an_index_before_embedding_preflight_succeeds()
-    test_rebuild_preserves_the_active_index_when_a_staged_embedding_fails()
-    test_rebuild_activates_only_a_complete_generation_and_keeps_a_rollback_backup()
-    test_index_manifest_detects_changed_atom_revisions()
-    test_recall_requires_a_current_matching_index_generation()
-    test_owner_review_uses_compare_and_swap_and_records_a_decision()
-    test_editor_reads_only_currently_approved_atoms_and_never_overwrites_threads()
-    test_stable_file_wait_rejects_empty_and_missing_files()
-    test_web_scout_rejects_private_targets_and_quarantines_remote_intake()
-    test_memory_document_extraction()
-    test_memory_document_extraction_rejects_wrapped_unfenced_output()
-    test_memory_document_normalization_adds_cognitive_fields()
-    test_memory_document_normalization_repairs_invalid_review_status()
-    test_refinery_defers_when_generation_is_unavailable_instead_of_writing_a_fallback_atom()
-    test_refinery_writes_archive_manifest()
-    test_rebuild_vectors_command_exists()
-    test_memory_review_queue_parses_and_filters_atoms()
-    test_recall_contract_filters_and_reranks_with_memory_metadata()
-    test_lexical_index_is_rebuildable_safe_and_trust_filtered()
-    test_rebuild_lexical_index_command_exists()
-    test_refinery_target_validation()
-    test_python_syntax()
+    for step in (
+        test_memory_chat_refuses_unvalidated_model_prose,
+        test_path_guards,
+        test_archive_manifest_entry_shape_and_append,
+        test_json_vector_collection_reset_removes_stale_items,
+        test_json_vector_collection_rejects_unproven_or_incompatible_embeddings,
+        test_dashboard_launcher_uses_the_supported_python_version,
+        test_dashboard_has_noninteractive_local_streamlit_configuration,
+        test_embedding_failure_is_explicit_and_never_returns_a_fabricated_vector,
+        test_rebuild_refuses_to_reset_an_index_before_embedding_preflight_succeeds,
+        test_rebuild_preserves_the_active_index_when_a_staged_embedding_fails,
+        test_rebuild_activates_only_a_complete_generation_and_keeps_a_rollback_backup,
+        test_index_manifest_detects_changed_atom_revisions,
+        test_recall_requires_a_current_matching_index_generation,
+        test_owner_review_uses_compare_and_swap_and_records_a_decision,
+        test_editor_reads_only_currently_approved_atoms_and_never_overwrites_threads,
+        test_stable_file_wait_rejects_empty_and_missing_files,
+        test_web_scout_rejects_private_targets_and_quarantines_remote_intake,
+        test_memory_document_extraction,
+        test_memory_document_extraction_rejects_wrapped_unfenced_output,
+        test_memory_document_normalization_adds_cognitive_fields,
+        test_memory_document_normalization_repairs_invalid_review_status,
+        test_refinery_defers_when_generation_is_unavailable_instead_of_writing_a_fallback_atom,
+        test_refinery_writes_archive_manifest,
+        test_rebuild_vectors_command_exists,
+        test_memory_review_queue_parses_and_filters_atoms,
+        test_recall_contract_filters_and_reranks_with_memory_metadata,
+        test_lexical_index_is_rebuildable_safe_and_trust_filtered,
+        test_rebuild_lexical_index_command_exists,
+        test_refinery_target_validation,
+        test_python_syntax,
+    ):
+        verify_pinned(_SMOKE_VAULT)
+        step()
+    verify_pinned(_SMOKE_VAULT)
     print("SMOKE_TEST_OK")
 
 
