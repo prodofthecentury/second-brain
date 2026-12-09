@@ -13,5 +13,5 @@ A playbook is not proof. Only the ledger (and `proven-patterns.md` for reproduce
 | Playbook | Problem | Ledger | Outcome |
 |---|---|---|---|
 | [agent-without-connector.md](agent-without-connector.md) | Working autonomously with a local agent that has no connector or API (Antigravity) | L-0025 | PENDING, UNVERIFIED |
-| [test-all-needs-uv-on-path.md](test-all-needs-uv-on-path.md) | `test_all.py` fails `doctor`, `system_safety_tests`, `fifth_pass_tests`, `wheel_packaging_tests` in a VM where `uv` is not on PATH | draft only | UNVERIFIED |
+| [test-all-needs-uv-on-path.md](test-all-needs-uv-on-path.md) | `test_all.py` fails `doctor`, `system_safety_tests`, `fifth_pass_tests`, `wheel_packaging_tests` in a VM where `uv` is not on PATH | L-0077 (corrected by L-0086) | Delta REPRODUCED; install lines UNVERIFIED |
 | [step1-num-ctx-chat-v2.md](step1-num-ctx-chat-v2.md) | Step 1 leftover num_ctx on default chat paths; hardware probe failure logged instead of silent | the ledger entry for PR #104 | INCONCLUSIVE, UNVERIFIED |
