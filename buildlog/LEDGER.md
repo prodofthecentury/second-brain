@@ -71,6 +71,7 @@
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
 | L-0068 | 2026-12-03 | reasoning | INCONCLUSIVE | One pinned pr-tier run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 in a clean detached origin/master worktree <tmp> produces items.jsonl (expected 336 records across math/multihop/code/logic x plain/deep/tools_only) and run.json whose per-suite-by-runner tally sums cleanly to run.json's accuracy.accuracy. |
 | L-0069 | 2026-12-03 | process | INCONCLUSIVE | If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged. |
+| L-0070 | 2026-12-09 | laptop | INCONCLUSIVE | If a generated temp-fixture family covers every structural vault-copy refuse relation plus must-not-fire neighbours and runs in both SymPy modes, then must-fire cases exit via refuse_vault_relations/resolve_vault_copy and must-not-fire neighbours are allowed, with no keyword lists and no live vault. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -770,3 +771,13 @@
 - Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change appends allowlist prose and command text. It does not run the bench, so it does not show that the pin explains that exit. Numbers are UNVERIFIED.
 - Do not retry unless: Do not edit allowlist lines 1-69 in place. Those lines stay byte-identical to master 9b8442bed940cc7a78937d66702d8e42f4180824. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
 - Evidence: buildlog/cards/H-20261203-reason-bench-venv-pin.md; buildlog/loop-allowlist.txt; buildlog/QUEUE.md
+
+## L-0070 [INCONCLUSIVE] laptop: If a generated temp-fixture family covers every structural vault-copy refuse relation plus must-not-fire neighbours and runs in both SymPy modes, then must-fire cases exit via refuse_vault_relations/resolve_vault_copy and must-not-fire neighbours are allowed, with no keyword lists and no live vault.
+
+- Date: 2026-12-09T03:46+00:00. Author: Cursor cloud agent (parallel helper). Claim status: UNVERIFIED.
+- Tried: pr: pending; sha: 04bd52ed442a5d3f6eb4647ce29b3371d0295c93; summary: Appended VaultCopyRefusalFamilyTests to measure_laptop_guard_tests.py (27 generated cases: 18 must-fire, 9 must-not-fire); card first; no production/allowlist/QUEUE edits.
+- Measured: command: python3 -m pytest scripts/measure_laptop_guard_tests.py -k VaultCopyRefusalFamily -q; dataset_hash: NONE (constructed temp fixtures only); machine: box
+- Result: family_size: 27 (must_fire=18, must_not_fire=9); pytest: 1 passed, 16 deselected (exit 0); sympy_modes: natural summary == blocked summary
+- Why: Author-only pytest on constructed temp fixtures passed. Per H2 this stays UNVERIFIED until a different bot re-runs the same command on this sha. Not a production rule change; strengthens neighbour coverage around existing vault-copy refusals used by smoke/vault-copy workflows. Closed PR #66 is not revived.
+- Do not retry unless: A second bot reproduces the pytest command on this sha, or the refuse_vault_relations / resolve_vault_copy contract on master changes and the family needs new relation classes.
+- Evidence: buildlog/cards/H-20261209-vault-copy-refusal-family.md; buildlog/measurements/vault-copy-refusal-family-2026-12-09.txt; scripts/measure_laptop_guard_tests.py
