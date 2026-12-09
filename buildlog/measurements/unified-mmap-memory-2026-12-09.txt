@@ -1,0 +1,9 @@
+command: python3 scripts/unified_memory_tests.py
+sha: c48a2df4aafc28a257941940701efcb256396a17
+dataset_sha256: 5e15aec452cff31ab33aa3a1f50e1dbc3d8a70d3973d9ade64c9cc5b6d9b104b
+machine: box (Linux cloud VM, not the owner's Windows laptop)
+exit_code: 0
+stdout:
+UNIFIED_MEMORY_OK family=16 dataset_sha256=5e15aec452cff31ab33aa3a1f50e1dbc3d8a70d3973d9ade64c9cc5b6d9b104b default=mmap server_buckets=16 byte_match=16 abstain_reversed=16 abstain_flat=1 dup_kept=2 paths_equal=1
+laptop_latency: NOT MEASURED
+notes: synthetic temp-directory family only. No live vault. Card prior-attempt count of 75 was a stale worktree; branch base origin/master 6b86aabb25852b7d9bdf65792a3aba67e8f4eb1a already ends at L-0084.
