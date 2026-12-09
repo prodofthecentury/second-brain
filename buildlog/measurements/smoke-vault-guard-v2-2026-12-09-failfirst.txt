@@ -1,0 +1,496 @@
+# Failing-first run (pre-guard code). Card H-20261209-smoke-vault-guard-v2 Update B.
+# HEAD before this commit: 65d3ed846dfdf70a5abc85654e3364a9be5360b5 (card-only commit; scripts/smoke_test.py byte-identical to origin/master; scripts/smoke_vault_guard.py absent)
+# Working tree adds only: scripts/smoke_vault_guard_tests.py, test_all.py suite registration, system_safety_tests.py expected-suite id
+# Machine: box (cloud Linux VM, Linux-6.18.67+-x86_64-with-glibc2.39, uv 0.13.13)
+# COMMAND: uv run --frozen python -m unittest scripts/smoke_vault_guard_tests.py -v
+# [UNVERIFIED]
+test_blank_external_vault_dir_counts_as_unset (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_blank_external_vault_dir_counts_as_unset) ... ERROR
+test_external_vault_dir_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_external_vault_dir_is_refused) ... ERROR
+test_filesystem_root_temp_root_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_filesystem_root_temp_root_is_refused) ... ERROR
+test_fresh_vault_is_pinned_and_exported (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_fresh_vault_is_pinned_and_exported) ... ERROR
+test_missing_temp_root_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_missing_temp_root_is_refused) ... ERROR
+test_non_temp_path_with_marker_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_non_temp_path_with_marker_is_refused) ... ERROR
+test_parent_rename_swap_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_parent_rename_swap_is_refused) ... ERROR
+test_parent_symlink_swap_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_parent_symlink_swap_is_refused) ... ERROR
+test_swap_vault_for_symlink_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_swap_vault_for_symlink_is_refused) ... ERROR
+test_vault_modules_loaded_first_are_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_vault_modules_loaded_first_are_refused) ... ERROR
+test_vault_removed_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_vault_removed_is_refused) ... ERROR
+test_verify_config_refuses_symlinked_or_other_brain_dir (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_verify_config_refuses_symlinked_or_other_brain_dir) ... ERROR
+test_f3_case_kept_distinct_on_posix_folded_on_windows (scripts.smoke_vault_guard_tests.PathKeyTests.test_f3_case_kept_distinct_on_posix_folded_on_windows) ... ERROR
+test_f5_extended_prefix_keys_equal_plain (scripts.smoke_vault_guard_tests.PathKeyTests.test_f5_extended_prefix_keys_equal_plain) ... ERROR
+test_strictly_under_edges (scripts.smoke_vault_guard_tests.PathKeyTests.test_strictly_under_edges) ... ERROR
+test_f2_symlinked_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_symlinked_pointer_is_not_used) ... FAIL
+test_f2_two_line_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_two_line_pointer_is_not_used) ... FAIL
+test_f2_unreadable_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_unreadable_pointer_is_not_used) ... FAIL
+test_f2_valid_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_valid_pointer_is_not_used) ... FAIL
+test_f4_env_and_config_hold_the_realpath (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f4_env_and_config_hold_the_realpath) ... FAIL
+test_f1_env_redirect_command_exits_2_and_writes_nothing (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f1_env_redirect_command_exits_2_and_writes_nothing) ... FAIL
+test_f3_existing_marked_dir_under_temp_root_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f3_existing_marked_dir_under_temp_root_is_refused) ... FAIL
+test_f3_temp_root_inside_vault_layout_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f3_temp_root_inside_vault_layout_is_refused) ... FAIL
+test_f3_tmpdir_parent_of_named_vault_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f3_tmpdir_parent_of_named_vault_is_refused) ... FAIL
+test_import_order_config_first_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_import_order_config_first_is_refused) ... FAIL
+test_must_not_fire_default_run_uses_fresh_temp_vault (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_must_not_fire_default_run_uses_fresh_temp_vault) ... FAIL
+test_plain_run_with_non_temp_vault_writes_nothing (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_plain_run_with_non_temp_vault_writes_nothing) ... FAIL
+test_guard_is_first_import_and_first_call (scripts.smoke_vault_guard_tests.SmokeTestImportOrderTests.test_guard_is_first_import_and_first_call) ... FAIL
+test_generated_family_must_fire_and_must_not_fire (scripts.smoke_vault_guard_tests.SmokeVaultFamilyTests.test_generated_family_must_fire_and_must_not_fire) ... ERROR
+
+======================================================================
+ERROR: test_blank_external_vault_dir_counts_as_unset (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_blank_external_vault_dir_counts_as_unset)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 334, in test_blank_external_vault_dir_counts_as_unset
+    pin = self.guard(environ=env)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_external_vault_dir_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_external_vault_dir_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 328, in test_external_vault_dir_is_refused
+    exc = _refused(self.guard, environ={"BRAIN_VAULT_DIR": str(self.root / "sb-smoke-vault-x")})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 70, in _refused
+    fn(*args, **kwargs)
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_filesystem_root_temp_root_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_filesystem_root_temp_root_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 354, in test_filesystem_root_temp_root_is_refused
+    _refused(_g().check_temp_root, anchor)
+             ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_fresh_vault_is_pinned_and_exported (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_fresh_vault_is_pinned_and_exported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 315, in test_fresh_vault_is_pinned_and_exported
+    pin = self.guard(environ=env)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_missing_temp_root_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_missing_temp_root_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 357, in test_missing_temp_root_is_refused
+    _refused(_g().check_temp_root, str(self.base / "missing"))
+             ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_non_temp_path_with_marker_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_non_temp_path_with_marker_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 349, in test_non_temp_path_with_marker_is_refused
+    exc = _refused(_g().check_vault_path, str(outside), str(self.root))
+                   ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_parent_rename_swap_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_parent_rename_swap_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 383, in test_parent_rename_swap_is_refused
+    pin = self.guard()
+          ^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_parent_symlink_swap_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_parent_symlink_swap_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 396, in test_parent_symlink_swap_is_refused
+    pin = self.guard()
+          ^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_swap_vault_for_symlink_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_swap_vault_for_symlink_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 372, in test_swap_vault_for_symlink_is_refused
+    pin = self.guard()
+          ^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_vault_modules_loaded_first_are_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_vault_modules_loaded_first_are_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 339, in test_vault_modules_loaded_first_are_refused
+    exc = _refused(self.guard, modules={"scripts": object(), name: object()})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 70, in _refused
+    fn(*args, **kwargs)
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_vault_removed_is_refused (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_vault_removed_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 406, in test_vault_removed_is_refused
+    pin = self.guard()
+          ^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_verify_config_refuses_symlinked_or_other_brain_dir (scripts.smoke_vault_guard_tests.GuardInProcessTests.test_verify_config_refuses_symlinked_or_other_brain_dir)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 360, in test_verify_config_refuses_symlinked_or_other_brain_dir
+    pin = self.guard()
+          ^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 306, in guard
+    return _g().guard_smoke_vault(
+           ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_f3_case_kept_distinct_on_posix_folded_on_windows (scripts.smoke_vault_guard_tests.PathKeyTests.test_f3_case_kept_distinct_on_posix_folded_on_windows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 280, in test_f3_case_kept_distinct_on_posix_folded_on_windows
+    g = _g()
+        ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_f5_extended_prefix_keys_equal_plain (scripts.smoke_vault_guard_tests.PathKeyTests.test_f5_extended_prefix_keys_equal_plain)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 271, in test_f5_extended_prefix_keys_equal_plain
+    g = _g()
+        ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_strictly_under_edges (scripts.smoke_vault_guard_tests.PathKeyTests.test_strictly_under_edges)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 287, in test_strictly_under_edges
+    g = _g()
+        ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+ERROR: test_generated_family_must_fire_and_must_not_fire (scripts.smoke_vault_guard_tests.SmokeVaultFamilyTests.test_generated_family_must_fire_and_must_not_fire)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 524, in test_generated_family_must_fire_and_must_not_fire
+    natural = self._summarise(cases)
+              ^^^^^^^^^^^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 509, in _summarise
+    outcome = _run_family_case(case)
+              ^^^^^^^^^^^^^^^^^^^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 463, in _run_family_case
+    g = _g()
+        ^^^^
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 38, in _g
+    return importlib.import_module("scripts.smoke_vault_guard")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1324, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'scripts.smoke_vault_guard'
+
+======================================================================
+FAIL: test_f2_symlinked_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_symlinked_pointer_is_not_used)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 230, in test_f2_symlinked_pointer_is_not_used
+    self._pointer_case("symlink")
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 222, in _pointer_case
+    self.assertEqual(brain.parent, private_tmp, f"{kind}: BRAIN_DIR={brain}")
+AssertionError: PosixPath('/agent/repos/second-brain') != PosixPath('/tmp/sb-guard-test-6b3wghjg/tmp-symlink') : symlink: BRAIN_DIR=/agent/repos/second-brain/brain
+
+======================================================================
+FAIL: test_f2_two_line_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_two_line_pointer_is_not_used)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 233, in test_f2_two_line_pointer_is_not_used
+    self._pointer_case("two_lines")
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 222, in _pointer_case
+    self.assertEqual(brain.parent, private_tmp, f"{kind}: BRAIN_DIR={brain}")
+AssertionError: PosixPath('/agent/repos/second-brain') != PosixPath('/tmp/sb-guard-test-dml7pway/tmp-two_lines') : two_lines: BRAIN_DIR=/agent/repos/second-brain/brain
+
+======================================================================
+FAIL: test_f2_unreadable_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_unreadable_pointer_is_not_used)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 236, in test_f2_unreadable_pointer_is_not_used
+    self._pointer_case("chmod000")
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 222, in _pointer_case
+    self.assertEqual(brain.parent, private_tmp, f"{kind}: BRAIN_DIR={brain}")
+AssertionError: PosixPath('/agent/repos/second-brain') != PosixPath('/tmp/sb-guard-test-ev6v_vlw/tmp-chmod000') : chmod000: BRAIN_DIR=/agent/repos/second-brain/brain
+
+======================================================================
+FAIL: test_f2_valid_pointer_is_not_used (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f2_valid_pointer_is_not_used)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 227, in test_f2_valid_pointer_is_not_used
+    self._pointer_case("valid")
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 222, in _pointer_case
+    self.assertEqual(brain.parent, private_tmp, f"{kind}: BRAIN_DIR={brain}")
+AssertionError: PosixPath('/home/ubuntu/.sb-smoke-guard-fake-db3f5feff4/Documents') != PosixPath('/tmp/sb-guard-test-w77sf7p5/tmp-valid') : valid: BRAIN_DIR=/home/ubuntu/.sb-smoke-guard-fake-db3f5feff4/Documents/MyVault
+
+======================================================================
+FAIL: test_f4_env_and_config_hold_the_realpath (scripts.smoke_vault_guard_tests.PointerAndPinImportTests.test_f4_env_and_config_hold_the_realpath)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 248, in test_f4_env_and_config_hold_the_realpath
+    self.assertEqual(values.get("ENV"), values.get("BRAIN_DIR"))
+AssertionError: '' != '/agent/repos/second-brain/brain'
++ /agent/repos/second-brain/brain
+
+
+======================================================================
+FAIL: test_f1_env_redirect_command_exits_2_and_writes_nothing (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f1_env_redirect_command_exits_2_and_writes_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 137, in test_f1_env_redirect_command_exits_2_and_writes_nothing
+    self.assertEqual(done.returncode, 2, done.stdout[-400:] + done.stderr[-400:])
+AssertionError: 0 != 2 :   -> Saved thread: safe-topic-2.md
+SMOKE_TEST_OK
+ain/scripts/smoke_test.py:1269: DeprecationWarning: Bitwise inversion '~' on bool is deprecated. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.
+  compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+======================================================================
+FAIL: test_f3_existing_marked_dir_under_temp_root_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f3_existing_marked_dir_under_temp_root_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 170, in test_f3_existing_marked_dir_under_temp_root_is_refused
+    self.assertEqual(done.returncode, 2, done.stderr[-400:])
+AssertionError: 0 != 2 : ain/scripts/smoke_test.py:1269: DeprecationWarning: Bitwise inversion '~' on bool is deprecated. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.
+  compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+======================================================================
+FAIL: test_f3_temp_root_inside_vault_layout_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f3_temp_root_inside_vault_layout_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 160, in test_f3_temp_root_inside_vault_layout_is_refused
+    self.assertEqual(done.returncode, 2, done.stderr[-400:])
+AssertionError: 0 != 2 : ain/scripts/smoke_test.py:1269: DeprecationWarning: Bitwise inversion '~' on bool is deprecated. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.
+  compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+======================================================================
+FAIL: test_f3_tmpdir_parent_of_named_vault_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_f3_tmpdir_parent_of_named_vault_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 154, in test_f3_tmpdir_parent_of_named_vault_is_refused
+    self.assertEqual(done.returncode, 2, done.stderr[-400:])
+AssertionError: 0 != 2 : ain/scripts/smoke_test.py:1269: DeprecationWarning: Bitwise inversion '~' on bool is deprecated. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.
+  compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+======================================================================
+FAIL: test_import_order_config_first_is_refused (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_import_order_config_first_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 176, in test_import_order_config_first_is_refused
+    self.assertEqual(done.returncode, 2, done.stderr[-400:])
+AssertionError: 0 != 2 : 
+
+======================================================================
+FAIL: test_must_not_fire_default_run_uses_fresh_temp_vault (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_must_not_fire_default_run_uses_fresh_temp_vault)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 186, in test_must_not_fire_default_run_uses_fresh_temp_vault
+    self.assertEqual(len(used), 1, done.stderr[-400:])
+AssertionError: 0 != 1 : ain/scripts/smoke_test.py:1269: DeprecationWarning: Bitwise inversion '~' on bool is deprecated. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.
+  compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+======================================================================
+FAIL: test_plain_run_with_non_temp_vault_writes_nothing (scripts.smoke_vault_guard_tests.SmokeRunRefusalTests.test_plain_run_with_non_temp_vault_writes_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 144, in test_plain_run_with_non_temp_vault_writes_nothing
+    self.assertEqual(done.returncode, 2, done.stdout[-400:] + done.stderr[-400:])
+AssertionError: 0 != 2 :   -> Saved thread: safe-topic-2.md
+SMOKE_TEST_OK
+ain/scripts/smoke_test.py:1269: DeprecationWarning: Bitwise inversion '~' on bool is deprecated. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.
+  compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+======================================================================
+FAIL: test_guard_is_first_import_and_first_call (scripts.smoke_vault_guard_tests.SmokeTestImportOrderTests.test_guard_is_first_import_and_first_call)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/smoke_vault_guard_tests.py", line 262, in test_guard_is_first_import_and_first_call
+    self.assertIsInstance(first, ast.ImportFrom)
+AssertionError: <ast.Import object at 0x7f6d741c6810> is not an instance of <class 'ast.ImportFrom'>
+
+----------------------------------------------------------------------
+Ran 29 tests in 132.718s
+
+FAILED (failures=13, errors=16)
+# exit code: 1

@@ -284,6 +284,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (str(SCRIPTS_DIR / "smoke_test.py"),),
     ),
     (
+        "smoke_vault_guard",
+        "Smoke vault guard: guard-made temp vault, inode pin, import order & refusal family (scripts/smoke_vault_guard_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "smoke_vault_guard_tests.py")),
+    ),
+    (
         "measure_laptop_guards",
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
