@@ -61,11 +61,7 @@ def refusal(vault_dir: str | None, pointer_dir: str | None) -> str | None:
     """
     vault = str(vault_dir or "").strip()
     pointer = str(pointer_dir or "").strip()
-    same = False
-    if vault and pointer:
-        same = resolves_to_same_dir(vault, pointer)
-    elif pointer and not vault:
-        same = True
+    same = bool(vault and pointer) and resolves_to_same_dir(vault, pointer)
     if same:
         return "equal-pointer"  # EQUAL-POINTER
     marked = bool(vault) and directory_is_marked(vault)
