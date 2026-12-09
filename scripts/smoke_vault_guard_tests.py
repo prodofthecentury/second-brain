@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.smoke_vault_guard import (  # noqa: E402
     accepted_temp_roots,
+    default_installed_vault_dirs,
     enforce_smoke_vault_guard,
     path_contains,
     path_key,
@@ -177,10 +178,13 @@ class SmokeVaultGuardTests(unittest.TestCase):
         self.assertEqual(self._code(str(temp_checkout / "brain"), repo=temp_checkout), "equals_live_vault")
 
     def test_installed_default_under_temp_refused(self) -> None:
-        os.environ["XDG_DATA_HOME"] = str(self.sys_temp)
-        under_temp = self.sys_temp / "second-brain" / "brain"
-        under_temp.mkdir(parents=True)
-        self.assertEqual(self._code(str(under_temp)), "equals_live_vault")
+        # Platform default: XDG under mocked temp (Linux), LOCALAPPDATA (Windows),
+        # or ~/Library/... (Darwin). Create that path and require live refusal.
+        if sys.platform != "darwin" and os.name != "nt":
+            os.environ["XDG_DATA_HOME"] = str(self.sys_temp)
+        target = default_installed_vault_dirs()[0]
+        target.mkdir(parents=True, exist_ok=True)
+        self.assertEqual(self._code(str(target)), "equals_live_vault")
 
     def test_enforce_exits_before_config_import(self) -> None:
         with mock.patch("sys.stdout") as out:
