@@ -1,0 +1,64 @@
+# Fail-first: second-brain inbox list crash (card H-20261209-inbox-list-crash)
+# UNVERIFIED (author run; not reproduced by another bot)
+machine: cloud Linux box; python 3.12.3; uv 0.13.13 (x86_64-unknown-linux-gnu)
+code: scripts/inbox_workflow.py unchanged from master e2a0de64 (blob e27a5e51f911f82aa5dd908e929b083c843f0c11)
+test commit: ee43d8b47eec4bdaf2ee61caf0f95d1d2aa5a0b1 (test-only on top of card commit f6fcf369)
+vault: fresh temp dir from mktemp (<tmp> below); no real vault
+
+## repro
+BRAIN_VAULT_DIR=<tmp> uv run --locked second-brain install
+```
+Lexical recall initialized with 0 atom(s).
+Model-free local setup is ready. Inspect installed capabilities with `second-brain doctor`.
+Start the local dashboard with `second-brain dashboard`.
+exit=0
+```
+BRAIN_VAULT_DIR=<tmp> uv run --locked second-brain inbox list
+```
+    items = list_inbox_items()
+            ^^^^^^^^^^^^^^^^^^
+  File "<repo>/scripts/inbox_workflow.py", line 396, in list_inbox_items
+    if os.path.isdir(resolved_raw) and os.path.abspath(resolved_raw) != os.path.abspath(inbox_dir):
+                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen posixpath>", line 415, in abspath
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+exit=1
+```
+
+## family test
+uv run --frozen python -m unittest scripts.phase2_safety_tests.InboxListDefaultPathFamilyTests
+```
+ERROR: test_every_argument_shape_lists_each_quarantined_capture_once (notes=0, intakes=0, shape='brain_dir')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+ERROR: test_every_argument_shape_lists_each_quarantined_capture_once (notes=0, intakes=2, shape='brain_dir')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+ERROR: test_every_argument_shape_lists_each_quarantined_capture_once (notes=1, intakes=0, shape='brain_dir')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+ERROR: test_every_argument_shape_lists_each_quarantined_capture_once (notes=1, intakes=2, shape='brain_dir')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+ERROR: test_every_argument_shape_lists_each_quarantined_capture_once (notes=3, intakes=0, shape='brain_dir')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+ERROR: test_every_argument_shape_lists_each_quarantined_capture_once (notes=3, intakes=2, shape='brain_dir')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+ERROR: test_raw_dir_equal_to_inbox_is_not_listed_twice
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+FAIL: test_empty_vault_cli_prints_empty_and_exits_zero
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+FAIL: test_every_argument_shape_lists_each_quarantined_capture_once (notes=0, intakes=0, shape='cli')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+FAIL: test_every_argument_shape_lists_each_quarantined_capture_once (notes=0, intakes=2, shape='cli')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+FAIL: test_every_argument_shape_lists_each_quarantined_capture_once (notes=1, intakes=0, shape='cli')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+FAIL: test_every_argument_shape_lists_each_quarantined_capture_once (notes=1, intakes=2, shape='cli')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+FAIL: test_every_argument_shape_lists_each_quarantined_capture_once (notes=3, intakes=0, shape='cli')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+FAIL: test_every_argument_shape_lists_each_quarantined_capture_once (notes=3, intakes=2, shape='cli')
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+Ran 3 tests in 0.861s
+FAILED (failures=7, errors=7)
+exit=1
+```
+reading: every shape that leaves inbox_dir unset (the CLI, brain_dir= only, raw_dir= only) crashes with TypeError;
+explicit_inbox and custom_inbox_with_raw shapes (6 + 6 subtests) already pass on master, as expected for neighbours.
