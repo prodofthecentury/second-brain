@@ -29,7 +29,20 @@
 | OQ-21 | What does `PINNED_HARNESS_SHA` hold right now? gork reports 665229f720c7b09df0e25ff3a634fe3fd3411a50 (browser read at 01:25 NZDT, 3 Dec 2026, plus the Builder's CI log); the Actions variable is not readable through the public API (L-0049, UNVERIFIED). | A second reader with authenticated access reads the variable, or a CI log of a later run prints the pin |
 | OQ-22 | How will ledger ids be renumbered when the reason-core branch merges into master? reason-core carries its own L-0026 (the PR #26 sealed-clone entry, hash 81b976c1) while master's L-0026 is the PR #13 round-1 review; PR #9 (base master, 25 entries) has the same issue. | The Ledger Keeper renumbers with `buildlog.py add` at merge time; do not edit either L-0026 |
 
+## Ledger record limits (cleanup, 10 Dec 2026; none changes a verdict)
+| id | Limit or residual | Fix or answer |
+|---|---|---|
+| OQ-23 | L-0078 to L-0083 and L-0085 to L-0090 checks trust git, curl and python3 on PATH and match lines by substring (declared in L-0081 to L-0083 and L-0085 to L-0089). | A second bot re-runs on its own box; later, pin tools or use a clean container |
+| OQ-24 | L-0081 to L-0083 run `rm -rf "$D"` only on success, leaving temp repos after a failure; L-0077 step 1 removes a fixed /tmp path (L-0086). | `mktemp -d` plus `trap 'rm -rf "$D"' EXIT` |
+| OQ-25 | Line cites one below the heading: L-0080 line 70 (L-0087), L-0081 85, L-0082 65, L-0083 10-18. Ambiguous, not wrong. | Cite the heading line from now on |
+| OQ-26 | Replacement heads have moved since drafting: L-0079's #123 506de058 is dd6d743d (API, 01:05 NZDT 10 Dec); L-0080 to L-0083's #125 90f2783e 'at 00:03' is b7c4d252 (01:05). The 00:03 stamp is not shown false (next head's CI began 00:03:51). | Rows do not pin replacement heads; read the API |
+| OQ-27 | #123 (dd6d743d) carries a provisional L-0081; #108 took L-0084, so this PR adds L-0085 to L-0090; #129, #113 and #97 also add L-0085 (riskgate-128-b25d57d3.md finding 1). L-0081 to L-0083 also say #126 'open' as of 00:03 (merged 00:09:26), true when stamped. | The later ledger PR renumbers at merge-up with `buildlog.py add` |
+| OQ-28 | `check` misses deleted tip rows: dropping L-0082 and L-0083 still gives '81 entries, 0 problems' (riskgate-103-5c1ab57e.md finding 5, cited by L-0077). | Compare count and last hash with the Overseer's POST-MERGE line, or anchor the tip hash elsewhere |
+| OQ-31 | #108's vault-copy family (WORKED, REPRODUCED in L-0090; limits in L-0089): 'SymPy-free' holds only for code the family runs; a lazy import in an uncalled function, a self-hiding import and blocker-detecting code are missed. The M5 fail-first proof needs SymPy installed and the mutant script needs a git worktree. | A whole-module import check, with a test that fails first. The round-1 measurement txt needs no refresh (Overseer, pr128-b25d57d-review.md Q2) |
+
 ## Resolved
 | id | Question | Answer |
 |---|---|---|
 | OQ-20 | Does CI go green under the second pin move (ea4f2628 to 665229f, the PR #26 path)? | Yes, with the pin value unverified: run 46870968716 attempt 2 on 08badffc concluded success, 10 of 10 jobs (API-verified). gork reports no rollback was needed. See L-0049, L-0051 and OQ-21. |
+| OQ-29 | Should `ledger/drafts/test-all-uv-on-path.json` stay after L-0077? | No. Deleted in PR #128 on Overseer ruling R1(b) (overseer-rulings-2026-12-10.md); verified-wrong-rootcause.json, recorded as L-0076, is deleted too, with its reason (ruling R3). Both are named in L-0086; the playbook is the live copy. |
+| OQ-30 | Do L-0081 to L-0083 cite a pr126-775785f-review.md hash (1df6d0ee) that no file has? | No. It was briefly cb626132 (00:16 NZDT), then restored to 1df6d0ee at 00:30 with later notes in pr126-775785f-postmerge.md (pr127-6920702-review.md line 13); 1df6d0ee at 00:50 NZDT. |
