@@ -404,8 +404,11 @@ def _win_create_on_parent(parent: str, name: str) -> int:
 
 
 def _open_from_anchor_nt(anchor: str, parts: list[str], flags: int, mode: int) -> int:
-    """Windows open. A reparse point on the parent or the final name is refused."""
-    del flags, mode
+    """Windows open. A symlink on a directory or the final name is refused.
+
+    NtCreateFile is not used. On windows-latest it refused an ordinary marker
+    create. A junction that is not reported as a symlink is NOT MEASURED.
+    """
     parent = anchor
     for part in parts[:-1]:
         parent = os.path.join(parent, part)
@@ -416,7 +419,7 @@ def _open_from_anchor_nt(anchor: str, parts: list[str], flags: int, mode: int) -
     if os.path.lexists(final) and is_symlink(final):
         raise SystemExit(2)
     try:
-        fd = _win_create_on_parent(parent, final_name)
+        fd = os.open(final, flags | getattr(os, "O_BINARY", 0), mode)
     except OSError:
         raise SystemExit(2)
     try:
