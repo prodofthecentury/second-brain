@@ -71,6 +71,7 @@
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
 | L-0068 | 2026-12-03 | reasoning | INCONCLUSIVE | One pinned pr-tier run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 in a clean detached origin/master worktree <tmp> produces items.jsonl (expected 336 records across math/multihop/code/logic x plain/deep/tools_only) and run.json whose per-suite-by-runner tally sums cleanly to run.json's accuracy.accuracy. |
 | L-0069 | 2026-12-03 | process | INCONCLUSIVE | If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged. |
+| L-0070 | 2026-12-09 | security | INCONCLUSIVE | If smoke_test runs a pre-config resolve-both vault guard, unset/live/non-temp BRAIN_VAULT_DIR exits 2 before scripts.config binds BRAIN_DIR, while a temp-dir copy is allowed. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -770,3 +771,13 @@
 - Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change appends allowlist prose and command text. It does not run the bench, so it does not show that the pin explains that exit. Numbers are UNVERIFIED.
 - Do not retry unless: Do not edit allowlist lines 1-69 in place. Those lines stay byte-identical to master 9b8442bed940cc7a78937d66702d8e42f4180824. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
 - Evidence: buildlog/cards/H-20261203-reason-bench-venv-pin.md; buildlog/loop-allowlist.txt; buildlog/QUEUE.md
+
+## L-0070 [INCONCLUSIVE] security: If smoke_test runs a pre-config resolve-both vault guard, unset/live/non-temp BRAIN_VAULT_DIR exits 2 before scripts.config binds BRAIN_DIR, while a temp-dir copy is allowed.
+
+- Date: 2026-12-09T03:48+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: pending; sha: 3738c345ba82c34fe30485d91bf28e8435bee96b; summary: New resolve-both smoke_vault_guard after FAILED PR #66; does not redo open PR #48.
+- Measured: command: python3 -m unittest scripts.smoke_vault_guard_tests; python3 -m unittest scripts.measure_laptop_guard_tests; dataset_hash: NONE; machine: box
+- Result: measure_laptop_guard_tests_with_reexport: 23/23 OK [UNVERIFIED]; smoke_vault_guard_tests: 7/7 OK (natural and PYTHONNOUSERSITE=1) [UNVERIFIED]; unset_smoke_exit: 2 with VAULT_GUARD: refused unset [UNVERIFIED]
+- Why: Author ran the family suite and the measure_laptop_guard re-export. Nobody else has re-run them. Pointer read + resolve of the live path is an intentional identity check, not a zero-touch claim. Helps Q-023/Q-024 unblock path once merged and reviewed.
+- Do not retry unless: A different bot re-runs python3 -m unittest scripts.smoke_vault_guard_tests and scripts.measure_laptop_guard_tests on this PR head, or Overseer requires a different refuse order / temp-root rule.
+- Evidence: buildlog/cards/H-20261209-smoke-resolved-vault-guard.md; scripts/smoke_vault_guard.py; scripts/smoke_vault_guard_tests.py
