@@ -288,6 +288,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
+    (
+        "bench_vault_env_guard",
+        "evaluate_retrieval/speed_benchmark refuse a blank BRAIN_VAULT_DIR before importing scripts.config (scripts/bench_vault_env_guard_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "bench_vault_env_guard_tests.py")),
+    ),
 )
 
 

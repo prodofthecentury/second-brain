@@ -11,6 +11,14 @@ that vector and reads it back.
 
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import os as _sb_os
+
+    # Must run before scripts.config is imported: with BRAIN_VAULT_DIR blank it resolves the live vault.
+    if not (_sb_os.environ.get("BRAIN_VAULT_DIR") or "").strip():
+        print("Refusing to run: BRAIN_VAULT_DIR is unset or blank. Point it at a vault COPY, never the live vault.", file=__import__("sys").stderr)
+        raise SystemExit(2)
+
 if __name__ == "__main__" and not __package__:
     import runpy as _sb_runpy
     import sys as _sb_sys
