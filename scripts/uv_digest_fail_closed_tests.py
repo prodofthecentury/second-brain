@@ -148,8 +148,8 @@ def _argv(shell, script, home, tmp, archive, bindir, asset, log, inherit=True):
                 'export HOME="$(cygpath -u "$1")"; export TMPDIR="$(cygpath -u "$2")"; '
                 'export UV_FAKE_ARCHIVE="$(cygpath -u "$3")"; export UV_ASSET="$4"; '
                 'export UV_INVOCATION_LOG="$(cygpath -u "$5")"; export PATH="$(cygpath -u "$6")' + extra + '"; '
-                'exec bash --noprofile --norc "$7"',
-                "uv", str(home), str(tmp), str(archive), asset, str(log), str(bindir), str(script)]
+                'exec "$(cygpath -u "$8")" --noprofile --norc "$7"',
+                "uv", str(home), str(tmp), str(archive), asset, str(log), str(bindir), str(script), shell[0]]
     if exe.startswith("pwsh") or exe.startswith("powershell"):
         return [shell[0], "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
     return [*shell, str(script)]
