@@ -14,7 +14,7 @@
   },
   "result": {
     "evaluate_retrieval_exit_codes": "2, 2, 2 (n=3); stdout empty in all 3; stderr byte-identical (md5 b6e59de20e38e3fe97624462dab03fff)",
-    "evaluate_retrieval_refusal": "dataset validation failed: 143 error lines across 65 of 90 queries; 69 distinct atom files named by the dataset do not exist in the empty vault",
+    "evaluate_retrieval_refusal": "dataset validation failed: 143 error lines across 65 of 90 queries; 69 distinct atom files named by the dataset do not exist in the empty vault (filenames not reproduced in the run files; re-run the command to see them)",
     "recall_at_k_mrr_ndcg": "NOT MEASURED (script refuses before scoring; needs the owner's 78-atom vault copy, a current Chroma index manifest and Ollama nomic-embed-text)",
     "retrieval_latencies": "NOT MEASURED (same reason)",
     "speed_cache_fill_and_read_ms": "176.829, 149.294, 194.472; median 176.829; spread 0.3026 (RED, > 0.20)",
@@ -25,7 +25,7 @@
     "speed_invariants": "texts 200, uncached_vectors 400, jobs_enqueued 50, jobs_claimed 50 in all 3 runs"
   },
   "verdict": "INCONCLUSIVE",
-  "why": "Retrieval quality could not be measured at all on a fresh vault: the 90-query dataset is bound by SHA-256 to atoms in the owner's vault, which is not in the repo, so the script refuses identically every time (stable refusal, no recall/MRR/latency). Speed is red on stability: all four SQLite keys exceeded the 0.20 spread on this shared cloud VM in n=3. A preliminary unrecorded set of the same 6 runs was executed before the card was committed (disclosed in the card); committed runs were all re-run afterwards. Author-only, UNVERIFIED; box numbers say nothing about the laptop.",
+  "why": "Retrieval quality could not be measured at all on a fresh vault: the 90-query dataset is bound by SHA-256 to atoms in the owner's vault, which is not in the repo, so the script refuses identically every time (stable refusal, no recall/MRR/latency). Speed is red on stability: all four SQLite keys exceeded the 0.20 spread on this shared cloud VM in n=3. A preliminary unrecorded set of the same 6 runs was executed before the card was committed (disclosed in the card); committed runs were all re-run afterwards. Claim status is UNVERIFIED because only the author has run these commands; no second reader has re-run them. The speed RED is VM-specific: the Red-team's own re-run on its VM saw 3 of 4 spreads under 0.20, so n=3 on a shared cloud VM cannot say whether the timings are stable. Box numbers say nothing about the laptop.",
   "do_not_retry_unless": "Retry the retrieval half only with a vault COPY that contains the dataset's atoms at the pinned revisions (or a committed, owner-approved fixture vault), a current index manifest, and Ollama with nomic-embed-text; on the laptop that still needs the reviewed allowlist change Q-003 waits for. Retry speed stability on a box only with a pre-registered larger n (>= 10) or a dedicated, non-shared VM.",
   "evidence": [
     "buildlog/cards/H-20261209-box-retrieval-baseline.md",
@@ -36,5 +36,5 @@
     "buildlog/measurements/box-speed-benchmark-2026-12-09-run2.txt",
     "buildlog/measurements/box-speed-benchmark-2026-12-09-run3.txt"
   ],
-  "claim_status": "UNVERIFIED (author only)"
+  "claim_status": "UNVERIFIED"
 }
