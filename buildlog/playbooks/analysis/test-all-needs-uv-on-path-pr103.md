@@ -101,7 +101,17 @@ Three different hardenings. None of them is authorised by this note. None was me
 
 Mechanism, as of 9 Dec 2026: name tool version 0.13.13 and one checksum per platform, and drop the unpinned pipe-to-shell installer line. Pin or drop the user-level package-install sentence on playbook line 34 as well. Drop the fallback that points at the setup action. That action commit (`d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86`, comment `v5`) is pinned, and the tool version is not. The presence claim does not need an installer.
 
-Trade-offs, as of 9 Dec 2026: a pin goes stale. The Red-team's claim is that each release changes every platform digest, so the pin is a deliberate bump. One checksum cannot cover Linux, macOS and Windows. The report says it checked the Linux x86_64 digest, prefix `f5721ccf` and suffix `37a9`, against the official file. It gives macOS arm64 as `9e859ab6...a5e5` and Windows x86_64 as `b656d0fe...576a`. This note did not check those digests. The report also names linux-aarch64 and macos-x86_64 as rows the table needs, and it does not print those two digests in the summary this note is using. A checksum does not fix the provenance split in section 3c. As first written, A named no version and no checksum, so that earlier PASS and KILL could not be run. The report ranks A weakest for that reason.
+Trade-offs, as of 9 Dec 2026: a pin goes stale. The Red-team's claim is that each release changes every platform digest, so the pin is a deliberate bump. One checksum cannot cover Linux, macOS and Windows. Digests for version 0.13.13, as of 9 Dec 2026:
+
+| Platform | Release asset | Digest |
+|---|---|---|
+| Linux x86_64 | uv-x86_64-unknown-linux-gnu.tar.gz | f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 |
+| macOS arm64 | uv-aarch64-apple-darwin.tar.gz | 9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5 |
+| Windows x86_64 | uv-x86_64-pc-windows-msvc.zip | b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a |
+| Linux aarch64 | uv-aarch64-unknown-linux-gnu.tar.gz | 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e |
+| macOS x86_64 | uv-x86_64-apple-darwin.tar.gz | 3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5 |
+
+The Linux x86_64 row is the value the Red-team's report claims it checked against the official file. On 9 Dec 2026 this note read that same string, and the other four, from the official uv 0.13.13 release .sha256 files. None of the five is called a confirmed result by this note. A checksum does not fix the status conflict in section 3c. As first written, A named no version and no checksum, so that earlier PASS and KILL could not be run. The report ranks A weakest for that reason.
 
 Cost, as of 9 Dec 2026: a docs edit that records version 0.13.13 and a per-platform checksum table, and that removes or pins both unpinned install sentences. Not done here.
 
@@ -141,7 +151,7 @@ As of 9 Dec 2026 the Brain Red-team stress test is `riskgate-119-a8e8427f.md`, s
 
 **C, History table, the report's second.** SURVIVES WITH CHANGES, as the report's claim. Rows are append-only, and a correction is a new row, in line with the ledger tool's header that entries are never edited. Each row cites its ledger id or says "draft, not in ledger". Playbook line 6 (the "40 of 45" figure), line 9, and lines 37-44 point at the table. Section 4 does not offer a row as a place to rewrite.
 
-**A, pin plus checksum, the report's third, and its weakest.** SURVIVES WITH CHANGES, as the report's claim. As first written, A named no version and no checksum, so its PASS and KILL could not run. The report proposes pinning uv 0.13.13 with one checksum per platform. It says it checked the Linux x86_64 digest, prefix `f5721ccf` and suffix `37a9`, against the official file. It gives macOS arm64 as `9e859ab6...a5e5` and Windows x86_64 as `b656d0fe...576a`. This note did not check those digests. The user-level package-install sentence on playbook line 34 is pinned or dropped. The setup-action fallback is dropped, because it pins the action commit and does not pin the tool version.
+**A, pin plus checksum, the report's third, and its weakest.** SURVIVES WITH CHANGES, as the report's claim. As first written, A named no version and no checksum, so its PASS and KILL could not be run. The report proposes pinning uv 0.13.13 with one checksum per platform. The full strings are the table in section 4. The Linux x86_64 string there is the one the report claims it checked against the official file. The other four were read from the official uv 0.13.13 release .sha256 files on 9 Dec 2026, and this note does not call that reading a confirmed result. The user-level package-install sentence on playbook line 34 is pinned or dropped. The setup-action fallback is dropped, because it pins the action commit and does not pin the tool version.
 
 ## Not done
 
