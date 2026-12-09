@@ -808,6 +808,8 @@ def run_python_checks(code: str, tests: str, *, timeout_s: float = 5.0) -> dict[
 _NUMBER_TOKEN_RE = re.compile(
     r"(?<![\d.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?!\d)"
 )
+# Same grammar as streaming_chat.CITATION_RE, which audits these markers after the engine answers.
+_CITATION_MARKER_RE = re.compile(r"\[([VNP])(\d+)\]")
 _REFUSAL_RE = re.compile(
     r"\b(?:i don't know|i do not know|i dont know|i'm not sure|i am not sure|"
     r"cannot verify|can't verify|i can't|i cannot|no information|not enough information|"
@@ -847,12 +849,14 @@ def unsupported_numbers(answer: str, sources: list[dict[str, Any]]) -> list[str]
     """Numbers in the answer that are not the same whole token in retrieved memory.
 
     An empty source list does not reject the answer. Sharing a word is not support.
+    A citation marker such as [V1] is a source label, not a number in the answer.
     """
     if not sources:
         return []
     known = {_canon_number(number) for item in sources for number in _numbers_in(_memory_blob(item))}
     known.discard("")
-    return [number for number in _numbers_in(answer) if _canon_number(number) not in known]
+    text = _CITATION_MARKER_RE.sub(" ", str(answer or ""))
+    return [number for number in _numbers_in(text) if _canon_number(number) not in known]
 
 
 def _default_model(prompt: str, *, timeout_s: float | None = None) -> str:
