@@ -1,15 +1,15 @@
-# Playbook: Q-032..Q-037 series readiness checklist (laptop runners)
+# Playbook: Q-044..Q-049 series readiness checklist (laptop runners)
 
 **Outcome: PENDING, UNVERIFIED.** Docs-only helper. Not a claim, not a measurement, not a QUEUE edit. Binding rules stay in the sources named below; this file is a scan sheet.
 
 - Card: `buildlog/cards/H-20261209-q032-series-readiness.md`
 - Audience: Antigravity and Codex only
-- Series card (gates): `buildlog/cards/H-20261203-reason-bench-repeat-series-v4.md`
+- Series card (gates): `buildlog/cards/H-20261209-reason-bench-repeat-series-v5.md` (re-queues the retired Q-032..Q-037 as Q-044..Q-049; v4 unchanged)
 - Two-runner extension: `buildlog/cards/H-20261204-codex-second-runner-v2.md` (and v3 QUEUE/allowlist wording on master)
 - Claim-read allowlist: `buildlog/cards/H-20261203-allowlist-claim-guard-reads.md`; allowlist lines 74–96
 - Loop rules: AGENTS.md §6 R1–R9; `buildlog/SHARED-RUNNER-GOAL.md`
 
-Do **not** invent thresholds here. Do **not** claim Q-032..Q-037 from this playbook. Enforcement of R2–R9 remains UNVERIFIED (AGENTS.md §6).
+Do **not** invent thresholds here. Do **not** claim Q-044..Q-049 from this playbook. Q-032..Q-037 are BLOCKED (superseded); never claim them. Enforcement of R2–R9 remains UNVERIFIED (AGENTS.md §6).
 
 ---
 
@@ -18,10 +18,11 @@ Do **not** invent thresholds here. Do **not** claim Q-032..Q-037 from this playb
 | Stop if | STATUS reason |
 |---|---|
 | `buildlog/HALT` exists in tree or `git show origin/master:buildlog/HALT` | HALTED |
-| Task command / pin / series-claim-reads missing on origin/master allowlist | BLOCKED `not on allowlist` |
+| Task command / pin / series-claim-reads missing on origin/master allowlist, or either series-claim-reads scope does not name the task id | BLOCKED `not on allowlist` |
+| Q-044 only, before the claim: MAIN checkout `.venv/pyvenv.cfg` does not open, or its `version_info =` / `version =` value is not 3.11 (v5 card) | no claim; `QUEUE \| WAITING` line, `venv_present`/`venv_py311` pass/fail only |
 | Any series-claim-reads command rc ≠ 0, refused, or no STATUS.md | BLOCKED `precondition: claim state unreadable` |
 | Id already present as task-id field on either STATUS, or matching `antigravity/q-?0*NN` / `codex/q-?0*NN` head | BLOCKED `precondition: Q-0xx already claimed` |
-| Q-033..Q-037: prior series task not COMPLETE under v4 complete-run rule | BLOCKED `precondition: Q-0xx incomplete` |
+| Q-045..Q-049: prior series task not COMPLETE under v5 complete-run rule | BLOCKED `precondition: Q-0xx incomplete` |
 | Cannot attest `timeout_mechanism=runner_cancel` on the claim line | BLOCKED not-run |
 | PATH-pin preflight fails (lines 72–73) | BLOCKED not-run, `runs=0` |
 | Another measurement is CLAIMED/WORKING/TESTING with no later end state (R9) | BACKED-OFF (do not start) |
@@ -87,7 +88,7 @@ On failure: STATUS BLOCKED not-run, `runs=0`. Provenance tokens when pin applied
 
 ---
 
-## 4. Three-hour `runner_cancel` (Q-032..Q-037 only)
+## 4. Three-hour `runner_cancel` (Q-044..Q-049 only)
 
 - Supersedes allowlist 14 h stop (stricter). Separate from ~2 h fix-round timebox. 75–80 min is an **estimate**, not a gate.
 - Claim/STATUS line **must** include `timeout_mechanism=runner_cancel`.
@@ -107,7 +108,7 @@ Before any commit / PR:
 | `hard_failure_count`, exit code, ISO start/end | Question text, answers, `items.jsonl`, `run.json` |
 | HARD as `gate item_id` pairs; infra + 12-group tallies | Anything under `bench/reasoning/results/` or either `sb-reason-bench-*` folder |
 | `timeout_mechanism`, proxy/`BRAIN_OLLAMA_TIMEOUT` **NAMES** only | Proxy/timeout **values**, vault paths |
-| `records.tsv` (336 rows) + `...-q03N-series.txt` extracted **before** `git worktree remove` | Unredacted stdout dumps |
+| `records.tsv` (336 rows) + `...-q04N-series.txt` extracted **before** `git worktree remove` | Unredacted stdout dumps |
 
 ---
 
@@ -130,9 +131,9 @@ Other rules: ties → antigravity; `runner:` line restricts; BLOCKED by one runn
 
 ## 7. Series sequence (pointer only)
 
-- Q-032 first (no prior precondition). Q-033..Q-037 each require the previous id COMPLETE (v4 complete-run rule; infra HARD > 0 still counts as complete for precondition).
+- Q-044 first (no prior precondition). Q-045..Q-049 each require the previous id COMPLETE (v5 complete-run rule; infra HARD > 0 still counts as complete for precondition).
 - One run per id. Any STATUS state / matching branch for that id → already claimed (no resume-as-rerun).
-- Card for metrics/completeness/infra HARD: v4 only. Do not write another series card from a runner.
+- Card for metrics/completeness/infra HARD: v5 only. Do not write another series card from a runner.
 
 ---
 
@@ -141,3 +142,4 @@ Other rules: ties → antigravity; `runner:` line restricts; BLOCKED by one runn
 | When | What |
 |---|---|
 | 2026-12-09 | Draft UNVERIFIED/PENDING checklist for parallel helpers; consolidates existing master rules for Q-032..Q-037. No laptop use. No claim. |
+| 2026-12-09 | Pointed at the v5 card and the new ids Q-044..Q-049 (Q-032..Q-037 BLOCKED, superseded); added the id-scope and Q-044 venv 3.11 rows. |
