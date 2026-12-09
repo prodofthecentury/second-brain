@@ -1,0 +1,97 @@
+UNVERIFIED. Re-measurement for red-team round 1 on PR #94 (fix round 2 of 2).
+CODE SHA: 75555b7a3fd48ca73cd839ffa7c58a506d25bc01 (run from a clean detached worktree of that sha; this file is committed on top, code unchanged)
+DATE_UTC: 2026-12-09T05:46Z
+MACHINE: box (Linux, Python 3.12.3, uv 0.13.13; detected profile total_ram 15.63 GiB, available ~4.8 GiB, cpu)
+
+CORRECTION: buildlog/measurements/step1-num-ctx-chat-576fbbd.txt and the draft ledger cited code sha 576fbbd with recommended num_ctx 4096 on the box.
+576fbbd failed CI: its test expected recommended_ollama_runtime_options(None) = 4096 while production uses detect_hardware_profile(), which gave 8192 on the CI host.
+That evidence is superseded by this file. The card text (gates) is unchanged.
+On this box the real profile gives num_ctx 4096 for hermes3:3b (COMMAND 4); on CI hosts it can be 8192. num_ctx is hardware-dependent, so it is not a fixed number.
+
+COMMAND 1: uv run --frozen python -u -m unittest scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests -v
+Using CPython 3.12.3 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+   Building second-brain @ file:///tmp/wt-94
+      Built second-brain @ file:///tmp/wt-94
+Installed 129 packages in 89ms
+test_compact_iquant_model_gets_larger_num_ctx_on_both_paths (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_compact_iquant_model_gets_larger_num_ctx_on_both_paths)
+16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not. ... ok
+test_default_stream_and_json_include_num_ctx_and_keep_alive (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_default_stream_and_json_include_num_ctx_and_keep_alive) ... ok
+test_explicit_temperature_and_num_predict_still_win (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_explicit_temperature_and_num_predict_still_win)
+Must-not-fire neighbour: hardware defaults must not clobber chat overrides. ... ok
+test_model_name_reaches_runtime_options_on_stream_and_json (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_model_name_reaches_runtime_options_on_stream_and_json) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.179s
+
+OK
+EXIT:0
+
+COMMAND 2: uv run --frozen python -m unittest scripts.speed_restore_tests -v
+test_unchanged_text_is_embedded_once (scripts.speed_restore_tests.EmbeddingCacheTests.test_unchanged_text_is_embedded_once) ... ok
+test_background_ingest_enqueues_a_file_and_returns (scripts.speed_restore_tests.IngestQueueTests.test_background_ingest_enqueues_a_file_and_returns) ... ok
+test_capture_job_survives_and_resumes (scripts.speed_restore_tests.JobQueueTests.test_capture_job_survives_and_resumes) ... ok
+test_keep_alive_defaults_to_30m_and_can_be_overridden (scripts.speed_restore_tests.OllamaEndpointTests.test_keep_alive_defaults_to_30m_and_can_be_overridden) ... ok
+test_remote_host_allows_private_lan_and_refuses_public (scripts.speed_restore_tests.OllamaEndpointTests.test_remote_host_allows_private_lan_and_refuses_public) ... ok
+test_recall_and_mrr (scripts.speed_restore_tests.PersonalEvalTests.test_recall_and_mrr) ... ok
+test_one_command_restore_puts_the_file_back (scripts.speed_restore_tests.RestoreCommandTests.test_one_command_restore_puts_the_file_back) ... ok
+test_weights_change_which_candidate_wins (scripts.speed_restore_tests.RrfWeightTests.test_weights_change_which_candidate_wins) ... ok
+test_dispatcher_graph_and_chat_sender_moved_without_dropping_them (scripts.speed_restore_tests.SplitLayoutTests.test_dispatcher_graph_and_chat_sender_moved_without_dropping_them) ... ok
+test_compact_iquant_model_gets_larger_num_ctx_on_both_paths (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_compact_iquant_model_gets_larger_num_ctx_on_both_paths)
+16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not. ... ok
+test_default_stream_and_json_include_num_ctx_and_keep_alive (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_default_stream_and_json_include_num_ctx_and_keep_alive) ... ok
+test_explicit_temperature_and_num_predict_still_win (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_explicit_temperature_and_num_predict_still_win)
+Must-not-fire neighbour: hardware defaults must not clobber chat overrides. ... ok
+test_model_name_reaches_runtime_options_on_stream_and_json (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_model_name_reaches_runtime_options_on_stream_and_json) ... ok
+test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked (scripts.speed_restore_tests.StreamingChatWithoutOllamaTests.test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.657s
+
+OK
+EXIT:0
+
+COMMAND 3 (ollama uninstalled): /tmp/noollama-venv/bin/python -m unittest scripts.speed_restore_tests -v   # venv built by: uv export --frozen --no-hashes --no-emit-project | grep -v '^ollama==' > req.txt; uv venv; uv pip install -r req.txt
+test_unchanged_text_is_embedded_once (scripts.speed_restore_tests.EmbeddingCacheTests.test_unchanged_text_is_embedded_once) ... ok
+test_background_ingest_enqueues_a_file_and_returns (scripts.speed_restore_tests.IngestQueueTests.test_background_ingest_enqueues_a_file_and_returns) ... ok
+test_capture_job_survives_and_resumes (scripts.speed_restore_tests.JobQueueTests.test_capture_job_survives_and_resumes) ... ok
+test_keep_alive_defaults_to_30m_and_can_be_overridden (scripts.speed_restore_tests.OllamaEndpointTests.test_keep_alive_defaults_to_30m_and_can_be_overridden) ... ok
+test_remote_host_allows_private_lan_and_refuses_public (scripts.speed_restore_tests.OllamaEndpointTests.test_remote_host_allows_private_lan_and_refuses_public) ... ok
+test_recall_and_mrr (scripts.speed_restore_tests.PersonalEvalTests.test_recall_and_mrr) ... ok
+test_one_command_restore_puts_the_file_back (scripts.speed_restore_tests.RestoreCommandTests.test_one_command_restore_puts_the_file_back) ... ok
+test_weights_change_which_candidate_wins (scripts.speed_restore_tests.RrfWeightTests.test_weights_change_which_candidate_wins) ... ok
+test_dispatcher_graph_and_chat_sender_moved_without_dropping_them (scripts.speed_restore_tests.SplitLayoutTests.test_dispatcher_graph_and_chat_sender_moved_without_dropping_them) ... ok
+test_compact_iquant_model_gets_larger_num_ctx_on_both_paths (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_compact_iquant_model_gets_larger_num_ctx_on_both_paths)
+16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not. ... skipped 'ollama package not installed'
+test_default_stream_and_json_include_num_ctx_and_keep_alive (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_default_stream_and_json_include_num_ctx_and_keep_alive) ... skipped 'ollama package not installed'
+test_explicit_temperature_and_num_predict_still_win (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_explicit_temperature_and_num_predict_still_win)
+Must-not-fire neighbour: hardware defaults must not clobber chat overrides. ... ok
+test_model_name_reaches_runtime_options_on_stream_and_json (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_model_name_reaches_runtime_options_on_stream_and_json) ... skipped 'ollama package not installed'
+test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked (scripts.speed_restore_tests.StreamingChatWithoutOllamaTests.test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.458s
+
+OK (skipped=3)
+EXIT:0
+
+COMMAND 4: uv run --frozen python -c 'from scripts.hardware_profile import detect_hardware_profile as d, recommended_ollama_runtime_options as r; h=d(use_cache=True); print(h.total_ram_gib, h.available_ram_gib, h.gpu_backend, r(h, model_name="hermes3:3b"))'
+15.63 4.81 cpu {'num_thread': 4, 'num_ctx': 4096}
+EXIT:0
+
+COMMAND 5: uv run --frozen python -m unittest scripts.phase4_product_tests.Phase4SecurityAuditAndContractTests.test_streaming_chat_filters_disallowed_atoms_and_hardens_ollama_client -v
+test_streaming_chat_filters_disallowed_atoms_and_hardens_ollama_client (scripts.phase4_product_tests.Phase4SecurityAuditAndContractTests.test_streaming_chat_filters_disallowed_atoms_and_hardens_ollama_client) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.243s
+
+OK
+EXIT:0
+
+COMMAND 6: uv run --frozen python scripts/test_all.py --only speed_restore_tests
+speed_restore_tests       PASS             0.58  Embedding cache, job queue, personal eval, remote Ollama host policy, and one-command restore
+====================================================================================
+SUMMARY: 1/1 suites passed in 0.59s — 100% PASS
+====================================================================================
+EXIT:0
+

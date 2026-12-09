@@ -25,3 +25,5 @@ Parallel open PR #89 already appends L-0070–L-0074 on the same master base (69
 ## Outcome
 
 PENDING. Code sha measured: `576fbbdb0283c65df158f6ff3ec6f258240fb4e9` (4/4 tests OK including neighbour keep_alive tests). Claim status UNVERIFIED. Branch: `cursor/step1-num-ctx-chat-660b`.
+
+Correction (red-team round 1, fix round 2 of 2): the 576fbbd measurement above is superseded. 576fbbd failed CI (its test expected the None-profile 4096 while CI's detected profile gives 8192). Current measured code sha: `75555b7a3fd48ca73cd839ffa7c58a506d25bc01`, which also passes `model_name` through to `recommended_ollama_runtime_options` and skips the ollama-dependent tests when `ollama` is absent. Evidence: `buildlog/measurements/step1-num-ctx-chat-75555b7.txt`. Claim status UNVERIFIED.
