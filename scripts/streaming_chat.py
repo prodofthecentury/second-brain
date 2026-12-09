@@ -49,6 +49,7 @@ if __name__ == "__main__" and not __package__:
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -106,9 +107,11 @@ from scripts.config import (  # noqa: E402
 
 _MOD_PATH_DEFAULTS = snapshot_module_defaults(globals())
 from scripts.hardware_profile import (  # noqa: E402
+    HARDWARE_PROFILE_CACHE_TTL_SECONDS,
     call_ollama_chat_maybe_no_think,
     detect_hardware_profile,
     is_reasoning_model_name,
+    recommended_ollama_runtime_options,
     strip_reasoning_think_blocks,
 )
 from scripts.host_adapters import (  # noqa: E402
@@ -148,10 +151,40 @@ NOTE_EXCERPT_CHARS = 700
 KEEP_ALIVE = "30m"
 
 
+_LOG = logging.getLogger("scripts.streaming_chat")
+_PROBE_FAILED: tuple[float, Callable[..., Any]] | None = None
+
+
 def _ollama_keep_alive() -> str:
     from scripts.ollama_endpoint import ollama_keep_alive
 
     return ollama_keep_alive()
+
+
+def _default_ollama_options(model_name: str | None = None, **overrides: Any) -> dict[str, Any]:
+    """Hardware-scaled num_ctx/num_thread for model_name, then caller overrides (temperature, num_predict).
+
+    A failed probe is not retried for HARDWARE_PROFILE_CACHE_TTL_SECONDS, the window a successful
+    probe is cached for; calls inside that window use the fallback options without a new warning.
+    """
+    global _PROBE_FAILED
+    probe = detect_hardware_profile
+    failed = _PROBE_FAILED
+    # Keyed on the probe callable, like hardware_profile's cache identity: a replaced probe starts fresh.
+    retry = failed is None or failed[1] is not probe or time.monotonic() - failed[0] >= HARDWARE_PROFILE_CACHE_TTL_SECONDS
+    hw = None
+    try:
+        if retry:
+            hw = probe(use_cache=True)
+    except Exception as exc:
+        _PROBE_FAILED = (time.monotonic(), probe)
+        _LOG.warning(
+            "hardware profile probe failed (%s); using fallback Ollama runtime options",
+            type(exc).__name__,
+        )
+    options: dict[str, Any] = dict(recommended_ollama_runtime_options(hw, model_name=model_name))
+    options.update(overrides)
+    return options
 
 
 def _ollama_client_host(rule) -> str:
@@ -438,7 +471,7 @@ def default_stream_fn(endpoint: str) -> StreamFn:
             messages=[{"role": "user", "content": prompt}],
             stream=True,
             keep_alive=_ollama_keep_alive(),
-            options={"temperature": 0.2, "num_predict": 512},
+            options=_default_ollama_options(model, temperature=0.2, num_predict=512),
         )
         for part in stream_iter:
             piece = part["message"]["content"]
@@ -460,7 +493,7 @@ def default_json_fn(endpoint: str) -> JsonFn:
             messages=[{"role": "user", "content": prompt}],
             format=schema,
             keep_alive=_ollama_keep_alive(),
-            options={"temperature": 0, "num_predict": 64},
+            options=_default_ollama_options(model, temperature=0, num_predict=64),
         )
         return strip_reasoning_think_blocks(str(resp["message"]["content"])) or "{}"
 
