@@ -86,8 +86,10 @@ def main() -> int:
     sites = _sites(tree)
     survivors: list[str] = []
     with tempfile.TemporaryDirectory(prefix="sb-guard-mutants-") as tmp:
+        # Mutants that ignore temp_root must not leave vaults in the system temp dir.
+        env = dict(os.environ, TMPDIR=tmp, TEMP=tmp, TMP=tmp)
         baseline = subprocess.run([sys.executable, "-c", _RUNNER, str(TARGET), str(ROOT)], cwd=str(ROOT),
-                                  capture_output=True, timeout=120, check=False)
+                                  env=env, capture_output=True, timeout=120, check=False)
         if baseline.returncode != 0:
             print("MUTANTS: baseline (unmutated guard) fails the tests; no mutant score")
             return 2
@@ -99,7 +101,7 @@ def main() -> int:
             label = f"#{number} {kind} line {getattr(node, 'lineno', '?')}"
             try:
                 done = subprocess.run([sys.executable, "-c", _RUNNER, str(path), str(ROOT)], cwd=str(ROOT),
-                                      capture_output=True, timeout=120, check=False)
+                                      env=env, capture_output=True, timeout=120, check=False)
                 killed = done.returncode != 0
             except subprocess.TimeoutExpired:
                 killed = True
