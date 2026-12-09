@@ -40,10 +40,47 @@ ALLOWED_FORMATS = frozenset({"jsonl.gz", "parquet"})
 PACK_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 HF_REVISION_RE = re.compile(r"^[0-9a-f]{7,64}$")
+# Card H-20261203-knowledge-pack-pilot G5: every pack chunk is quarantined and at most "supported".
+REVIEW_STATUS = "quarantined"
+TRUST = "supported-max"
+DATASET_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+class DuplicateKeyError(ValueError):
+    pass
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise DuplicateKeyError(f"duplicate key {key!r}")
+        out[key] = value
+    return out
 
 
 def _err(errors: list[str], msg: str) -> None:
     errors.append(msg)
+
+
+def _relative_path_problem(value: str) -> str | None:
+    """Why `value` is not a plain relative '/'-separated path, or None if it is."""
+    if "\\" in value or ":" in value or "\x00" in value:
+        return "must not contain '\\', ':' or NUL (no drive, UNC or Windows separators)"
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return "must be relative with no empty, '.' or '..' segments"
+    return None
+
+
+def _dataset_problem(value: str) -> str | None:
+    problem = _relative_path_problem(value)
+    if problem is not None:
+        return problem
+    parts = value.split("/")
+    if len(parts) != 2 or not all(DATASET_SEGMENT_RE.fullmatch(p) for p in parts):
+        return "must look like org/name"
+    return None
 
 
 def _require_str(errors: list[str], obj: dict[str, Any], key: str, where: str) -> str | None:
@@ -68,11 +105,11 @@ def validate_manifest(manifest: Any) -> list[str]:
         _require_str(errors, manifest, key, "root")
 
     review = manifest.get("review_status")
-    if review != "quarantined":
-        _err(errors, f"root: review_status must be 'quarantined', got {review!r}")
+    if review != REVIEW_STATUS:
+        _err(errors, f"root: review_status must be {REVIEW_STATUS!r}, got {review!r}")
     trust = manifest.get("trust")
-    if trust != "supported-max":
-        _err(errors, f"root: trust must be 'supported-max', got {trust!r}")
+    if trust != TRUST:
+        _err(errors, f"root: trust must be {TRUST!r}, got {trust!r}")
 
     chunking = manifest.get("chunking")
     if not isinstance(chunking, dict):
@@ -98,7 +135,9 @@ def validate_manifest(manifest: Any) -> list[str]:
             if not isinstance(item, dict):
                 _err(errors, f"deferred[{i}]: must be an object")
                 continue
-            _require_str(errors, item, "dataset", f"deferred[{i}]")
+            deferred_dataset = _require_str(errors, item, "dataset", f"deferred[{i}]")
+            if deferred_dataset is not None and (problem := _dataset_problem(deferred_dataset)):
+                _err(errors, f"deferred[{i}]: dataset {problem}, got {deferred_dataset!r}")
             _require_str(errors, item, "reason", f"deferred[{i}]")
 
     sources = manifest.get("sources")
@@ -116,8 +155,11 @@ def validate_manifest(manifest: Any) -> list[str]:
         if pack is not None and not PACK_NAME_RE.fullmatch(pack):
             _err(errors, f"{where}: bad pack name {pack!r}")
         dataset = _require_str(errors, src, "dataset", where)
-        if dataset is not None and "/" not in dataset:
-            _err(errors, f"{where}: dataset must look like org/name, got {dataset!r}")
+        if dataset is not None and (problem := _dataset_problem(dataset)):
+            _err(errors, f"{where}: dataset {problem}, got {dataset!r}")
+        for key, allowed in (("review_status", REVIEW_STATUS), ("trust", TRUST)):
+            if key in src and src[key] != allowed:
+                _err(errors, f"{where}: {key} must be {allowed!r} when present, got {src[key]!r}")
         revision = _require_str(errors, src, "revision", where)
         if revision is not None and not HF_REVISION_RE.fullmatch(revision):
             _err(errors, f"{where}: revision must be a hex commit sha, got {revision!r}")
@@ -167,8 +209,8 @@ def validate_manifest(manifest: Any) -> list[str]:
                 if key in seen_files:
                     _err(errors, f"{fwhere}: duplicate file pin {dataset}/{path}")
                 seen_files.add(key)
-            if isinstance(path, str) and (path.startswith("/") or ".." in Path(path).parts):
-                _err(errors, f"{fwhere}: path must be relative with no '..' segments")
+            if isinstance(path, str) and (problem := _relative_path_problem(path)):
+                _err(errors, f"{fwhere}: path {problem}, got {path!r}")
 
     return errors
 
@@ -176,11 +218,11 @@ def validate_manifest(manifest: Any) -> list[str]:
 def load_and_validate(path: Path) -> list[str]:
     try:
         raw = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return [f"cannot read {path}: {exc}"]
     try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        data = json.loads(raw, object_pairs_hook=_reject_duplicate_keys)
+    except ValueError as exc:
         return [f"invalid JSON in {path}: {exc}"]
     return validate_manifest(data)
 
@@ -196,8 +238,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     path = Path(args.manifest)
     if not path.is_file():
-        print(f"ABSENT: {path} (ok until the pilot manifest lands)", file=sys.stderr)
-        return 0
+        print(f"REFUSED: {path} is missing or not a regular file", file=sys.stderr)
+        return 2
     errors = load_and_validate(path)
     if errors:
         print("REFUSED:", file=sys.stderr)
