@@ -1,0 +1,59 @@
+# bench-vault-env-guard measurements (machine=box; UNVERIFIED, author only)
+# card: buildlog/cards/H-20261209-bench-scripts-fail-closed.md (committed alone at 23ddb1d)
+# box: Ubuntu 24.04.5 LTS, kernel 6.18.67+, Intel(R) Xeon(R) Processor x 4 vCPU, Python 3.11.18, strace -- version 6.8
+# temp paths below are shown as <tmp>; all vaults are decoys created by the tests
+
+## G4 fail-first: tests at 161bfe0 against unmodified master code (scripts identical to e2a0de6)
+command: .venv/bin/python -m unittest scripts/bench_vault_env_guard_tests.py
+result: FAILED (failures=76)  (Ran 4 tests in 35.792s)
+       12 FAIL: test_refusal_touches_no_vault_path_under_strace
+       64 FAIL: test_refuse_family_unset_empty_whitespace
+  must_not_fire_neighbours and plain_import_does_not_refuse: passed on master (as expected)
+  refuse family example: exit 0 != 2 (the script ran and imported scripts.* modules)
+  strace refusal-path hits on master (12/12 cases), distinct decoy paths named:
+    '<tmp>/decoy-parent'
+    '<tmp>/decoy-parent/decoy-vault'
+    '<tmp>/decoy-state'
+
+## G1-G3 after the fix (8152f5b)
+command: .venv/bin/python -m unittest -v scripts/bench_vault_env_guard_tests.py
+  test_must_not_fire_neighbours ... ok
+  test_plain_import_does_not_refuse ... ok
+  test_refusal_touches_no_vault_path_under_strace ... ok
+  test_refuse_family_unset_empty_whitespace ... ok
+  Ran 4 tests in 5.558s
+  OK
+  family sizes: refuse 16 values (unset, empty, 6 single ASCII whitespace, 8 seeded 2-4 char) x 2 scripts x 2 forms = 64; neighbours 3 x 2 x 2 = 12; plain import 2; strace 3 x 2 x 2 = 12
+
+## G5 mutants (8152f5b)
+command: .venv/bin/python scripts/bench_vault_env_guard_mutants.py   (strace on PATH)
+  baseline: pass
+  evaluate_retrieval no-strip: killed
+  evaluate_retrieval inverted: killed
+  evaluate_retrieval exit-0: killed
+  evaluate_retrieval no-exit: killed
+  evaluate_retrieval name-ne: killed
+  evaluate_retrieval wrong-var: killed
+  evaluate_retrieval no-default: killed
+  evaluate_retrieval path-form-only: killed
+  evaluate_retrieval guard-removed: killed
+  evaluate_retrieval message-to-stdout: killed
+  speed_benchmark no-strip: killed
+  speed_benchmark inverted: killed
+  speed_benchmark exit-0: killed
+  speed_benchmark no-exit: killed
+  speed_benchmark name-ne: killed
+  speed_benchmark wrong-var: killed
+  speed_benchmark no-default: killed
+  speed_benchmark path-form-only: killed
+  speed_benchmark guard-removed: killed
+  speed_benchmark message-to-stdout: killed
+  mutants: 20, killed: 20, survived: 0
+command: PATH=<repo>/.venv/bin .venv/bin/python scripts/bench_vault_env_guard_mutants.py   (strace hidden, as on a CI runner without it)
+  mutants: 20, killed: 20, survived: 0
+
+## G6 full suite at 2b02864f211ea513f02a47cde86df781f7c2b692
+command: BRAIN_VAULT_DIR=<fresh tmp vault> BRAIN_SECURITY_STATE_DIR=<fresh tmp> BRAIN_CI_CODE_ONLY=1 .venv/bin/python scripts/test_all.py --exclude desktop_ui_tests vscode_extension_tests wheel_packaging_tests </dev/null
+  SUMMARY: 43/43 suites passed in 201.60s — 100% PASS
+  note: a first run with stdin attached to a terminal stalled in reason_bench_tests (0% CPU, blocked on the tty) and was stopped; with stdin </dev/null it passed in 30.38s. Unrelated to this change.
+  changed code/test lines vs master: 252
