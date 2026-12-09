@@ -1,0 +1,104 @@
+# Fail-first: deep-mode retrieve_atoms claim text (card H-20261209-deep-retrieve-claim-text)
+# UNVERIFIED (author run; not reproduced by another bot)
+machine: cloud Linux box (no Ollama; model_fn is a stub that records the prompt)
+engine: scripts/reason_engine.py unchanged from master e2a0de64 (blob 6ac15d6a00449d291827d03247591e423906a22d)
+test commit: 1be6c0474904ac4026b59a67d644ddc5cf3308b9 (test-only on top of card commit 32b8d0cc)
+python: 3.12.3  uv: uv 0.13.13 (x86_64-unknown-linux-gnu)
+dataset: generated in-test family only (12 atom shapes x 2 SymPy modes = 24 cases); fresh temp vaults; no real vault, no corpus or held-out data
+
+## command 1
+uv run --frozen python -m unittest scripts.reason_engine_tests.DeepRetrieveClaimFamilyTests
+```
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=0, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[726 chars]ks\n' != 'Record kiln ramp setting for lot0q is 300 units.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=0, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[783 chars]7 un' != 'Record lathe spindle setting for lot1q is[73 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=3, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[760 chars]ks\n' != 'Record weld bead setting for lot2q is 374 units.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=3, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[783 chars]cone' != 'Record glaze cone setting for lot3q is 41[70 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=6, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[783 chars]or l' != 'Record press brake setting for lot4q is 448 units.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=6, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[780 chars] shi' != 'Record drill feed setting for lot5q is 48[70 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=9, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[780 chars]nits' != 'Record kiln ramp setting for lot6q is 522 units.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=9, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[780 chars]559 ' != 'Record lathe spindle setting for lot7q is[73 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=20, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[773 chars]4e22' != 'Record weld bead setting for lot8q is 596 units.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=20, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[773 chars]9ed1' != 'Record glaze cone setting for lot9q is 63[70 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=60, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[770 chars]proj' != 'Record press brake setting for lot10q is 670 units.'
+FAIL: test_claim_reaches_the_prompt_with_sympy (pad=60, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[770 chars]proj' != 'Record drill feed setting for lot11q is 7[71 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=0, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[726 chars]ks\n' != 'Record kiln ramp setting for lot0q is 300 units.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=0, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[783 chars]7 un' != 'Record lathe spindle setting for lot1q is[73 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=3, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[760 chars]ks\n' != 'Record weld bead setting for lot2q is 374 units.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=3, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[783 chars]cone' != 'Record glaze cone setting for lot3q is 41[70 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=6, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[783 chars]or l' != 'Record press brake setting for lot4q is 448 units.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=6, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[780 chars] shi' != 'Record drill feed setting for lot5q is 48[70 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=9, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[780 chars]nits' != 'Record kiln ramp setting for lot6q is 522 units.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=9, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[780 chars]559 ' != 'Record lathe spindle setting for lot7q is[73 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=20, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[773 chars]4e22' != 'Record weld bead setting for lot8q is 596 units.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=20, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[773 chars]9ed1' != 'Record glaze cone setting for lot9q is 63[70 chars]ner.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=60, sentences=1)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[770 chars]proj' != 'Record press brake setting for lot10q is 670 units.'
+FAIL: test_claim_reaches_the_prompt_without_sympy (pad=60, sentences=3)
+AssertionError: '---\nid: "approved"\ntype: "atom"\nmemory[770 chars]proj' != 'Record drill feed setting for lot11q is 7[71 chars]ner.'
+Ran 2 tests in 0.325s
+FAILED (failures=24)
+exit=1
+```
+
+## command 2 (per-case probe: does the parsed ## Claim text reach the prompt reason() sends the model?)
+uv run --frozen python - < probe.py   # probe source below
+```python
+import sys, tempfile
+from pathlib import Path
+sys.path.insert(0, ".")
+from scripts.reason_engine_tests import DeepRetrieveClaimFamilyTests, _family_vault, _write_family_atom
+from scripts.lexical_store import rebuild_lexical_index
+from scripts.reason_engine import reason, retrieve_atoms
+from scripts.memory_review import parse_atom_record_text
+print("case pad sentences claim_start claim_in_prompt front_matter_in_prompt verified")
+for index, pad, sentences, subject, value in DeepRetrieveClaimFamilyTests()._cases():
+    with tempfile.TemporaryDirectory() as tmp:
+        brain = _family_vault(Path(tmp)); tag = f"lot{index}q"
+        claim = " ".join([f"Record {subject} setting for {tag} is {value} units."] + [f"Checked on shift {s} by the owner." for s in range(1, sentences)])
+        atom = _write_family_atom(brain, "approved.md", approve=True, claim=claim, pad=pad, serial=910000 + index)
+        rebuild_lexical_index(str(brain / "2-atoms"), str(brain / ".sidecar" / "lexical.sqlite3"))
+        text = atom.read_text(); parsed = parse_atom_record_text(atom.name, text)["claim"]
+        prompts = []
+        r = reason(f"What is the {subject} setting for {tag}?", atoms_dir=str(brain / "2-atoms"), model_fn=lambda p: prompts.append(p) or "x")
+        print(index, pad, sentences, text.index(claim), parsed in prompts[0], "review_status:" in prompts[0], r["verified"])
+```
+```
+case pad sentences claim_start claim_in_prompt front_matter_in_prompt verified
+0 0 1 617 True True False
+1 0 3 618 True True False
+2 3 1 651 True True False
+3 3 3 652 True True False
+4 6 1 702 True True False
+5 6 3 703 False True False
+6 9 1 753 False True False
+7 9 3 754 False True False
+8 20 1 950 False True False
+9 20 3 951 False True False
+10 60 1 1670 False True False
+11 60 3 1671 False True False
+```
+
+reading: on master the claim never reaches the model once it ends past character 800 (cases 5-11),
+and front-matter (review_status:, evidence hashes) is in the prompt for all 12 shapes. verified stays False (R1 holds on master).
