@@ -1,22 +1,89 @@
-"""Inject one fault per refusal and re-run the family suite. Worktree is not edited."""
+"""One mutant per comparison, boolean, return, and branch in the guard.
+Command: PYTHONDONTWRITEBYTECODE=1 python3 scripts/smoke_vault_guard_mutants.py
+A site the suite does not reach survives, and a survivor fails this command.
+"""
 from __future__ import annotations
-import os, subprocess, sys, tempfile
+import ast, os, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITE = "scripts.smoke_vault_guard_tests.UnmarkedAndEqualVaultTests.test_generated_family_in_both_sympy_modes"
-MUTANTS = (
-    ("unmarked", 'return "unmarked"  # UNMARKED-VAULT\n', "return None  # UNMARKED-VAULT\n"),
-    ("equal-pointer", 'return "equal-pointer"  # EQUAL-POINTER\n', "return None  # EQUAL-POINTER\n"),
-)
+SUITE = "scripts.smoke_vault_guard_tests"
+GUARD = ROOT / "scripts" / "smoke_vault_guard.py"
+TESTS = ROOT / "scripts" / "smoke_vault_guard_tests.py"
+
+def _span(src: str, node: ast.AST) -> tuple[int, int]:
+    lines = src.splitlines(keepends=True)
+    start = sum(len(lines[i]) for i in range(node.lineno - 1)) + node.col_offset
+    end = sum(len(lines[i]) for i in range(node.end_lineno - 1)) + node.end_col_offset
+    return start, end
+
+def _sites(tree: ast.AST) -> list[ast.AST]:
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Compare, ast.BoolOp, ast.If, ast.IfExp, ast.Return, ast.ExceptHandler)):
+            found.append(node)
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            found.append(node)
+    return sorted(found, key=lambda n: (n.lineno, n.col_offset, type(n).__name__))
+
+def _replace(src: str, node: ast.AST, text: str) -> str:
+    start, end = _span(src, node)
+    return src[:start] + text + src[end:]
+
+def _flip(src: str, node: ast.AST) -> str:
+    if isinstance(node, (ast.If, ast.IfExp)):
+        return _replace(src, node.test, f"not ({src[_span(src, node.test)[0]:_span(src, node.test)[1]]})")
+    if isinstance(node, ast.UnaryOp):
+        text = src[_span(src, node)[0]:_span(src, node)[1]]
+        if not text.startswith("not "):
+            raise AssertionError("unary site is not not")
+        return _replace(src, node, text[4:])
+    if isinstance(node, ast.Compare):
+        text = src[_span(src, node)[0]:_span(src, node)[1]]
+        for old, new in (("==", "!="), ("!=", "=="), ("<=", ">"), (">=", "<"), ("<", ">="), (">", "<=")):
+            if old in text:
+                return _replace(src, node, text.replace(old, new, 1))
+        raise AssertionError("compare has no op")
+    if isinstance(node, ast.BoolOp):
+        text = src[_span(src, node)[0]:_span(src, node)[1]]
+        old = " and " if isinstance(node.op, ast.And) else " or "
+        new = " or " if isinstance(node.op, ast.And) else " and "
+        if old not in text:
+            raise AssertionError("bool op missing")
+        return _replace(src, node, text.replace(old, new))
+    if isinstance(node, ast.ExceptHandler):
+        if node.type is None:
+            raise AssertionError("bare except")
+        return _replace(src, node.type, "SystemExit")
+    if not isinstance(node, ast.Return):
+        raise AssertionError(type(node).__name__)
+    if node.value is None:
+        return _replace(src, node, "return 'unmarked'")
+    value = src[_span(src, node.value)[0]:_span(src, node.value)[1]]
+    flipped = {"True": "False", "False": "True", "None": '"unmarked"'}.get(value)
+    if flipped is None:
+        flipped = "None" if value[:1] in "'\"" else f"not ({value})"
+    return _replace(src, node.value, flipped)
+
+def _mutants(src: str) -> list[tuple[str, str]]:
+    sites = _sites(ast.parse(src))
+    made = []
+    for node in sites:
+        mutated = _flip(src, node)
+        if mutated == src:
+            raise AssertionError(f"unchanged {type(node).__name__}:{node.lineno}")
+        ast.parse(mutated)
+        made.append((f"{type(node).__name__}:{node.lineno}:{node.col_offset}", mutated))
+    if len(made) != len(sites):
+        raise AssertionError(f"{len(made)} != {len(sites)}")
+    return made
 
 def _suite(guard: str) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as tmp:
         scripts = Path(tmp) / "scripts"
         scripts.mkdir()
         (scripts / "__init__.py").write_text("", encoding="utf-8")
-        tests = ROOT / "scripts" / "smoke_vault_guard_tests.py"
-        (scripts / "smoke_vault_guard_tests.py").write_bytes(tests.read_bytes())
+        (scripts / "smoke_vault_guard_tests.py").write_bytes(TESTS.read_bytes())
         (scripts / "smoke_vault_guard.py").write_text(guard, encoding="utf-8")
         env = dict(os.environ)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -29,23 +96,28 @@ def _ran(proc: subprocess.CompletedProcess[str]) -> int:
     return 0
 
 def main() -> int:
-    guard = (ROOT / "scripts" / "smoke_vault_guard.py").read_text(encoding="utf-8")
-    base = _suite(guard)
+    source = GUARD.read_text(encoding="utf-8")
+    mutants = _mutants(source)
+    defined = sum(1 for line in TESTS.read_text(encoding="utf-8").splitlines() if line.startswith("    def test_"))
+    base = _suite(source)
     baseline = _ran(base)
+    print(f"ENUMERATED {len(mutants)}")
     print(f"BASELINE rc={base.returncode} tests={baseline}")
-    if base.returncode != 0 or baseline != 1:
+    if base.returncode != 0 or baseline != defined or baseline < 2:
         sys.stdout.write(base.stderr)
         return 1
     survivors = 0
-    for name, old, new in MUTANTS:
-        if guard.count(old) != 1:
-            print(f"{name}: anchor count {guard.count(old)}"); return 1
-        proc = _suite(guard.replace(old, new, 1))
-        killed = proc.returncode != 0 and _ran(proc) == baseline
-        print(f"MUTANT {name}: {'killed' if killed else 'SURVIVED'} rc={proc.returncode} tests={_ran(proc)}")
-        survivors += not killed
-    print(f"MUTANTS ran={len(MUTANTS)} baseline_tests={baseline} survivors={survivors}")
-    return 1 if survivors else 0
+    for label, mutated in mutants:
+        proc = _suite(mutated)
+        ran = _ran(proc)
+        killed = proc.returncode != 0 and ran == baseline
+        print(f"MUTANT {label}: {'killed' if killed else 'SURVIVED'} rc={proc.returncode} tests={ran}")
+        if not killed:
+            survivors += 1
+            sys.stdout.write(proc.stderr)
+    sites = len(_sites(ast.parse(source)))
+    print(f"MUTANTS ran={len(mutants)} baseline_tests={baseline} survivors={survivors}")
+    return 0 if survivors == 0 and len(mutants) == sites else 1
 
 if __name__ == "__main__":
     raise SystemExit(main())
