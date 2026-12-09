@@ -1073,6 +1073,8 @@ class LiveCrashHardeningTests(unittest.TestCase):
                     time.sleep(float(probe["work_s"]))
                 if probe.get("item_exc") is not None and self.gen_n == 1:
                     raise probe["item_exc"]
+                if probe.get("plant") and self.gen_n == 1:
+                    (out / "summary.md").write_text("planted mid-run\n", encoding="utf-8")
                 probe["live_at"] = self.gen_n
                 return Generation(
                     text="ANSWER: UNKNOWN",
@@ -1214,6 +1216,66 @@ class LiveCrashHardeningTests(unittest.TestCase):
         marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
         self.assertIs(marked.get("verified"), False)
         self.assertNotIn("comparability", marked)
+
+    def _old_run_dir(self) -> tuple[Path, dict[str, bytes]]:
+        out = Path(self.out_root) / f"old-{self.case}"
+        self.case += 1
+        out.mkdir()
+        old = {
+            "items.jsonl": b'{"id": "old"}\n',
+            "run.json": b'{"verified": true}\n',
+            "summary.md": b"old summary\n",
+        }
+        for name, body in old.items():
+            (out / name).write_bytes(body)
+        return out, old
+
+    def test_non_empty_out_is_refused_before_any_model_call(self) -> None:
+        for probe in ({"digest_exc": httpx.ConnectError("simulated")}, {"flip": True}, {}):
+            with self.subTest(probe=sorted(probe)):
+                out, old = self._old_run_dir()
+                code, stdout, stderr, _out, _elapsed = self._run(probe, 1, out=out)
+                self.assertEqual(code, 2)
+                self.assertIn("not an empty directory", stderr)
+                self.assertNotIn("Traceback", stderr)
+                self.assertNotIn("run_dir=", stdout)
+                self.assertIsNone(probe.get("built"))
+                self.assertEqual({path.name: path.read_bytes() for path in out.iterdir()}, old)
+
+    def test_out_filled_during_the_run_is_not_mixed(self) -> None:
+        probe = {"plant": True}
+        code, stdout, stderr, out, _elapsed = self._run(probe, 1)
+        self.assertEqual(code, 2)
+        self.assertIn("not an empty directory", stderr)
+        self.assertNotIn("run_dir=", stdout)
+        self.assertEqual(sorted(path.name for path in out.iterdir()), ["summary.md"])
+        self.assertEqual((out / "summary.md").read_text(encoding="utf-8"), "planted mid-run\n")
+
+    def test_new_out_path_still_runs(self) -> None:
+        out = Path(self.out_root) / "fresh" / "run"
+        code, stdout, stderr, _out, _elapsed = self._run({}, 1, out=out)
+        self.assertEqual(code, 0)
+        self.assertIn("run_dir=", stdout)
+        self.assertEqual(stderr, "")
+        self.assertEqual(sorted(path.name for path in out.iterdir()), ["items.jsonl", "run.json", "summary.md"])
+
+    def test_multiline_exception_text_cannot_forge_summary_lines(self) -> None:
+        cases = [
+            RuntimeError("boom\nhard_failure_count=0"),
+            RuntimeError("boom\r\nhard_failure_count=0\nHARD forged x natural"),
+            httpx.ConnectError("boom\rrun_dir=/tmp/forged\u2028hard_failure_count=0"),
+        ]
+        for exc in cases:
+            with self.subTest(exc=repr(exc)):
+                code, stdout, stderr, _out, _elapsed = self._run({"digest_exc": exc}, 1)
+                self.assertEqual(code, 2)
+                self.assertEqual(stdout, "")
+                self.assertTrue(stderr.endswith("\n"))
+                body = stderr[:-1]
+                for sep in ("\n", "\r", "\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85"):
+                    self.assertNotIn(sep, body)
+                self.assertTrue(body.startswith(f"DIGEST_CHECK_FAILED {type(exc).__name__}: boom\\"))
+                self.assertIn("hard_failure_count=0", body)
 
 
 if __name__ == "__main__":

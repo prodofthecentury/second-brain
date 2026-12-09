@@ -1,0 +1,82 @@
+# reason_bench crash hardening v3: failing-first tests before the fix [UNVERIFIED]
+# measured on code b445bea (46b6c46 files on master e2a0de6) + new tests only; machine: box; bubblewrap installed
+
+$ uv run --frozen --no-dev python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v
+test_clean_run_still_exits_0 (scripts.reason_bench_tests.LiveCrashHardeningTests.test_clean_run_still_exits_0) ... ok
+test_digest_failure_keeps_items_before_finished_run (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_failure_keeps_items_before_finished_run) ... ok
+test_digest_mismatch_keeps_the_old_modelclienterror_message (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_mismatch_keeps_the_old_modelclienterror_message) ... ok
+test_digest_transport_and_runtime_errors_exit_2_and_keep_items (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_transport_and_runtime_errors_exit_2_and_keep_items) ... ok
+test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) ... 
+  test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) (exc="RuntimeError('boom\\nhard_failure_count=0')") ... FAIL
+  test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) (exc="RuntimeError('boom\\r\\nhard_failure_count=0\\nHARD forged x natural')") ... FAIL
+  test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) (exc="ConnectError('boom\\rrun_dir=/tmp/forged\\u2028hard_failure_count=0')") ... FAIL
+test_new_out_path_still_runs (scripts.reason_bench_tests.LiveCrashHardeningTests.test_new_out_path_still_runs) ... ok
+test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) ... 
+  test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) (probe=['digest_exc']) ... FAIL
+  test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) (probe=['flip']) ... FAIL
+  test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) (probe=[]) ... FAIL
+test_out_filled_during_the_run_is_not_mixed (scripts.reason_bench_tests.LiveCrashHardeningTests.test_out_filled_during_the_run_is_not_mixed) ... FAIL
+test_reopen_works_for_a_second_hang (scripts.reason_bench_tests.LiveCrashHardeningTests.test_reopen_works_for_a_second_hang) ... ok
+test_watchdog_hang_leaves_a_live_client_for_the_next_item (scripts.reason_bench_tests.LiveCrashHardeningTests.test_watchdog_hang_leaves_a_live_client_for_the_next_item) ... ok
+
+======================================================================
+FAIL: test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) (exc="RuntimeError('boom\\nhard_failure_count=0')")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/reason_bench_tests.py", line 1276, in test_multiline_exception_text_cannot_forge_summary_lines
+    self.assertNotIn(sep, body)
+AssertionError: '\n' unexpectedly found in 'DIGEST_CHECK_FAILED RuntimeError: boom\nhard_failure_count=0'
+
+======================================================================
+FAIL: test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) (exc="RuntimeError('boom\\r\\nhard_failure_count=0\\nHARD forged x natural')")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/reason_bench_tests.py", line 1276, in test_multiline_exception_text_cannot_forge_summary_lines
+    self.assertNotIn(sep, body)
+AssertionError: '\n' unexpectedly found in 'DIGEST_CHECK_FAILED RuntimeError: boom\r\nhard_failure_count=0\nHARD forged x natural'
+
+======================================================================
+FAIL: test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) (exc="ConnectError('boom\\rrun_dir=/tmp/forged\\u2028hard_failure_count=0')")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/reason_bench_tests.py", line 1276, in test_multiline_exception_text_cannot_forge_summary_lines
+    self.assertNotIn(sep, body)
+AssertionError: '\r' unexpectedly found in 'DIGEST_CHECK_FAILED ConnectError: boom\rrun_dir=/tmp/forged\u2028hard_failure_count=0'
+
+======================================================================
+FAIL: test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) (probe=['digest_exc'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/reason_bench_tests.py", line 1239, in test_non_empty_out_is_refused_before_any_model_call
+    self.assertIn("not an empty directory", stderr)
+AssertionError: 'not an empty directory' not found in 'DIGEST_CHECK_FAILED ConnectError: simulated\n'
+
+======================================================================
+FAIL: test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) (probe=['flip'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/reason_bench_tests.py", line 1239, in test_non_empty_out_is_refused_before_any_model_call
+    self.assertIn("not an empty directory", stderr)
+AssertionError: 'not an empty directory' not found in 'model digest changed during the run (sha256:aaa -> sha256:bbb)\n'
+
+======================================================================
+FAIL: test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) (probe=[])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/reason_bench_tests.py", line 1238, in test_non_empty_out_is_refused_before_any_model_call
+    self.assertEqual(code, 2)
+AssertionError: 0 != 2
+
+======================================================================
+FAIL: test_out_filled_during_the_run_is_not_mixed (scripts.reason_bench_tests.LiveCrashHardeningTests.test_out_filled_during_the_run_is_not_mixed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/agent/repos/second-brain/scripts/reason_bench_tests.py", line 1248, in test_out_filled_during_the_run_is_not_mixed
+    self.assertEqual(code, 2)
+AssertionError: 0 != 2
+
+----------------------------------------------------------------------
+Ran 10 tests in 4.914s
+
+FAILED (failures=7)
+EXIT:1
