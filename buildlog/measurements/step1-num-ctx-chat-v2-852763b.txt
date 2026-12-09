@@ -1,0 +1,130 @@
+# Step 1 num_ctx chat v2 measurements
+# head sha measured: 852763b6a7d49d5b9f62fcc563fd7a4919f643e5
+# machine: cloud Linux box (not the laptop), Linux x86_64, Python 3.12.3, uv 0.13.13
+# env: BRAIN_CI_CODE_ONLY=1, BRAIN_VAULT_DIR=<fresh mktemp dir initialised by 'uv run --frozen second-brain install'> (throwaway, not a real vault)
+# date: 2026-12-09T06:16:53Z
+
+## 1. $ uv run --frozen python -m unittest scripts.speed_restore_tests -v
+test_unchanged_text_is_embedded_once (scripts.speed_restore_tests.EmbeddingCacheTests.test_unchanged_text_is_embedded_once) ... ok
+test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) ... ok
+test_successful_probe_logs_nothing (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_successful_probe_logs_nothing)
+Must-not-fire neighbour: a working probe emits no warning. ... ok
+test_background_ingest_enqueues_a_file_and_returns (scripts.speed_restore_tests.IngestQueueTests.test_background_ingest_enqueues_a_file_and_returns) ... ok
+test_capture_job_survives_and_resumes (scripts.speed_restore_tests.JobQueueTests.test_capture_job_survives_and_resumes) ... ok
+test_keep_alive_defaults_to_30m_and_can_be_overridden (scripts.speed_restore_tests.OllamaEndpointTests.test_keep_alive_defaults_to_30m_and_can_be_overridden) ... ok
+test_remote_host_allows_private_lan_and_refuses_public (scripts.speed_restore_tests.OllamaEndpointTests.test_remote_host_allows_private_lan_and_refuses_public) ... ok
+test_recall_and_mrr (scripts.speed_restore_tests.PersonalEvalTests.test_recall_and_mrr) ... ok
+test_one_command_restore_puts_the_file_back (scripts.speed_restore_tests.RestoreCommandTests.test_one_command_restore_puts_the_file_back) ... ok
+test_weights_change_which_candidate_wins (scripts.speed_restore_tests.RrfWeightTests.test_weights_change_which_candidate_wins) ... ok
+test_dispatcher_graph_and_chat_sender_moved_without_dropping_them (scripts.speed_restore_tests.SplitLayoutTests.test_dispatcher_graph_and_chat_sender_moved_without_dropping_them) ... ok
+test_compact_iquant_model_gets_larger_num_ctx_on_both_paths (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_compact_iquant_model_gets_larger_num_ctx_on_both_paths)
+16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not. ... ok
+test_default_stream_and_json_include_num_ctx_and_keep_alive (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_default_stream_and_json_include_num_ctx_and_keep_alive) ... ok
+test_explicit_temperature_and_num_predict_still_win (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_explicit_temperature_and_num_predict_still_win)
+Must-not-fire neighbour: hardware defaults must not clobber chat overrides. ... ok
+test_model_name_reaches_runtime_options_on_stream_and_json (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_model_name_reaches_runtime_options_on_stream_and_json) ... ok
+test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked (scripts.speed_restore_tests.StreamingChatWithoutOllamaTests.test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.509s
+
+OK
+exit=0
+
+## 2. ollama blocked (sys.modules['ollama']=None):
+$ uv run --frozen python -c "import sys,unittest; sys.modules['ollama']=None; unittest.main(module='scripts.speed_restore_tests', argv=['x','-v'])"
+test_unchanged_text_is_embedded_once (scripts.speed_restore_tests.EmbeddingCacheTests.test_unchanged_text_is_embedded_once) ... ok
+test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) ... ok
+test_successful_probe_logs_nothing (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_successful_probe_logs_nothing)
+Must-not-fire neighbour: a working probe emits no warning. ... ok
+test_background_ingest_enqueues_a_file_and_returns (scripts.speed_restore_tests.IngestQueueTests.test_background_ingest_enqueues_a_file_and_returns) ... ok
+test_capture_job_survives_and_resumes (scripts.speed_restore_tests.JobQueueTests.test_capture_job_survives_and_resumes) ... ok
+test_keep_alive_defaults_to_30m_and_can_be_overridden (scripts.speed_restore_tests.OllamaEndpointTests.test_keep_alive_defaults_to_30m_and_can_be_overridden) ... ok
+test_remote_host_allows_private_lan_and_refuses_public (scripts.speed_restore_tests.OllamaEndpointTests.test_remote_host_allows_private_lan_and_refuses_public) ... ok
+test_recall_and_mrr (scripts.speed_restore_tests.PersonalEvalTests.test_recall_and_mrr) ... ok
+test_one_command_restore_puts_the_file_back (scripts.speed_restore_tests.RestoreCommandTests.test_one_command_restore_puts_the_file_back) ... ok
+test_weights_change_which_candidate_wins (scripts.speed_restore_tests.RrfWeightTests.test_weights_change_which_candidate_wins) ... ok
+test_dispatcher_graph_and_chat_sender_moved_without_dropping_them (scripts.speed_restore_tests.SplitLayoutTests.test_dispatcher_graph_and_chat_sender_moved_without_dropping_them) ... ok
+test_compact_iquant_model_gets_larger_num_ctx_on_both_paths (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_compact_iquant_model_gets_larger_num_ctx_on_both_paths)
+16 GiB RAM / 2 GiB free CPU host: base num_ctx 4096; compact I-quants get 8192, other tags do not. ... skipped 'ollama package not installed'
+test_default_stream_and_json_include_num_ctx_and_keep_alive (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_default_stream_and_json_include_num_ctx_and_keep_alive) ... skipped 'ollama package not installed'
+test_explicit_temperature_and_num_predict_still_win (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_explicit_temperature_and_num_predict_still_win)
+Must-not-fire neighbour: hardware defaults must not clobber chat overrides. ... ok
+test_model_name_reaches_runtime_options_on_stream_and_json (scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests.test_model_name_reaches_runtime_options_on_stream_and_json) ... skipped 'ollama package not installed'
+test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked (scripts.speed_restore_tests.StreamingChatWithoutOllamaTests.test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.538s
+
+OK (skipped=3)
+exit=0
+
+## 3. $ uv run --frozen python scripts/test_all.py --only speed_restore_tests
+====================================================================================
+SECOND BRAIN — UNIFIED PRODUCTION TEST GATE
+====================================================================================
+[1/1] Running speed_restore_tests     ... PASS (0.72s)
+====================================================================================
+SUITE                     STATUS       TIME (s)  DESCRIPTION
+------------------------------------------------------------------------------------
+speed_restore_tests       PASS             0.72  Embedding cache, job queue, personal eval, remote Ollama host policy, and one-command restore
+====================================================================================
+SUMMARY: 1/1 suites passed in 0.73s — 100% PASS
+====================================================================================
+exit=0
+
+## 4. other suites importing scripts.streaming_chat
+$ uv run --frozen python scripts/test_all.py --only phase4_product_tests goal2_completion_tests fifth_pass_tests reason_engine_tests dashboard_apptest_tests parity_1c_tests phase8_ecosystem_and_canvas_tests phase9_gen4_cognition_tests quantum_leap_api_sdk_tests goal_1b_completion_tests
+[2/10] Running goal2_completion_tests  ... PASS (8.43s)
+[3/10] Running fifth_pass_tests        ... PASS (0.84s)
+[4/10] Running reason_engine_tests     ... PASS (4.79s)
+[5/10] Running dashboard_apptest_tests ... PASS (46.49s)
+[6/10] Running parity_1c_tests         ... PASS (2.54s)
+[7/10] Running phase8_ecosystem_and_canvas_tests ... PASS (1.44s)
+[8/10] Running phase9_gen4_cognition_tests ... PASS (1.35s)
+[9/10] Running quantum_leap_api_sdk_tests ... PASS (5.20s)
+[10/10] Running goal_1b_completion_tests ... PASS (2.65s)
+====================================================================================
+SUITE                     STATUS       TIME (s)  DESCRIPTION
+------------------------------------------------------------------------------------
+phase4_product_tests      PASS             6.95  Phase 4 scale engine, zero-friction notes, one-click verify, streaming chat, product API, import & IDE connector suite (scripts/phase4_product_tests.py)
+goal2_completion_tests    PASS             8.43  Goal 2 document ingestion, chunked refinery/incremental vectors, research view, multi-host streaming DLP, NLI radar, 17-tool MCP, 6-host connectors & SOTA benchmark invariants (scripts/goal2_completion_tests.py)
+fifth_pass_tests          PASS             0.84  House rules, explicit generation model, lexical rerank, personal eval labels, and distill repair
+reason_engine_tests       PASS             4.79  Deep-by-default reasoning engine: exact tools, verification, chat opt-out, and the deterministic benchmark (scripts/reason_engine_tests.py)
+dashboard_apptest_tests   PASS            46.49  Streamlit AppTest dashboard auth, chat modes, governance, snapshots & import suite (scripts/dashboard_apptest_tests.py)
+parity_1c_tests           PASS             2.54  1C cross-layer parity: bi-temporal graph API/SDK, 36-tool MCP + ONNX NLI, CLI commands & PWA/clipper manifests/icons (scripts/parity_1c_tests.py)
+phase8_ecosystem_and_canvas_tests PASS             1.44  Epic 2C dual-mode Build Canvas, speculative llama.cpp decoding, Kokoro ONNX TTS voice loop, opt-in Screen OCR/External Indexer/OpenAI Proxy/Tunnel, Jarvis orchestrator, 5-panel critique & quarantined skill packs (scripts/phase8_ecosystem_and_canvas_tests.py)
+phase9_gen4_cognition_tests PASS             1.35  Epic 2D Gen-4 cognitive architecture: Fractal Zoom L0-L5, Predictive L0-L3 Bus invalidation, Principles & Mental Models CAS/Merkle, Knowledge Gravity & cold-archive, Living Concepts timelines & spreading activation, Meta-Router/Swarm/Debate, Nightly Replay, World-Model Simulator, Self-Model/Curiosity & ADR gates (scripts/phase9_gen4_cognition_tests.py)
+quantum_leap_api_sdk_tests PASS             5.20  Quantum Leap end-to-end loopback HTTP coverage for all Phase 9-10 routes, owner/opt-in security gates, full Phase 8-10 MemoryApiClient SDK parity, meta_router deliberative chat & CLI parity (scripts/quantum_leap_api_sdk_tests.py)
+goal_1b_completion_tests  PASS             2.65  1B completion regression suite: Capacitor mobile native/JS, Creative Media fail-closed & H.264 MP4, ONNX unconditional rerank, registry CLI & AMO polling, Linux AppImage/deb sigs, fair SOTA benchmarks, macOS/GPU/PDF OCR, dynamic vault paths, dashboard cookie, chat REPL shim & smart critic (scripts/goal_1b_completion_tests.py)
+====================================================================================
+SUMMARY: 10/10 suites passed in 80.71s — 100% PASS
+====================================================================================
+exit=0
+
+## 5. $ uv run --frozen python buildlog/measurements/step1-num-ctx-chat-v2-mutants.py
+head 852763b6a7d49d5b9f62fcc563fd7a4919f643e5
+baseline (no mutant): rc=0 PASS
+M1 log call removed: rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: no logs of level WARNING or higher triggered on scripts.streaming_chat
+M2 level INFO instead of WARNING: rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: no logs of level WARNING or higher triggered on scripts.streaming_chat
+M3 level DEBUG instead of WARNING: rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: no logs of level WARNING or higher triggered on scripts.streaming_chat
+M4 exception message instead of type: rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: 'RuntimeError' not found in 'hardware profile probe failed (C:\\Users\\owner\\vault token=abc123); using fallback Ollama runtime options'
+M5 traceback attached (exc_info): rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: (<class 'RuntimeError'>, RuntimeError('C:\\Users\\owner\\vault token=abc123'), <traceback object at 0x7fe8bd41c940>) is not None
+M6 logged twice: rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: 2 != 1 : ['WARNING:scripts.streaming_chat:hardware profile probe failed (RuntimeError); using fallback Ollama runtime options', 'WARNING:scripts.streaming_chat:hardware profile probe failed (RuntimeError); using fallback Ollama runtime options']
+M7 other logger name: rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: no logs of level WARNING or higher triggered on scripts.streaming_chat
+M8 fallback dropped (re-raise): rc=1 CAUGHT
+    ERROR: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | RuntimeError: C:\Users\owner\vault token=abc123
+M9 warning also on success: rc=1 CAUGHT
+    FAIL: test_probe_failure_logs_warning_with_exception_type_and_falls_back (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_probe_failure_logs_warning_with_exception_type_and_falls_back) | AssertionError: 2 != 1 : ['WARNING:scripts.streaming_chat:hardware profile probe failed (RuntimeError); using fallback Ollama runtime options', 'WARNING:scripts.streaming_chat:hardware profile probe failed (none)'] | FAIL: test_successful_probe_logs_nothing (scripts.speed_restore_tests.HardwareProbeFailureLogTests.test_successful_probe_logs_nothing) | AssertionError: Unexpected logs found: ['WARNING:scripts.streaming_chat:hardware profile probe failed (none)']
+RESULT all mutants caught
+exit=0
+
+## 6. $ git diff --stat origin/master -- buildlog/QUEUE.md buildlog/loop-allowlist.txt .github/workflows/ci.yml scripts/reason_bench.py PINNED_HARNESS_SHA
+exit=0 (empty = no change)
