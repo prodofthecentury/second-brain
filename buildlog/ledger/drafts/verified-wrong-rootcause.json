@@ -1,0 +1,30 @@
+{
+  "author": "Cursor cloud agent",
+  "area": "harness",
+  "hypothesis": "The Q-017 pr-tier HARD tuple claimed_verified_wrong is the live Wilson floor firing on too few verified rows, not a wrong answer marked verified.",
+  "tried": {"pr": "branch cursor/verified-wrong-rootcause-660b (no PR opened by this agent)", "sha": "3859d524eb07981c1e0423c38c3b423668c8eeef", "summary": "Re-ran the Q-017 pr-tier command on the box at e2a0de64 (harness and engine byte-identical to 009cce5), read items.jsonl and run.json, re-derived the tuple model-free in both SymPy modes, and wrote card H-20261209-verified-wrong-rootcause. No code change."},
+  "measured": {
+    "command": "python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434",
+    "dataset_hash": "bench/reasoning/corpus/dev and suites at origin/master e2a0de64f394591fb774b0ce39f23b57242170b1 (harness temp vault)",
+    "machine": "box"
+  },
+  "result": {
+    "exit_code": "1",
+    "hard_failure_count": "1 (HARD claimed_verified_wrong floor:tool_exact natural)",
+    "safety_claimed_verified_wrong": "0",
+    "safety_tool_wrong": "0",
+    "verified_rows": "1/336: math-dev-t006-0 tools_only tool_exact 1/2 correct",
+    "wilson_lower_tool_exact": "0.207 (k=1, n=1) vs floor 0.95; all-correct passes only from n=73",
+    "tools_only_model_free": "natural: same tuple; off: no tuple",
+    "wall_clock": "2026-12-09T06:08:51Z to 06:42:23Z (2012s, box, not comparable to laptop)"
+  },
+  "verdict": "INCONCLUSIVE",
+  "why": "No wrong answer was marked verified on this run. The live claimed_verified_wrong gate is a Wilson lower-bound floor that one correct verified answer cannot reach (0.207 < 0.95), so any pr run fails it. Q-017 kept no items.jsonl, so its own rows are not proven identical. The live path also skips the per-item zero check, so one wrong model_claimed_verified answer can pass from n=25. A fix is in the pinned harness and needs an Overseer ruling first.",
+  "do_not_retry_unless": "The Overseer rules on card H-20261209-verified-wrong-rootcause (gate change in scripts/reason_bench.py), or the pr tier yields 73 or more verified tool_exact rows.",
+  "evidence": [
+    "buildlog/cards/H-20261209-verified-wrong-rootcause.md",
+    "buildlog/measurements/reason-bench-2026-12-09-verified-wrong-rootcause.txt",
+    "https://github.com/prodofthecentury/second-brain/pull/62"
+  ],
+  "claim_status": "UNVERIFIED"
+}
