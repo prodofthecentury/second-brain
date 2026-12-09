@@ -212,76 +212,158 @@ def _uv_files(home: Path) -> list[str]:
     return sorted(found)
 
 
-def _python_command_shim(kind: str) -> str:
-    if kind == "sha256sum":
-        program = r"""
-import hashlib, sys
-def check(lines):
-    bad = 0
-    for line in lines:
-        line = line.strip()
-        if not line:
+def _is_wsl_bash(path: str) -> bool:
+    """Windows ships ``bash.exe`` as a WSL launcher. It is not a shell."""
+    parent = os.path.normcase(str(Path(path).resolve().parent))
+    if parent.endswith(os.path.normcase("\\WindowsApps")):
+        return True
+    windows = os.path.normcase(os.environ.get("SystemRoot", r"C:\Windows"))
+    stubs = {
+        os.path.normcase(os.path.join(windows, "System32")),
+        os.path.normcase(os.path.join(windows, "Sysnative")),
+        os.path.normcase(os.path.join(windows, "SysWOW64")),
+    }
+    return parent in stubs
+
+
+def _bash_argv() -> list[str]:
+    """Shell that actually runs the playbook block.
+
+    On the Windows CI image, ``bash`` on ``PATH`` is ``System32\\bash.exe``.
+    It prints "Windows Subsystem for Linux has no installed distributions"
+    and exits 1 without reading the script. Git for Windows bash is the
+    shell that has ``sha256sum`` and ``tar``.
+    """
+    flags = ["--noprofile", "--norc"]
+    if os.name != "nt":
+        return ["bash", *flags]
+    candidates: list[Path] = []
+    for env_name in ("ProgramW6432", "ProgramFiles"):
+        root = os.environ.get(env_name)
+        if root:
+            candidates.append(Path(root) / "Git" / "bin" / "bash.exe")
+    candidates.append(Path(r"C:\Program Files\Git\bin\bash.exe"))
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = os.path.normcase(str(candidate))
+        if key in seen:
             continue
-        digest, name = line.split(None, 1)
-        if name.startswith("*"):
-            name = name[1:]
-        got = hashlib.sha256(open(name, "rb").read()).hexdigest()
-        if got != digest.lower():
-            print(f"{name}: FAILED")
-            print("sha256sum: WARNING: 1 computed checksum did NOT match", file=sys.stderr)
-            bad = 1
-        else:
-            print(f"{name}: OK")
-    return bad
-argv = sys.argv[1:]
-if "-c" in argv and "-" in argv:
-    raise SystemExit(check(sys.stdin.read().splitlines()))
-print("sha256sum fallback: only -c - is implemented", file=sys.stderr)
-raise SystemExit(2)
-"""
-    elif kind == "unzip":
-        program = r"""
-import sys, zipfile
-args = sys.argv[1:]
-archive = None
-dest = None
-i = 0
-while i < len(args):
-    a = args[i]
-    if a in ("-q", "-o"):
-        i += 1
-        continue
-    if a == "-d":
-        i += 1
-        dest = args[i]
-    elif a.startswith("-"):
-        print("unzip fallback: unsupported " + a, file=sys.stderr)
-        raise SystemExit(2)
-    else:
-        archive = a
-    i += 1
-if not archive or not dest:
-    print("unzip fallback: need archive and -d dest", file=sys.stderr)
-    raise SystemExit(2)
-with zipfile.ZipFile(archive) as zf:
-    zf.extractall(dest)
-"""
-    else:
-        raise AssertionError(kind)
-    return (
-        "#!/bin/sh\n"
-        "if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=python; fi\n"
-        f'exec "$PY" -c {program!r} "$@"\n'
+        seen.add(key)
+        if candidate.is_file() and not _is_wsl_bash(str(candidate)):
+            return [str(candidate), *flags]
+    path = os.environ.get("PATH", "")
+    extensions = os.environ.get("PATHEXT", ".EXE;.BAT;.CMD").split(os.pathsep)
+    for directory in path.split(os.pathsep):
+        if not directory:
+            continue
+        names = ["bash"]
+        names.extend("bash" + ext for ext in extensions if ext)
+        for name in names:
+            found = Path(directory) / name
+            key = os.path.normcase(str(found))
+            if key in seen or not found.is_file():
+                continue
+            seen.add(key)
+            if not _is_wsl_bash(str(found)):
+                return [str(found), *flags]
+    raise AssertionError(
+        "Git bash was not found. PATH bash on Windows is the WSL launcher and "
+        "exits before the digest check, so it cannot prove the install block."
     )
 
 
-def _prepare_bin(bindir: Path) -> None:
+def _tool_visible(shell: list[str], tool: str) -> bool:
+    """True when *shell* can run *tool*. A Windows ``which`` miss is not enough.
+
+    Git bash keeps ``sha256sum`` in ``usr\\bin``, which is not on the Windows
+    ``PATH``. A shim installed because of that miss would hide the real tool.
+    """
+    exe = Path(shell[0]).name.lower()
+    if exe in {"bash", "bash.exe", "sh", "sh.exe"}:
+        probe = subprocess.run(
+            [shell[0], "--noprofile", "--norc", "-c", 'command -v "$1"', "uv-digest", tool],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        return probe.returncode == 0 and bool(probe.stdout.strip())
+    return shutil.which(tool) is not None
+
+
+def _sha256sum_shim() -> str:
+    # Paths inside Git bash are MSYS paths. Windows python cannot open those,
+    # so translate with cygpath before hashing. One python -c, no embedded newlines.
+    return """#!/bin/sh
+if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=python; fi
+check=0
+for arg in "$@"; do
+  case "$arg" in
+    -c) check=1 ;;
+  esac
+done
+if [ "$check" -ne 1 ]; then
+  echo "sha256sum fallback: only -c - is implemented" >&2
+  exit 2
+fi
+bad=0
+while IFS= read -r line || [ -n "$line" ]; do
+  [ -z "$line" ] && continue
+  digest=${line%% *}
+  name=${line#* }
+  name=${name# }
+  case "$name" in
+    \\**) name=${name#\\*} ;;
+  esac
+  lookup=$name
+  if command -v cygpath >/dev/null 2>&1; then
+    lookup=$(cygpath -w "$name")
+  fi
+  got=$("$PY" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$lookup") || exit 2
+  if [ "$got" = "$digest" ]; then
+    echo "$name: OK"
+  else
+    echo "$name: FAILED"
+    echo "sha256sum: WARNING: 1 computed checksum did NOT match" >&2
+    bad=1
+  fi
+done
+exit "$bad"
+"""
+
+
+def _unzip_shim() -> str:
+    return """#!/bin/sh
+if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=python; fi
+archive=""
+dest=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|-o) shift ;;
+    -d) dest=$2; shift 2 ;;
+    -*) echo "unzip fallback: unsupported $1" >&2; exit 2 ;;
+    *) archive=$1; shift ;;
+  esac
+done
+if [ -z "$archive" ] || [ -z "$dest" ]; then
+  echo "unzip fallback: need archive and -d dest" >&2
+  exit 2
+fi
+if command -v cygpath >/dev/null 2>&1; then
+  archive=$(cygpath -w "$archive")
+  dest=$(cygpath -w "$dest")
+fi
+exec "$PY" -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$archive" "$dest"
+"""
+
+
+def _prepare_bin(bindir: Path, shell: list[str]) -> None:
     _write_exec(bindir / "curl", CURL_STUB)
     (bindir / "curl.cmd").write_text(CURL_CMD, encoding="utf-8", newline="\r\n")
-    if shutil.which("sha256sum") is None:
-        _write_exec(bindir / "sha256sum", _python_command_shim("sha256sum"))
-    if shutil.which("unzip") is None:
-        _write_exec(bindir / "unzip", _python_command_shim("unzip"))
+    if not _tool_visible(shell, "sha256sum"):
+        _write_exec(bindir / "sha256sum", _sha256sum_shim())
+    if not _tool_visible(shell, "unzip"):
+        _write_exec(bindir / "unzip", _unzip_shim())
 
 
 def _run(shell: list[str], body: str, archive: Path, digest: str) -> tuple[int, list[str], str, str]:
@@ -293,7 +375,7 @@ def _run(shell: list[str], body: str, archive: Path, digest: str) -> tuple[int, 
         home.mkdir()
         tmp.mkdir()
         bindir.mkdir()
-        _prepare_bin(bindir)
+        _prepare_bin(bindir, shell)
         exe_name = Path(shell[0]).name.lower()
         suffix = ".ps1" if exe_name in {"powershell", "pwsh", "powershell.exe", "pwsh.exe"} else ".sh"
         script = work / f"block{suffix}"
@@ -349,12 +431,13 @@ def _command(
             'export TMPDIR="$(cygpath -u "$2")"; '
             'export UV_FAKE_ARCHIVE="$(cygpath -u "$3")"; '
             'export PATH="$(cygpath -u "$4"):$PATH"; '
-            'exec bash --noprofile --norc "$5"',
+            'exec "$(cygpath -u "$5")" --noprofile --norc "$6"',
             "uv-digest",
             str(home),
             str(tmp),
             str(archive),
             str(bindir),
+            shell[0],
             str(script),
         ]
     return [*shell, str(script)]
@@ -381,8 +464,10 @@ class UvDigestFailClosedTests(unittest.TestCase):
                     _tamper(archive, tampered)
                     digest = _sha256(archive)
                     for body in blocks:
-                        rc, hits, out, err = _run(["bash", "--noprofile", "--norc"], body, tampered, digest)
+                        rc, hits, out, err = _run(_bash_argv(), body, tampered, digest)
                         detail = f"rc={rc} extracted={hits}\nSTDOUT:\n{out}\nSTDERR:\n{err}"
+                        self.assertNotIn("no installed distributions", out + err, detail)
+                        self.assertIn("FAILED", out + err, detail)
                         self.assertTrue(rc != 0 and hits == [], detail)
                 finally:
                     shutil.rmtree(archive.parent, ignore_errors=True)
@@ -397,7 +482,7 @@ class UvDigestFailClosedTests(unittest.TestCase):
                     archive = self._good_archive(row.asset)
                     try:
                         digest = _sha256(archive)
-                        rc, hits, out, err = _run(["bash", "--noprofile", "--norc"], body, archive, digest)
+                        rc, hits, out, err = _run(_bash_argv(), body, archive, digest)
                         detail = f"rc={rc} extracted={hits}\nSTDOUT:\n{out}\nSTDERR:\n{err}"
                         self.assertTrue(hits, detail)
                     finally:
@@ -445,6 +530,7 @@ class UvDigestFailClosedTests(unittest.TestCase):
                     good_digest,
                 )
                 detail = f"rc={rc} extracted={hits}\nSTDOUT:\n{out}\nSTDERR:\n{err}"
+                self.assertIn("digest mismatch", out + err, detail)
                 self.assertTrue(rc != 0 and hits == [], detail)
                 rc_ok, hits_ok, out_ok, err_ok = _run(
                     [exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"],
