@@ -424,9 +424,14 @@ def _mkdir(path: str, live: str) -> None:
 
 def _write_new(path: str, data: bytes, live: str) -> None:
     def op() -> None:
-        fd = _open_nofollow(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+        # O_BINARY keeps the token's single newline. Without it, Windows text
+        # mode stores CR LF and the 64-hex token check fails.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+        fd = _open_nofollow(path, flags)
         try:
-            os.write(fd, data)
+            written = os.write(fd, data)
+            if written != len(data):
+                raise SystemExit(2)
         finally:
             os.close(fd)
 

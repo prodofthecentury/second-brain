@@ -127,7 +127,9 @@ class WorldCase(unittest.TestCase):
         before = [snapshot(zone) for zone in zones]
         cmd = [sys.executable, "-m", "scripts.smoke_vault_guard"]
         trace = None
-        strace = shutil.which("strace")
+        # strace is Linux-only. The file-snapshot is the measure on Windows and macOS.
+        # A binary named strace on another platform is not Linux strace.
+        strace = shutil.which("strace") if sys.platform == "linux" else None
         if strace is not None:
             trace = self.mk() / "trace.txt"
             cmd = [strace, "-f", "-e", "trace=%file", "-o", str(trace), *cmd]
