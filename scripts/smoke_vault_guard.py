@@ -6,11 +6,13 @@ MARK_NAME = "disposable-copy.mark"
 MARK_BYTES = b"disposable-copy\n"
 def _resolved(path: str) -> Path:
     try:
+        if not str(path).strip():
+            raise ValueError("blank")
         expanded = Path(path).expanduser()
         os.stat(expanded)
     except FileNotFoundError:
         return expanded.resolve()
-    except (OSError, ValueError, UnicodeError):
+    except ValueError:
         raise RuntimeError("unresolved")
     return expanded.resolve()
 def same_dir(left: str, right: str) -> bool:
@@ -31,7 +33,7 @@ def is_marked(path: str) -> bool:
             return False
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         fd = os.open(os.fspath(mark), flags)
-    except (OSError, RuntimeError, ValueError, UnicodeError):
+    except (OSError, RuntimeError):
         return False
     try:
         data = os.read(fd, len(MARK_BYTES) + 1)
