@@ -1,0 +1,161 @@
+# PROVENANCE (machine=box, NOT a laptop baseline; UNVERIFIED, author only)
+# card: buildlog/cards/H-20261209-box-retrieval-baseline.md
+# command (exact, cwd = clean detached worktree of origin/master): python scripts/evaluate_retrieval.py
+# origin/master sha: e2a0de64f394591fb774b0ce39f23b57242170b1
+# start_utc: 2026-12-09T06:02:12.938Z
+# end_utc: 2026-12-09T06:02:13.174Z
+# exit_code: 2
+# os: Ubuntu 24.04.5 LTS kernel 6.18.67+ x86_64
+# cpu: Intel(R) Xeon(R) Processor x 4 vCPU (cloud VM)
+# ram_total: 15Gi
+# python: Python 3.11.18 (uv 0.13.13, uv sync --locked --python 3.11)
+# vault: fresh empty dir under /tmp created by 'second-brain install' for this series; atoms in 2-atoms: 0; BRAIN_SECURITY_STATE_DIR also a fresh /tmp dir
+# ollama: not installed (doctor: "Ollama service: unavailable"); embedding model nomic-embed-text: not present
+# onnx: cross-encoder and NLI weights absent (doctor: interaction_cross_encoder / predicate_fast_nli fallbacks)
+# dataset: docs/retrieval-evaluation-proposed.json sha256 dbf9f8bcd325f2df3860c948c73c36fcbcbda6f7f495d269c52de6fc5d7c843e (computed with sha256sum; the script prints dataset_sha256 only on success)
+# ---- stdout (verbatim) ----
+# ---- stderr (verbatim) ----
+Evaluation unavailable: dataset validation failed: Evaluation dataset is invalid:
+- queries[0] candidate atom does not exist: structured-logging.md.
+- queries[0] candidate atom does not exist: observability-o11y.md.
+- queries[0] expected atom does not exist inside the atom directory: structured-logging.md.
+- queries[1] candidate atom does not exist: design-for-failure.md.
+- queries[1] expected atom does not exist inside the atom directory: design-for-failure.md.
+- queries[2] candidate atom does not exist: structured-logging.md.
+- queries[2] expected atom does not exist inside the atom directory: structured-logging.md.
+- queries[3] candidate atom does not exist: design-for-failure.md.
+- queries[3] expected atom does not exist inside the atom directory: design-for-failure.md.
+- queries[4] candidate atom does not exist: structured-logging.md.
+- queries[4] candidate atom does not exist: observability-o11y.md.
+- queries[4] expected atom does not exist inside the atom directory: structured-logging.md.
+- queries[5] candidate atom does not exist: design-for-failure.md.
+- queries[5] expected atom does not exist inside the atom directory: design-for-failure.md.
+- queries[6] candidate atom does not exist: structured-logging.md.
+- queries[6] candidate atom does not exist: observability-o11y.md.
+- queries[6] expected atom does not exist inside the atom directory: structured-logging.md.
+- queries[7] candidate atom does not exist: design-for-failure.md.
+- queries[7] expected atom does not exist inside the atom directory: design-for-failure.md.
+- queries[8] candidate atom does not exist: structured-logging.md.
+- queries[8] expected atom does not exist inside the atom directory: structured-logging.md.
+- queries[9] candidate atom does not exist: design-for-failure.md.
+- queries[9] expected atom does not exist inside the atom directory: design-for-failure.md.
+- queries[10] candidate atom does not exist: observability-o11y.md.
+- queries[10] candidate atom does not exist: structured-logging.md.
+- queries[10] expected atom does not exist inside the atom directory: observability-o11y.md.
+- queries[11] candidate atom does not exist: tdd-and-automated-testing.md.
+- queries[11] expected atom does not exist inside the atom directory: tdd-and-automated-testing.md.
+- queries[12] candidate atom does not exist: cognitive-core-validation-markdown-durability.md.
+- queries[12] expected atom does not exist inside the atom directory: cognitive-core-validation-markdown-durability.md.
+- queries[13] candidate atom does not exist: ollama-refinery-entrypoint.md.
+- queries[13] candidate atom does not exist: cognitive-core-single-file-mode.md.
+- queries[13] expected atom does not exist inside the atom directory: ollama-refinery-entrypoint.md.
+- queries[14] candidate atom does not exist: controlled-refinery-change-validation.md.
+- queries[14] candidate atom does not exist: cognitive-core-single-file-mode.md.
+- queries[14] expected atom does not exist inside the atom directory: controlled-refinery-change-validation.md.
+- queries[15] candidate atom does not exist: note-delete-and-rebuild-disposable-fts5-or-chroma-sea.md.
+- queries[15] expected atom does not exist inside the atom directory: note-delete-and-rebuild-disposable-fts5-or-chroma-sea.md.
+- queries[16] candidate atom does not exist: note-decompose-systems-into-modules-by-hiding-difficu-2.md.
+- queries[16] candidate atom does not exist: note-decompose-systems-into-modules-by-hiding-difficu.md.
+- queries[16] expected atom does not exist inside the atom directory: note-decompose-systems-into-modules-by-hiding-difficu-2.md.
+- queries[16] expected atom does not exist inside the atom directory: note-decompose-systems-into-modules-by-hiding-difficu.md.
+- queries[17] candidate atom does not exist: note-maintain-a-strict-hierarchical-uses-depends-upon-2.md.
+- queries[17] candidate atom does not exist: note-maintain-a-strict-hierarchical-uses-depends-upon.md.
+- queries[17] expected atom does not exist inside the atom directory: note-maintain-a-strict-hierarchical-uses-depends-upon-2.md.
+- queries[17] expected atom does not exist inside the atom directory: note-maintain-a-strict-hierarchical-uses-depends-upon.md.
+- queries[18] candidate atom does not exist: note-design-module-interfaces-to-reveal-as-little-as.md.
+- queries[18] expected atom does not exist inside the atom directory: note-design-module-interfaces-to-reveal-as-little-as.md.
+- queries[19] candidate atom does not exist: note-keep-a-data-structure-its-internal-linkings-acce.md.
+- queries[19] expected atom does not exist inside the atom directory: note-keep-a-data-structure-its-internal-linkings-acce.md.
+- queries[20] candidate atom does not exist: note-hide-control-block-formats-character-codes-alpha.md.
+- queries[20] expected atom does not exist inside the atom directory: note-hide-control-block-formats-character-codes-alpha.md.
+- queries[21] candidate atom does not exist: note-a-23-gb-qwen-model-is-installed-but-must-not-be.md.
+- queries[21] expected atom does not exist inside the atom directory: note-a-23-gb-qwen-model-is-installed-but-must-not-be.md.
+- queries[22] candidate atom does not exist: note-5-external-input-remains-externally-sourced-web.md.
+- queries[22] expected atom does not exist inside the atom directory: note-5-external-input-remains-externally-sourced-web.md.
+- queries[23] candidate atom does not exist: note-8-no-autonomous-deletion-or-contradiction-adjudi.md.
+- queries[23] expected atom does not exist inside the atom directory: note-8-no-autonomous-deletion-or-contradiction-adjudi.md.
+- queries[24] candidate atom does not exist: owner-product-target.md.
+- queries[24] expected atom does not exist inside the atom directory: owner-product-target.md.
+- queries[25] candidate atom does not exist: owner-product-target.md.
+- queries[26] candidate atom does not exist: owner-product-target.md.
+- queries[27] candidate atom does not exist: code-reviews-as-mentorship.md.
+- queries[28] candidate atom does not exist: tdd-and-automated-testing.md.
+- queries[29] candidate atom does not exist: continuous-integration-deployment.md.
+- queries[30] candidate atom does not exist: note-lexical-fts5-is-first-it-is-cheap-and-model-free.md.
+- queries[30] candidate atom does not exist: note-3-adversarial-correction-reduce-this-to-three-st.md.
+- queries[31] candidate atom does not exist: note-decompose-systems-into-modules-by-hiding-difficu-2.md.
+- queries[31] candidate atom does not exist: note-separate-logical-module-decomposition-for-change.md.
+- queries[32] candidate atom does not exist: note-design-module-interfaces-to-reveal-as-little-as.md.
+- queries[33] candidate atom does not exist: owner-product-target.md.
+- queries[34] candidate atom does not exist: note-4-trust-is-not-model-self-confidence-models-do-n.md.
+- queries[34] candidate atom does not exist: note-8-no-autonomous-deletion-or-contradiction-adjudi.md.
+- queries[35] candidate atom does not exist: note-2-markdown-and-evidence-files-are-durable-indexe.md.
+- queries[35] candidate atom does not exist: cognitive-core-validation-markdown-durability.md.
+- queries[36] candidate atom does not exist: note-1-capture-may-degrade-interpretation-may-not-cou.md.
+- queries[36] candidate atom does not exist: note-claude-found-the-central-contradiction-the-proje.md.
+- queries[37] candidate atom does not exist: note-for-new-review-artifacts-write-the-prompt-to-a-f.md.
+- queries[38] candidate atom does not exist: note-each-slice-must-leave-the-system-functional-and.md.
+- queries[39] candidate atom does not exist: note-the-system-must-remain-useful-when-no-generation.md.
+- queries[40] candidate atom does not exist: structured-logging.md.
+- queries[40] candidate atom does not exist: observability-o11y.md.
+- queries[41] candidate atom does not exist: tdd-and-automated-testing.md.
+- queries[41] candidate atom does not exist: continuous-integration-deployment.md.
+- queries[42] candidate atom does not exist: cognitive-core-validation-markdown-durability.md.
+- queries[42] candidate atom does not exist: cognitive-core-validation-embeddings.md.
+- queries[42] candidate atom does not exist: cognitive-core-validation-operational-stats.md.
+- queries[43] candidate atom does not exist: controlled-refinery-change-validation.md.
+- queries[43] candidate atom does not exist: cognitive-core-single-file-mode.md.
+- queries[43] candidate atom does not exist: ollama-refinery-entrypoint.md.
+- queries[44] candidate atom does not exist: design-for-failure.md.
+- queries[44] candidate atom does not exist: structured-logging.md.
+- queries[44] candidate atom does not exist: observability-o11y.md.
+- queries[45] candidate atom does not exist: note-2-first-proposal-five-architecture-planes-with-a.md.
+- queries[45] candidate atom does not exist: note-3-adversarial-correction-reduce-this-to-three-st.md.
+- queries[45] candidate atom does not exist: note-2-markdown-and-evidence-files-are-durable-indexe.md.
+- queries[46] candidate atom does not exist: note-decompose-systems-into-modules-by-hiding-difficu-2.md.
+- queries[46] candidate atom does not exist: note-design-module-interfaces-to-reveal-as-little-as.md.
+- queries[46] candidate atom does not exist: note-keep-a-data-structure-its-internal-linkings-acce.md.
+- queries[47] candidate atom does not exist: note-separate-logical-module-decomposition-for-change.md.
+- queries[47] candidate atom does not exist: note-maintain-a-strict-hierarchical-uses-depends-upon-2.md.
+- queries[48] candidate atom does not exist: note-4-citation-integrity-add-byte-offset-quote-valid.md.
+- queries[48] candidate atom does not exist: note-4-final-correction-direct-human-edits-are-canoni.md.
+- queries[48] candidate atom does not exist: note-7-every-edit-can-invalidate-trust-changing-an-at.md.
+- queries[49] candidate atom does not exist: note-5-safe-owner-review-implement-review-transitions.md.
+- queries[49] candidate atom does not exist: note-claim-state-candidate-source-anchored-human-revi.md.
+- queries[49] candidate atom does not exist: note-epistemic-label-owner-set-observation-preference.md.
+- queries[50] candidate atom does not exist: note-3-no-fabricated-embedding-may-enter-a-served-ind.md.
+- queries[50] candidate atom does not exist: note-no-non-real-or-foreign-dimension-vector-in-the-s.md.
+- queries[50] candidate atom does not exist: note-2-scripts-ollama-refinery-py-embed-existing-atom.md.
+- queries[51] candidate atom does not exist: note-7-safe-automation-quarantine-scout-mcp-input-sco.md.
+- queries[51] candidate atom does not exist: note-5-external-input-remains-externally-sourced-web.md.
+- queries[51] candidate atom does not exist: note-no-scout-mcp-content-leaves-quarantine-without-a.md.
+- queries[51] candidate atom does not exist: note-origin-user-local-mcp-local-web-remote-or-import.md.
+- queries[52] candidate atom does not exist: note-6-normal-answers-are-structurally-constrained-a.md.
+- queries[52] candidate atom does not exist: note-6-structural-trust-assembly-implement-standard-r.md.
+- queries[52] candidate atom does not exist: note-research-view-adds-candidates-and-quarantined-it.md.
+- queries[53] candidate atom does not exist: note-hardware-16-gb-ram-intel-i7-6700hq-4c-8t-nvidia.md.
+- queries[53] candidate atom does not exist: note-local-runtime-ollama-is-installed-direct-probes.md.
+- queries[53] candidate atom does not exist: note-a-23-gb-qwen-model-is-installed-but-must-not-be.md.
+- queries[54] candidate atom does not exist: note-available-now-capture-evidence-hashing-audit-rev.md.
+- queries[54] candidate atom does not exist: note-explicitly-absent-until-a-future-capability-prof.md.
+- queries[54] candidate atom does not exist: note-real-time-llm-extraction-3d-graph-first-workflow.md.
+- queries[55] candidate atom does not exist: sodium-ion-battery-cost-record.md.
+- queries[56] candidate atom does not exist: code-reviews-as-mentorship.md.
+- queries[57] candidate atom does not exist: continuous-integration-deployment.md.
+- queries[57] candidate atom does not exist: tdd-and-automated-testing.md.
+- queries[58] candidate atom does not exist: note-8-no-autonomous-deletion-or-contradiction-adjudi.md.
+- queries[58] candidate atom does not exist: note-autonomous-deletion-merge-or-conflict-adjudicati.md.
+- queries[58] candidate atom does not exist: note-self-modifying-code-or-autonomous-skill-executio.md.
+- queries[59] candidate atom does not exist: note-2-immutable-evidence-create-non-destructive-mani.md.
+- queries[59] candidate atom does not exist: note-citation-integrity-anchored-missing-hash-mismatc.md.
+- queries[59] candidate atom does not exist: note-all-evidence-hashes-source-links-and-citation-la.md.
+- queries[60] candidate atom does not exist: note-1-truthful-runtime-baseline-repair-the-dashboard.md.
+- queries[60] candidate atom does not exist: note-3-model-free-lexical-retrieval-add-fts5-behind-t.md.
+- queries[60] candidate atom does not exist: note-the-system-must-remain-useful-when-no-generation.md.
+- queries[61] candidate atom does not exist: note-network-allow-deny-policy-mcp-connection-to-a-no.md.
+- queries[61] candidate atom does not exist: note-microsoft-visual-c-v14-x64-runtime-scout-pins-co.md.
+- queries[62] candidate atom does not exist: note-graph-features-are-narrow-initially-lifecycle-pr.md.
+- queries[63] candidate atom does not exist: note-the-exact-review-prompts-are-stored-under-tasks.md.
+- queries[63] candidate atom does not exist: note-each-failure-injection-case-in-docs-system-sweep.md.
+- queries[64] candidate atom does not exist: note-claude-found-the-central-contradiction-the-proje.md.
+- queries[64] candidate atom does not exist: note-1-initial-concern-durable-markdown-and-rebuildab.md.
