@@ -3,10 +3,10 @@
 Ledger: none yet (draft at `buildlog/ledger/drafts/test-all-uv-on-path.json`). Claim status: **UNVERIFIED** (not yet reviewed or reproduced). Recorded 9 Dec 2026.
 
 ## Problem
-On untouched master `e2a0de64`, a cloud Linux VM ran the full suite and got 41 of 45 passing. `doctor`, `system_safety_tests`, `fifth_pass_tests` and `wheel_packaging_tests` failed, while CI on master was green. It looked like a real bug that CI misses.
+On untouched master `e2a0de64`, a cloud Linux VM ran the full suite and got 40 of 45 passing (Overseer's count reproduced on e2a0de64, pr103-c68798c-review.md). `doctor`, `system_safety_tests`, `fifth_pass_tests` and `wheel_packaging_tests` failed because `uv` was missing, and `reason_bench` failed because the bubblewrap/bwrap sandbox was unavailable, while CI on master was green. It looked like a real bug that CI misses.
 
 ## Dead ends
-- **Git worktree vs main checkout:** not the cause. A detached worktree of `e2a0de64` with its own `uv sync --locked --python 3.11` passes 45/45.
+- **Git worktree vs main checkout:** not the cause. A detached worktree of `e2a0de64` with its own `uv sync --locked --python 3.11` passes 44/45 (Overseer's count reproduced on e2a0de64, pr103-c68798c-review.md; the one failure is `reason_bench`, see Outcome).
 - **Missing vault / home layout:** not the cause. `test_all.py` builds a throwaway vault for `doctor` itself.
 
 ## Cause
@@ -34,9 +34,11 @@ uv run --frozen python scripts/test_all.py
 `pip install --user uv` also works if its scripts directory (usually `~/.local/bin`) is on PATH. Check with `command -v uv` before running.
 
 ## Outcome
-Claim status: **UNVERIFIED**. Author-only measurement on master `e2a0de64`, cloud Linux VM, Python 3.11.18, uv 0.13.13:
+Claim status: **UNVERIFIED**. Measured on master `e2a0de64` (author run: cloud Linux VM, Python 3.11.18, uv 0.13.13); the counts below are the Overseer's reproduction:
 
-- `uv` on PATH: `uv run --frozen python scripts/test_all.py`: 45/45 (main checkout and detached worktree).
-- `uv` removed from PATH: `PATH=<PATH without ~/.local/bin> .venv/bin/python scripts/test_all.py`: 41/45, with exactly the four suites above failing.
+- `uv` on PATH: `uv run --frozen python scripts/test_all.py`: 44/45 (Overseer's count reproduced on e2a0de64, pr103-c68798c-review.md).
+- `uv` removed from PATH: `PATH=<PATH without ~/.local/bin> .venv/bin/python scripts/test_all.py`: 40/45 (Overseer's count reproduced on e2a0de64, pr103-c68798c-review.md): the four suites above fail because `uv` is missing, plus `reason_bench`.
+
+The one suite that fails in both runs, `reason_bench` (bubblewrap/bwrap sandbox unavailable), is outside this claim; having `uv` on PATH neither causes nor fixes it.
 
 A different bot must reproduce both runs before this counts as reproduced.
