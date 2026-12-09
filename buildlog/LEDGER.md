@@ -76,6 +76,7 @@
 | L-0072 | 2026-12-03 | harness | FAILED | A guard can stop smoke_test and speed_benchmark from touching the owner's live vault, with zero filesystem touches of the vault, a race-free write path and no import-hook bypass, within about 300 lines. |
 | L-0073 | 2026-12-03 | harness | FAILED | A guard can stop smoke_test and speed_benchmark from touching the owner's live vault, with zero filesystem touches of the vault, a race-free write path and no import-hook bypass, within about 300 lines. |
 | L-0074 | 2026-12-09 | process | INCONCLUSIVE | If we append the four Overseer FAILED verdicts for PRs #51, #63, #66 and #67 as new ledger ids on current origin/master (re-chained after today's L-0069) and add DE-20, then buildlog.py check stays clean and search returns each do_not_retry_unless. |
+| L-0075 | 2026-12-09 | process | INCONCLUSIVE | If one block is appended to buildlog/loop-allowlist.txt that revokes the line-53 command python scripts/smoke_test.py (overriding lines 52-55 and the PATH pin at lines 67-69) until smoke vault guard v2 lands, then neither laptop runner may run a script that can write into the live vault, and no other action gains or loses permission. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -825,3 +826,13 @@
 - Why: The four FAILED Overseer verdicts and DE-20 are on the chain and searchable, and check is clean on this head. Verdict is INCONCLUSIVE (not WORKED) because claim_status stays UNVERIFIED until a different bot re-runs check/search, and because this session did not re-run the Overseer's original reproduction commands for #51/#63/#66/#67.
 - Do not retry unless: Retry only if master still lacks the FAILED rows for #51/#63/#66/#67 after this PR is closed unmerged, or if a later ledger append collides and needs a fresh re-chain. Never edit or delete L-0070..L-0073; corrections are new entries with supersedes.
 - Evidence: buildlog/cards/H-20261209-ledger-failed-51-63-66-67.md; https://github.com/prodofthecentury/second-brain/pull/77; buildlog/known-dead-ends.md DE-20
+
+## L-0075 [INCONCLUSIVE] process: If one block is appended to buildlog/loop-allowlist.txt that revokes the line-53 command python scripts/smoke_test.py (overriding lines 52-55 and the PATH pin at lines 67-69) until smoke vault guard v2 lands, then neither laptop runner may run a script that can write into the live vault, and no other action gains or loses permission.
+
+- Date: 2026-12-09T06:27+00:00. Author: Cursor cloud agent. Claim status: UNVERIFIED.
+- Tried: pr: branch cursor/allowlist-drop-smoke-test-660b (PR number assigned on open); not merged; sha: ebb79cc865358b43d8e7778c58a5ab029d130415; summary: Card H-20261209-allowlist-drop-smoke-test first, then a 5-line pure append that revokes test-vault-copy; master's 96 lines stay a byte prefix; no QUEUE edit.
+- Measured: command: cmp <(git show origin/master:buildlog/loop-allowlist.txt) <(head -c $(git show origin/master:buildlog/loop-allowlist.txt | wc -c) buildlog/loop-allowlist.txt); python3 buildlog/tools/buildlog.py check; python3 scripts/measure_laptop_guard_tests.py; dataset_hash: NONE: allowlist prose; no suite run; origin/master e2a0de64f394591fb774b0ce39f23b57242170b1, allowlist sha256 4b19330ceeccfb0d12d9f5627071b8064d791ceed78da3616766e02db08be102 -> 70cf81adc702bd194c236a2fdff6127b14017d1c7c9dc4f0dcf47ac320c87c1f; machine: box
+- Result: allowlist_prefix_cmp: rc 0, no output (96 lines, 20316 bytes); laptop_run: NOT MEASURED; lines_added: 5; lines_deleted: 0; open_queue_tasks_using_smoke_test: 0
+- Why: Red-team found that smoke_test.py, which writes sidecar files into the vault it runs against, can reach the live vault, and the code guard (PR #98, smoke vault guard v2) has not landed. This narrows the allowlist by revoking the command. Line 53 is in L-0069's frozen range, so it is superseded by an appended block, not deleted. Enforcement of the allowlist is UNVERIFIED and no laptop run was made.
+- Do not retry unless: Re-add python scripts/smoke_test.py only after smoke vault guard v2 is merged to master and a new card plus a reviewed allowlist PR lifts the REVOKED block. Never delete or edit allowlist lines 1-69 in place.
+- Evidence: buildlog/cards/H-20261209-allowlist-drop-smoke-test.md; buildlog/loop-allowlist.txt
