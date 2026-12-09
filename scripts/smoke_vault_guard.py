@@ -26,7 +26,8 @@ def same_dir(left: str, right: str) -> bool:
 def is_marked(path: str) -> bool:
     try:
         mark = _resolved(path) / MARK_NAME
-        if not stat.S_ISREG(os.lstat(mark).st_mode):
+        info = os.lstat(mark)
+        if not stat.S_ISREG(info.st_mode):
             return False
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         fd = os.open(os.fspath(mark), flags)

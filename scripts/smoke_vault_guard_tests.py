@@ -46,8 +46,8 @@ class UnmarkedAndEqualVaultTests(unittest.TestCase):
                 base, pointer = Path(tmp), Path(tmp) / "pointer"
                 _mark(pointer)
                 plain = base / "plain"
-                plain.mkdir()
-                _expect(str(plain), str(pointer), "unmarked")
+                plain.mkdir(); os.environ["CI"] = "1"
+                _expect(str(plain), str(pointer), "unmarked"); os.environ.pop("CI", None)
                 for body in (b"", b"other\n", MARK_BYTES + b"x"):
                     folder = base / f"b{len(body)}"
                     folder.mkdir()
@@ -93,8 +93,8 @@ class UnmarkedAndEqualVaultTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 base, pointer = Path(tmp), Path(tmp) / "pointer"
                 _mark(pointer)
-                _expect(str(pointer), str(pointer), "equal-pointer")
-                _expect(str(pointer) + os.sep, str(pointer), "equal-pointer")
+                _expect(str(pointer), str(pointer), "equal-pointer"); _expect(str(pointer) + os.sep, str(pointer) + os.sep, "equal-pointer")
+                _expect(str(pointer / "missing" / ".."), str(pointer), "equal-pointer")
                 link = base / "link"
                 link.symlink_to(pointer, target_is_directory=True)
                 _expect(str(link), str(pointer), "equal-pointer")
