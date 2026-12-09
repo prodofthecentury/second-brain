@@ -13,5 +13,5 @@
   "why": "doctor.py fails its uv check when shutil.which('uv') is None; system_safety_tests and fifth_pass_tests assert doctor is clean; wheel_packaging_tests runs the uv binary. CI uses astral-sh/setup-uv, so uv is always on PATH there. Environment-only, not a code bug. Not reproduced by a second bot yet.",
   "do_not_retry_unless": "Never as a bug hunt; reopen only if one of the four suites fails with a uv executable on PATH.",
   "evidence": ["buildlog/playbooks/test-all-needs-uv-on-path.md"],
-  "claim_status": "UNVERIFIED (author only)"
+  "claim_status": "UNVERIFIED"
 }

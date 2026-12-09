@@ -1,6 +1,6 @@
 # Playbook: `test_all.py` fails 4 suites in a cloud VM because `uv` is not on PATH
 
-Ledger: none yet (draft at `buildlog/ledger/drafts/test-all-uv-on-path.json`). Outcome **PENDING, UNVERIFIED**. Recorded 9 Dec 2026.
+Ledger: none yet (draft at `buildlog/ledger/drafts/test-all-uv-on-path.json`). Claim status: **UNVERIFIED** (not yet reviewed or reproduced). Recorded 9 Dec 2026.
 
 ## Problem
 On untouched master `e2a0de64`, a cloud Linux VM ran the full suite and got 41 of 45 passing. `doctor`, `system_safety_tests`, `fifth_pass_tests` and `wheel_packaging_tests` failed, while CI on master was green. It looked like a real bug that CI misses.
@@ -34,7 +34,7 @@ uv run --frozen python scripts/test_all.py
 `pip install --user uv` also works if its scripts directory (usually `~/.local/bin`) is on PATH. Check with `command -v uv` before running.
 
 ## Outcome
-**PENDING, UNVERIFIED** (author only). Measured on master `e2a0de64`, cloud Linux VM, Python 3.11.18, uv 0.13.13:
+Claim status: **UNVERIFIED**. Author-only measurement on master `e2a0de64`, cloud Linux VM, Python 3.11.18, uv 0.13.13:
 
 - `uv` on PATH: `uv run --frozen python scripts/test_all.py`: 45/45 (main checkout and detached worktree).
 - `uv` removed from PATH: `PATH=<PATH without ~/.local/bin> .venv/bin/python scripts/test_all.py`: 41/45, with exactly the four suites above failing.
