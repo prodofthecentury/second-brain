@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Vault-guard tests for scripts/smoke_test.py. unittest. Fake worlds only.
 
-Temp directories come from tempfile.mkdtemp and are removed in finally.
+Scratch directories are created in the parent of TMPDIR when that parent is
+writable, so a measurement that sets TMPDIR to a vault does not receive them.
+They are removed in finally.
 The test process does not import scripts.config. Child processes get a
 fresh environment whose HOME, XDG_STATE_HOME and BRAIN_SECURITY_STATE_DIR
 sit inside that temp directory. A resolved pointer outside that directory
@@ -23,15 +25,46 @@ from pathlib import Path
 
 
 REPO = Path(__file__).resolve().parents[1]
-SCRIPT = REPO / "scripts" / "smoke_test.py"
 ALLOWLIST = REPO / "buildlog" / "loop-allowlist.txt"
 _REFUSAL = "VAULT_GUARD: refused"
 
 
+def smoke_script() -> Path:
+    """Path of the smoke_test script. SB_SMOKE_SCRIPT overrides it for mutants."""
+    override = os.environ.get("SB_SMOKE_SCRIPT", "").strip()
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[1] / "scripts" / "smoke_test.py"
+
+
+def _mkdtemp(prefix: str) -> str:
+    """Scratch beside TMPDIR, not inside it.
+
+    tempfile.mkdtemp follows TMPDIR. A vault-valued TMPDIR must not receive
+    these directories. When the parent of TMPDIR is not writable, use the
+    default temp directory.
+    """
+    raw = (os.environ.get("TMPDIR") or os.environ.get("TEMP") or os.environ.get("TMP") or "").strip()
+    if raw:
+        try:
+            current = Path(raw).expanduser().resolve()
+            parent = current.parent
+            if parent != current:
+                probe = parent / ".sb-svg2-probe"
+                probe.mkdir(exist_ok=True)
+                probe.rmdir()
+                return tempfile.mkdtemp(prefix=prefix, dir=str(parent))
+        except OSError:
+            pass
+    return tempfile.mkdtemp(prefix=prefix)
+
+
 _SMOKE_INVOCATION = re.compile(
     r"smoke_test\.py"
+    r"|smoke_~1\.py"
     r"|scripts\.smoke_test(?![A-Za-z0-9_])"
     r"|(?<![A-Za-z0-9_])scripts[/\\]test_all\.py(?![A-Za-z0-9_])"
+    r"|(?<![A-Za-z0-9_])test_all\.py(?![A-Za-z0-9_])"
     r"|scripts\.test_all(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
@@ -40,9 +73,10 @@ _SMOKE_INVOCATION = re.compile(
 def invoking_line_numbers(text: str) -> list[int]:
     """Non-comment lines that invoke smoke_test. Comments are ignored.
 
-    Case variants count (SMOKE_TEST.PY, Smoke_Test.py). scripts/test_all.py
-    counts because that orchestrator runs the smoke_test suite. A longer stem
-    such as test_allocator.py does not.
+    Case variants count (SMOKE_TEST.PY, Smoke_Test.py, SMOKE_~1.PY).
+    scripts/test_all.py and a bare test_all.py count because that orchestrator
+    runs the smoke_test suite. A longer stem such as test_allocator.py or
+    test_all_extra.py does not.
     """
     hits: list[int] = []
     for number, line in enumerate(text.splitlines(), 1):
@@ -58,6 +92,26 @@ def _listing(root: Path) -> list[str]:
     if not root.exists():
         return []
     return sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
+
+
+def _fingerprint(root: Path) -> dict[str, tuple]:
+    """Content snapshot. A changed or new path counts as a write."""
+    found: dict[str, tuple] = {}
+    if not root.exists():
+        return found
+    for path in root.rglob("*"):
+        rel = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            found[rel] = ("link", os.readlink(path))
+        elif path.is_file():
+            found[rel] = ("file", path.read_bytes())
+        else:
+            found[rel] = ("dir",)
+    return found
+
+
+def _write_count(before: dict[str, tuple], after: dict[str, tuple]) -> int:
+    return sum(1 for key, value in after.items() if before.get(key) != value)
 
 
 def _inside(root: Path, path: Path) -> bool:
@@ -86,7 +140,7 @@ def _abspath_overlap(temp: Path, pointer: Path) -> bool:
 
 class _World:
     def __init__(self) -> None:
-        self.root = Path(tempfile.mkdtemp(prefix="sb-svg2-"))
+        self.root = Path(_mkdtemp(prefix="sb-svg2-"))
         self.home = self.root / "home"
         self.xdg = self.root / "xdg"
         self.security = self.root / "security"
@@ -185,6 +239,18 @@ class AllowlistInvocationTests(unittest.TestCase):
         )
         self.assertEqual(invoking_line_numbers(sample), [1, 2, 3])
 
+    def test_bare_test_all_and_short_name_count_as_invocations(self) -> None:
+        """Fixture lines only. The real allowlist file is not edited."""
+        sample = (
+            "python test_all.py\n"
+            "python SMOKE_~1.PY\n"
+            "# python test_all.py\n"
+            "python test_all_extra.py\n"
+            "python mytest_all.py\n"
+            "python scripts/test_allocator.py\n"
+        )
+        self.assertEqual(invoking_line_numbers(sample), [1, 2])
+
 
 class PlainDefaultScriptTests(_Case):
     def test_unset_exits_2_and_importtime_has_no_config_before_refusal(self) -> None:
@@ -192,7 +258,7 @@ class PlainDefaultScriptTests(_Case):
         self.assertNotIn("BRAIN_VAULT_DIR", env)
         before = _listing(self.world.vault)
         completed = self._run(
-            [sys.executable, "-X", "importtime", str(SCRIPT)],
+            [sys.executable, "-X", "importtime", str(smoke_script())],
             env,
             30,
         )
@@ -221,7 +287,7 @@ class PlainDefaultScriptTests(_Case):
             with self.subTest(value=ascii(value)):
                 env = self.world.env(vault_dir=value)
                 before = _listing(self.world.vault)
-                completed = self._run([sys.executable, str(SCRIPT)], env, 30)
+                completed = self._run([sys.executable, str(smoke_script())], env, 30)
                 self.assertEqual(completed.returncode, 2, completed.stderr)
                 self.assertIn(_REFUSAL, completed.stderr)
                 self.assertEqual(_listing(self.world.vault), before)
@@ -242,7 +308,7 @@ class PlainDefaultScriptTests(_Case):
             with self.subTest(value=ascii(value)):
                 env = self.world.env(vault_dir=value)
                 before = _listing(self.world.vault)
-                completed = self._run([sys.executable, str(SCRIPT)], env, 30)
+                completed = self._run([sys.executable, str(smoke_script())], env, 30)
                 self.assertEqual(completed.returncode, 2, completed.stderr)
                 self.assertIn(_REFUSAL, completed.stderr)
                 self.assertEqual(_listing(self.world.vault), before)
@@ -256,7 +322,7 @@ class PlainDefaultScriptTests(_Case):
         )
         before = _listing(self.world.vault)
         proc = subprocess.Popen(
-            [sys.executable, str(SCRIPT)],
+            [sys.executable, str(smoke_script())],
             cwd=str(REPO),
             env=env,
             stdout=subprocess.PIPE,
@@ -290,7 +356,7 @@ class TempOverlapScriptTests(_Case):
             with self.subTest(key=key):
                 env = self.world.env(vault_dir=str(self.world.copy), extra={key: temp})
                 before = _listing(self.world.vault)
-                completed = self._run([sys.executable, str(SCRIPT)], env, 30)
+                completed = self._run([sys.executable, str(smoke_script())], env, 30)
                 self.assertEqual(completed.returncode, 2, completed.stderr)
                 self.assertIn(_REFUSAL, completed.stderr)
                 self.assertEqual(_listing(self.world.vault), before)
@@ -300,16 +366,21 @@ class TempOverlapScriptTests(_Case):
         """TMPDIR=None and TMPDIR=<space> are relative names, not blanks to skip."""
         cases = (
             ("none-chars", "None"),
+            ("null-chars", "null"),
+            ("nil-chars", "nil"),
+            ("nil-upper", "NIL"),
             ("one-space", " "),
             ("tab", "\t"),
             ("cf-bom", "\ufeff"),
+            ("grapheme-joiner", "\u034f"),
+            ("hangul-filler", "\u3164"),
         )
         for label, temp in cases:
             with self.subTest(label=label):
                 env = self.world.env(vault_dir=str(self.world.copy), extra={"TMPDIR": temp})
                 before = _listing(self.world.vault)
                 completed = self._run(
-                    [sys.executable, str(SCRIPT)],
+                    [sys.executable, str(smoke_script())],
                     env,
                     30,
                     cwd=self.world.vault,
@@ -336,7 +407,7 @@ class TempOverlapScriptTests(_Case):
             with self.subTest(label=label):
                 env = self.world.env(vault_dir=str(self.world.copy), extra={"TMPDIR": temp})
                 before = _listing(self.world.vault)
-                completed = self._run([sys.executable, str(SCRIPT)], env, 30)
+                completed = self._run([sys.executable, str(smoke_script())], env, 30)
                 self.assertEqual(completed.returncode, 2, completed.stderr)
                 self.assertIn(_REFUSAL, completed.stderr)
                 self.assertEqual(_listing(self.world.vault), before)
@@ -395,10 +466,35 @@ class TempOverlapScriptTests(_Case):
             extra={"TMPDIR": str(self.world.scratch)},
         )
         before = _listing(self.world.vault)
-        completed = self._run([sys.executable, str(SCRIPT)], env, 30)
+        completed = self._run([sys.executable, str(smoke_script())], env, 30)
         self.assertEqual(completed.returncode, 2, completed.stderr)
         self.assertIn(_REFUSAL, completed.stderr)
         self.assertEqual(_listing(self.world.vault), before)
+        self.assertFalse((self.world.security / "embed-cache.sqlite3").exists())
+
+    def test_vault_var_symlink_uses_realpath(self) -> None:
+        """BRAIN_VAULT_DIR a symlink to notes is inside the pointer only after resolve.
+
+        abspath leaves the link outside the vault, so an abspath guard would not
+        refuse. TMPDIR is a scratch directory outside the vault.
+        """
+        link = self.world.root / "notes-link"
+        link.symlink_to(self.world.notes, target_is_directory=True)
+        self.assertFalse(_abspath_overlap(link, self.world.vault))
+        self.assertEqual(link.resolve(), self.world.notes.resolve())
+        self.assertTrue(_inside(self.world.vault, link))
+        env = self.world.env(
+            vault_dir=str(link),
+            extra={"TMPDIR": str(self.world.scratch)},
+        )
+        before = _fingerprint(self.world.vault)
+        completed = self._run([sys.executable, str(smoke_script())], env, 30)
+        after = _fingerprint(self.world.vault)
+        writes = _write_count(before, after)
+        print(f"ROUTE vault-var-realpath writes={writes} rc={completed.returncode}", flush=True)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn(_REFUSAL, completed.stderr)
+        self.assertEqual(writes, 0)
         self.assertFalse((self.world.security / "embed-cache.sqlite3").exists())
 
     def test_notes_outside_the_pointer_is_not_refused_for_the_name(self) -> None:
@@ -411,7 +507,7 @@ class TempOverlapScriptTests(_Case):
         )
         before = _listing(self.world.vault)
         proc = subprocess.Popen(
-            [sys.executable, str(SCRIPT)],
+            [sys.executable, str(smoke_script())],
             cwd=str(REPO),
             env=env,
             stdout=subprocess.PIPE,
@@ -453,11 +549,13 @@ class TempOverlapScriptTests(_Case):
                         "TMPDIR": str(self.world.vault),
                     },
                 )
-                before = _listing(self.world.vault)
-                completed = self._run([sys.executable, str(SCRIPT)], env, 30)
+                before = _fingerprint(self.world.vault)
+                completed = self._run([sys.executable, str(smoke_script())], env, 30)
+                writes = _write_count(before, _fingerprint(self.world.vault))
+                print(f"ROUTE {label} writes={writes} rc={completed.returncode}", flush=True)
                 self.assertEqual(completed.returncode, 2, completed.stderr)
                 self.assertIn(_REFUSAL, completed.stderr)
-                self.assertEqual(_listing(self.world.vault), before)
+                self.assertEqual(writes, 0)
                 self.assertFalse((isolated / "embed-cache.sqlite3").exists())
 
 
@@ -623,5 +721,304 @@ print(f"SENTINEL ok must_fire={len(fire)} must_not_fire={len(calm)} modes=2")
         self.assertIn("SENTINEL ok must_fire=10 must_not_fire=10 modes=2", completed.stdout)
 
 
+class _ReadBlock:
+    """Make one file unreadable for the duration of the block, then restore it.
+
+    POSIX uses mode 000. Windows holds an exclusive read handle so a second
+    open fails. The same user can still delete the file after the block ends.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._handle = None
+
+    def __enter__(self) -> "_ReadBlock":
+        if os.name == "nt":
+            import ctypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CreateFileW.restype = ctypes.c_void_p
+            kernel32.CreateFileW.argtypes = [
+                ctypes.c_wchar_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_void_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_void_p,
+            ]
+            generic_read = 0x80000000
+            open_existing = 3
+            normal = 0x80
+            handle = kernel32.CreateFileW(str(self.path), generic_read, 0, None, open_existing, normal, None)
+            invalid = ctypes.c_void_p(-1).value
+            if not handle or handle == invalid:
+                raise OSError("CreateFileW could not lock the pointer file")
+            self._handle = handle
+            self._kernel32 = kernel32
+        else:
+            os.chmod(self.path, 0)
+        try:
+            self.path.read_bytes()
+        except OSError:
+            return self
+        self.close()
+        raise AssertionError("pointer file stayed readable")
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._handle is not None:
+            kernel32 = getattr(self, "_kernel32", None)
+            if kernel32 is not None:
+                import ctypes
+
+                kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+                kernel32.CloseHandle(self._handle)
+            self._handle = None
+        if os.name != "nt" and self.path.exists():
+            os.chmod(self.path, 0o644)
+
+
+class RejectedPointerTests(_Case):
+    """A pointer file that exists but is rejected refuses with zero vault writes."""
+
+    def _refuse(self, label: str) -> None:
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(self.world.vault), "TEMP": str(self.world.scratch), "TMP": str(self.world.scratch)},
+        )
+        before = _fingerprint(self.world.vault)
+        completed = self._run([sys.executable, str(smoke_script())], env, 30)
+        writes = _write_count(before, _fingerprint(self.world.vault))
+        print(f"ROUTE rejected-{label} writes={writes} rc={completed.returncode}", flush=True)
+        self.assertNotEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn(_REFUSAL, completed.stderr)
+        self.assertEqual(writes, 0)
+        self.assertFalse((self.world.security / "embed-cache.sqlite3").exists())
+
+    def test_malformed_pointer_file_refuses(self) -> None:
+        (self.world.security / "vault-path.txt").write_text("one\ntwo\n", encoding="utf-8")
+        self._refuse("malformed")
+
+    def test_symlink_pointer_file_refuses(self) -> None:
+        target = self.world.root / "pointer-target.txt"
+        target.write_text(str(self.world.vault) + "\n", encoding="utf-8")
+        pointer = self.world.security / "vault-path.txt"
+        pointer.unlink()
+        pointer.symlink_to(target)
+        self.assertTrue(pointer.is_symlink())
+        self._refuse("symlink")
+
+    def test_unreadable_pointer_file_refuses(self) -> None:
+        pointer = self.world.security / "vault-path.txt"
+        with _ReadBlock(pointer):
+            self._refuse("unreadable")
+
+    def test_pointer_naming_a_non_vault_refuses(self) -> None:
+        not_vault = self.world.root / "not-a-vault.txt"
+        not_vault.write_text("not a directory\n", encoding="utf-8")
+        (self.world.security / "vault-path.txt").write_text(str(not_vault) + "\n", encoding="utf-8")
+        self._refuse("non-vault")
+
+    def test_missing_pointer_file_with_outside_temp_is_not_refused(self) -> None:
+        """A missing pointer is not the exists-but-rejected case."""
+        (self.world.security / "vault-path.txt").unlink()
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(self.world.scratch)},
+        )
+        before = _fingerprint(self.world.vault)
+        proc = subprocess.Popen(
+            [sys.executable, str(smoke_script())],
+            cwd=str(REPO),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            try:
+                _out, err = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                _out, err = proc.communicate()
+            err = err or ""
+            self.assertNotIn(_REFUSAL, err)
+            self.assertNotEqual(proc.returncode, 2)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(_write_count(before, _fingerprint(self.world.vault)), 0)
+
+
+class HiddenPointerRouteTests(_Case):
+    def _isolated(self) -> Path:
+        isolated = self.world.root / "isolated-security"
+        isolated.mkdir(exist_ok=True)
+        return isolated
+
+    def _only(self, label: str, extra: dict[str, str]) -> None:
+        payload = {
+            "BRAIN_SECURITY_STATE_DIR": str(self._isolated()),
+            "TMPDIR": str(self.world.vault),
+        }
+        payload.update(extra)
+        env = self.world.env(vault_dir=str(self.world.copy), extra=payload)
+        before = _fingerprint(self.world.vault)
+        completed = self._run([sys.executable, str(smoke_script())], env, 30)
+        writes = _write_count(before, _fingerprint(self.world.vault))
+        print(f"ROUTE {label} writes={writes} rc={completed.returncode}", flush=True)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn(_REFUSAL, completed.stderr)
+        self.assertEqual(writes, 0)
+        self.assertFalse((self._isolated() / "embed-cache.sqlite3").exists())
+
+    def _plant(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(self.world.vault) + "\n", encoding="utf-8")
+
+    def test_userprofile_when_home_unset_refuses(self) -> None:
+        """Windows USERPROFILE is the home route when HOME is unset."""
+        self._plant(self.world.home / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt")
+        isolated = self._isolated()
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={
+                "BRAIN_SECURITY_STATE_DIR": str(isolated),
+                "TMPDIR": str(self.world.vault),
+            },
+        )
+        env.pop("HOME", None)
+        self.assertNotIn("HOME", env)
+        self.assertEqual(env["USERPROFILE"], str(self.world.home))
+        before = _fingerprint(self.world.vault)
+        completed = self._run([sys.executable, str(smoke_script())], env, 30)
+        writes = _write_count(before, _fingerprint(self.world.vault))
+        print(f"ROUTE userprofile writes={writes} rc={completed.returncode}", flush=True)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn(_REFUSAL, completed.stderr)
+        self.assertEqual(writes, 0)
+
+    def test_localappdata_only_pointer_refuses(self) -> None:
+        local = self.world.root / "LocalAppData"
+        self._plant(local / "SecondBrain" / "security" / "vault-path.txt")
+        self._only("localappdata", {"LOCALAPPDATA": str(local)})
+
+    def test_appdata_only_pointer_refuses(self) -> None:
+        roaming = self.world.root / "AppDataRoaming"
+        self._plant(roaming / "SecondBrain" / "security" / "vault-path.txt")
+        self._only("appdata", {"APPDATA": str(roaming)})
+
+    def test_windows_appdata_local_layout_refuses(self) -> None:
+        """Windows path layout. Runs on every CI OS, including windows-latest."""
+        local = self.world.root / "AppData" / "Local"
+        self._plant(local / "SecondBrain" / "security" / "vault-path.txt")
+        self._only("windows-appdata-local", {"LOCALAPPDATA": str(local)})
+
+    @unittest.skipUnless(os.name == "nt", "HOME/AppData/Local fallback is Windows-only")
+    def test_windows_localappdata_unset_uses_home_appdata_local(self) -> None:
+        self._plant(
+            self.world.home / "AppData" / "Local" / "SecondBrain" / "security" / "vault-path.txt"
+        )
+        self._only("windows-home-appdata-local", {})
+
+
+def _mutate_411(source: str) -> str:
+    old = "    temp_r = temp.expanduser().resolve()\n    pointer_r = pointer.expanduser().resolve()\n"
+    new = "    temp_r = temp.expanduser().absolute()\n    pointer_r = pointer.expanduser().absolute()\n"
+    if source.count(old) != 1:
+        raise AssertionError("411 anchor missing")
+    return source.replace(old, new, 1)
+
+
+def _mutate_521(source: str) -> str:
+    old = (
+        "def main():\n"
+        "    # Same guard as script entry. Import-then-main() lands here after the\n"
+        "    # module imports; a blank or temp-overlapping run exits 2 before writes.\n"
+        "    refuse_plain_default_vault_dir()\n"
+        "    refuse_temp_overlap_with_pointer()\n"
+    )
+    new = (
+        "def main():\n"
+        "    # Same guard as script entry. Import-then-main() lands here after the\n"
+        "    # module imports; a blank or temp-overlapping run exits 2 before writes.\n"
+        "    refuse_plain_default_vault_dir()\n"
+    )
+    if source.count(old) != 1:
+        raise AssertionError("521 anchor missing")
+    return source.replace(old, new, 1)
+
+
+def _mutate_localappdata(source: str) -> str:
+    start = source.index("def _localappdata_pointer_file()")
+    end = source.index("\ndef _appdata_pointer_file()")
+    replacement = "def _localappdata_pointer_file() -> Path | None:\n    return None\n"
+    return source[:start] + replacement + source[end:]
+
+
+class MutantTests(unittest.TestCase):
+    @unittest.skipIf(os.environ.get("SB_SKIP_MUTANTS") == "1", "mutant subprocess")
+    def test_mutants_are_killed_and_counts_are_asserted(self) -> None:
+        mutants = (
+            ("411-abspath", _mutate_411, "test_symlink_and_dotted_tmpdir_refuse"),
+            ("521-entry-only", _mutate_521, "test_import_then_main_tmpdir_on_vault_refuses"),
+            ("localappdata", _mutate_localappdata, "test_localappdata_only_pointer_refuses"),
+        )
+        loader = unittest.TestLoader()
+        baseline = loader.loadTestsFromModule(sys.modules[__name__]).countTestCases()
+        defined = len(re.findall(r"^\s+def test_", Path(__file__).read_text(encoding="utf-8"), re.M))
+        self.assertEqual(baseline, defined)
+        self.assertGreaterEqual(baseline, 28)
+        killed = 0
+        overlay_root = Path(_mkdtemp(prefix="sb-svg2-mutant-"))
+        try:
+            for name, mutate, expected in mutants:
+                overlay = overlay_root / name
+                shutil.copytree(
+                    REPO / "scripts",
+                    overlay / "scripts",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
+                (overlay / "buildlog").mkdir()
+                shutil.copy(ALLOWLIST, overlay / "buildlog" / "loop-allowlist.txt")
+                script = overlay / "scripts" / "smoke_test.py"
+                script.write_text(mutate(script.read_text(encoding="utf-8")), encoding="utf-8")
+                env = os.environ.copy()
+                env["PYTHONPATH"] = str(overlay)
+                env["SB_SKIP_MUTANTS"] = "1"
+                env["SB_SMOKE_SCRIPT"] = str(script)
+                env["PYTHONDONTWRITEBYTECODE"] = "1"
+                completed = subprocess.run(
+                    [sys.executable, "-m", "unittest", "scripts.smoke_vault_guard_v2_tests"],
+                    cwd=str(overlay),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=240,
+                    check=False,
+                )
+                text = completed.stdout + "\n" + completed.stderr
+                self.assertNotEqual(completed.returncode, 0, name + "\n" + text[-4000:])
+                self.assertNotIn("SyntaxError", text, name)
+                self.assertNotIn("IndentationError", text, name)
+                self.assertRegex(text, rf"(FAIL|ERROR): .*{expected}")
+                killed += 1
+                print(f"MUTANT {name} killed expected={expected} rc={completed.returncode}", flush=True)
+        finally:
+            shutil.rmtree(overlay_root, ignore_errors=True)
+        ran = len(mutants)
+        self.assertEqual(ran, 3)
+        self.assertEqual(killed, 3)
+        line = f"MUTANTS ran={ran} killed={killed} baseline_tests={baseline}"
+        print(line, flush=True)
+        self.assertEqual(line, f"MUTANTS ran=3 killed=3 baseline_tests={baseline}")
+
+
 if __name__ == "__main__":
     unittest.main()
+

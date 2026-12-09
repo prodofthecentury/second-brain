@@ -306,6 +306,29 @@ def _prepare_doctor_vault(root: Path) -> None:
     rebuild_lexical_index(str(root / "2-atoms"), str(root / ".sidecar" / "lexical.sqlite3"))
 
 
+def _harness_temp_dir() -> str | None:
+    """A writable directory that is not TMPDIR itself.
+
+    When TMPDIR is a vault, tempfile would create the doctor vault inside it.
+    A writable parent of TMPDIR keeps those files out of the vault. If that
+    parent is not writable, return None and use the default temp directory.
+    """
+    raw = (os.environ.get("TMPDIR") or os.environ.get("TEMP") or os.environ.get("TMP") or "").strip()
+    if not raw:
+        return None
+    try:
+        current = Path(raw).expanduser().resolve()
+        parent = current.parent
+        if parent == current:
+            return None
+        probe = parent / ".sb-harness-temp-probe"
+        probe.mkdir(exist_ok=True)
+        probe.rmdir()
+    except OSError:
+        return None
+    return str(parent)
+
+
 def run_suite(
     suite_id: str,
     description: str,
@@ -392,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
 
     overall_start = time.perf_counter()
     results: list[dict] = []
-    doctor_vault = tempfile.TemporaryDirectory(prefix="sb-doctor-suite-")
+    doctor_vault = tempfile.TemporaryDirectory(prefix="sb-doctor-suite-", dir=_harness_temp_dir())
     try:
         _prepare_doctor_vault(Path(doctor_vault.name))
         doctor_env = {"BRAIN_VAULT_DIR": doctor_vault.name}

@@ -34,6 +34,9 @@ _VAULT_GUARD_STDERR = "VAULT_GUARD: refused\n"
 # leaves it in place. It is ignored for the sentinel check, same as None.
 _SENTINEL_IGNORABLE = "\u034f"
 _SENTINEL_RESIDUES = frozenset({"none", "null"})
+# Blank TMPDIR names. U+3164 HANGUL FILLER is category Lo, not whitespace.
+_TEMP_BLANK_CHARS = frozenset({"\u034f", "\u3164"})
+_TEMP_BLANK_RESIDUES = frozenset({"none", "null", "nil"})
 
 
 def brain_vault_dir_refused(raw: str | None) -> bool:
@@ -67,6 +70,22 @@ def refuse_plain_default_vault_dir() -> None:
         _refuse_vault_guard()
 
 
+def temp_name_is_blank_token(raw: str) -> bool:
+    """True for a TMPDIR/TEMP/TMP value that is a blank or sentinel name.
+
+    Whitespace, category Cf, U+034F, U+3164, and the residues none, null, and
+    nil. These are relative directory names, not an unset variable.
+    """
+    residue = "".join(
+        ch
+        for ch in raw
+        if not (ch.isspace() or unicodedata.category(ch) == "Cf" or ch in _TEMP_BLANK_CHARS)
+    )
+    if residue == "":
+        return True
+    return residue.casefold() in _TEMP_BLANK_RESIDUES
+
+
 def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
     """True when realpath(temp) is the pointer vault, inside it, or contains it.
 
@@ -90,11 +109,42 @@ def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
         return False
 
 
+def _localappdata_pointer_file() -> Path | None:
+    """Windows LOCALAPPDATA pointer, including the AppData\\Local fallback.
+
+    LOCALAPPDATA-POINTER: deleting this function's lookup must fail the
+    LOCALAPPDATA test. The owner runs Windows.
+    """
+    local = (os.environ.get("LOCALAPPDATA") or "").strip()
+    if local:
+        return Path(local).expanduser() / "SecondBrain" / "security" / "vault-path.txt"
+    if os.name == "nt":
+        home = (os.environ.get("HOME") or os.environ.get("USERPROFILE") or "").strip()
+        if home:
+            return (
+                Path(home).expanduser()
+                / "AppData"
+                / "Local"
+                / "SecondBrain"
+                / "security"
+                / "vault-path.txt"
+            )
+    return None
+
+
+def _appdata_pointer_file() -> Path | None:
+    """Roaming APPDATA pointer. Distinct from LOCALAPPDATA."""
+    appdata = (os.environ.get("APPDATA") or "").strip()
+    if not appdata:
+        return None
+    return Path(appdata).expanduser() / "SecondBrain" / "security" / "vault-path.txt"
+
+
 def _default_pointer_files() -> list[Path]:
     """vault-path.txt locations that stay visible when the security dir is redirected.
 
     BRAIN_SECURITY_STATE_DIR can name an isolated directory. The pointer can
-    still sit under XDG_STATE_HOME, HOME, or LOCALAPPDATA.
+    still sit under XDG_STATE_HOME, HOME, LOCALAPPDATA, or APPDATA.
     """
     files: list[Path] = []
     xdg = (os.environ.get("XDG_STATE_HOME") or "").strip()
@@ -105,14 +155,50 @@ def _default_pointer_files() -> list[Path]:
         files.append(
             Path(home).expanduser() / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt"
         )
-    local = (os.environ.get("LOCALAPPDATA") or "").strip()
-    if local:
-        files.append(Path(local).expanduser() / "SecondBrain" / "security" / "vault-path.txt")
-    elif os.name == "nt" and home:
-        files.append(
-            Path(home).expanduser() / "AppData" / "Local" / "SecondBrain" / "security" / "vault-path.txt"
-        )
+    local = _localappdata_pointer_file()
+    if local is not None:
+        files.append(local)
+    appdata = _appdata_pointer_file()
+    if appdata is not None:
+        files.append(appdata)
     return files
+
+
+def _security_override_pointer_file() -> Path | None:
+    override = (os.environ.get("BRAIN_SECURITY_STATE_DIR") or "").strip()
+    if not override:
+        return None
+    return Path(override).expanduser() / "vault-path.txt"
+
+
+def _candidate_pointer_files() -> list[Path]:
+    files: list[Path] = []
+    seen: set[str] = set()
+    override = _security_override_pointer_file()
+    ordered = ([override] if override is not None else []) + _default_pointer_files()
+    for path in ordered:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        files.append(path)
+    return files
+
+
+def _existing_pointer_rejected() -> bool:
+    """True when a pointer file exists but cannot be used.
+
+    Malformed, symlinked, unreadable, or naming something that is not a vault
+    directory. A missing file is not this case.
+    """
+    from scripts.config import read_persisted_vault_dir
+
+    for path in _candidate_pointer_files():
+        if not os.path.lexists(path):
+            continue
+        if read_persisted_vault_dir(path) is None:
+            return True
+    return False
 
 
 def _pointer_realpaths() -> list[Path]:
@@ -144,17 +230,23 @@ def refuse_temp_overlap_with_pointer() -> None:
     None are relative directory names: with the cwd inside the pointer vault
     their realpath is inside that vault, so they are refused.
 
-    A pointer still visible under XDG_STATE_HOME, HOME, or LOCALAPPDATA counts
-    even when BRAIN_SECURITY_STATE_DIR names a different directory.
+    A pointer still visible under XDG_STATE_HOME, HOME, LOCALAPPDATA, or
+    APPDATA counts even when BRAIN_SECURITY_STATE_DIR names a different
+    directory. A pointer file that exists but is rejected (malformed,
+    symlinked, unreadable, or not a vault directory) refuses before any
+    temp use. A missing pointer file is not that case.
     BRAIN_VAULT_DIR strictly inside a pointer (for example its notes directory)
-    is refused. BRAIN_VAULT_DIR set to the pointer vault itself (exact path,
-    trailing slash, symlink to it, or a dotted path that realpaths to it)
-    stays a declared limit: when the two realpaths are equal this function
-    does not refuse, including when TMPDIR is that same vault.
+    is refused. Comparison uses realpath on the vault variable. BRAIN_VAULT_DIR
+    set to the pointer vault itself (exact path, trailing slash, symlink to it,
+    or a dotted path that realpaths to it) stays a declared limit: when the
+    two realpaths are equal this function does not refuse, including when
+    TMPDIR is that same vault.
     """
     raw = os.environ.get("BRAIN_VAULT_DIR")
     if brain_vault_dir_refused(raw):
         return
+    if _existing_pointer_rejected():
+        _refuse_vault_guard()
     pointers = _pointer_realpaths()
     if not pointers:
         return
@@ -174,9 +266,16 @@ def refuse_temp_overlap_with_pointer() -> None:
         temp_raw = os.environ.get(key)
         if temp_raw is None or temp_raw == "":
             continue
+        # Blank tokens (space, None, null, nil, U+034F, U+3164) are relative
+        # names. Resolve them; do not skip them the way an unset variable is.
         temp = Path(temp_raw)
+        # A blank token is still a path. Overlap (equal, inside, or contains)
+        # refuses. The token check is what makes nil / U+3164 / U+034F part of
+        # the same rule as None, null, and whitespace.
+        blank_token = temp_name_is_blank_token(temp_raw)
         for pointer_r in active:
-            if temp_path_overlaps_pointer(temp, pointer_r):
+            overlap = temp_path_overlaps_pointer(temp, pointer_r)
+            if overlap or (blank_token and overlap):
                 _refuse_vault_guard()
 
 
