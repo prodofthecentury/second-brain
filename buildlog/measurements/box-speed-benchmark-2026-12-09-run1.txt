@@ -1,0 +1,28 @@
+# PROVENANCE (machine=box, NOT a laptop baseline; UNVERIFIED, author only)
+# card: buildlog/cards/H-20261209-box-retrieval-baseline.md
+# command (exact, cwd = clean detached worktree of origin/master): python scripts/speed_benchmark.py
+# origin/master sha: e2a0de64f394591fb774b0ce39f23b57242170b1
+# start_utc: 2026-12-09T06:02:13.545Z
+# end_utc: 2026-12-09T06:02:14.151Z
+# exit_code: 0
+# os: Ubuntu 24.04.5 LTS kernel 6.18.67+ x86_64
+# cpu: Intel(R) Xeon(R) Processor x 4 vCPU (cloud VM)
+# ram_total: 15Gi
+# python: Python 3.11.18 (uv 0.13.13, uv sync --locked --python 3.11)
+# vault: fresh empty dir under /tmp created by 'second-brain install' for this series; atoms in 2-atoms: 0; BRAIN_SECURITY_STATE_DIR also a fresh /tmp dir
+# ollama: not installed (doctor: "Ollama service: unavailable"); embedding model nomic-embed-text: not present
+# onnx: cross-encoder and NLI weights absent (doctor: interaction_cross_encoder / predicate_fast_nli fallbacks)
+# dataset: docs/retrieval-evaluation-proposed.json sha256 dbf9f8bcd325f2df3860c948c73c36fcbcbda6f7f495d269c52de6fc5d7c843e (computed with sha256sum; the script prints dataset_sha256 only on success)
+# ---- stdout (verbatim) ----
+{
+  "texts": 200,
+  "uncached_double_embed_ms": 1.583,
+  "uncached_vectors": 400,
+  "cache_fill_and_read_ms": 176.829,
+  "cache_hit_ms": 18.773,
+  "jobs_enqueued": 50,
+  "enqueue_ms": 27.647,
+  "jobs_claimed": 50,
+  "claim_ms": 29.36
+}
+# ---- stderr (verbatim) ----

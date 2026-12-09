@@ -1,0 +1,40 @@
+{
+  "author": "Cloud Agent (cursor/box-retrieval-baseline-660b)",
+  "area": "memory",
+  "hypothesis": "If we run python scripts/evaluate_retrieval.py 3 times and python scripts/speed_benchmark.py 3 times (no extra arguments) from a clean detached origin/master worktree (e2a0de64) on a cloud box with BRAIN_VAULT_DIR set to a fresh empty install vault under /tmp, each script's output is stable across the 3 runs (retrieval: identical exit code and output; speed: (max-min)/min <= 0.20 on cache_fill_and_read_ms, cache_hit_ms, enqueue_ms, claim_ms).",
+  "tried": {
+    "pr": "pending",
+    "sha": "e2a0de64f394591fb774b0ce39f23b57242170b1 (measured); card e407958 on cursor/box-retrieval-baseline-660b",
+    "summary": "Box-only stability capture on a fresh empty temp vault; no code, gate, harness, QUEUE or allowlist edits. Not Q-003, not a laptop baseline."
+  },
+  "measured": {
+    "command": "cd <clean detached worktree of origin/master> && uv sync --locked --python 3.11 && BRAIN_VAULT_DIR=<fresh /tmp dir> BRAIN_SECURITY_STATE_DIR=<fresh /tmp dir> second-brain install && then 3x `python scripts/evaluate_retrieval.py` and 3x `python scripts/speed_benchmark.py` in the same env (driver: /tmp/sb-measure.sh, not committed; headers in each run file record the exact command, sha, timestamps and exit code)",
+    "dataset_hash": "docs/retrieval-evaluation-proposed.json sha256 dbf9f8bcd325f2df3860c948c73c36fcbcbda6f7f495d269c52de6fc5d7c843e (second-brain-retrieval-curated-90 v3.0.0, status pending_owner_review); speed_benchmark: synthetic, NONE",
+    "machine": "box: cloud VM, Ubuntu 24.04.5 LTS, kernel 6.18.67+, Intel Xeon x 4 vCPU, 15 GiB RAM, Python 3.11.18 via uv 0.13.13; no Ollama, no ONNX weights"
+  },
+  "result": {
+    "evaluate_retrieval_exit_codes": "2, 2, 2 (n=3); stdout empty in all 3; stderr byte-identical (md5 b6e59de20e38e3fe97624462dab03fff)",
+    "evaluate_retrieval_refusal": "dataset validation failed: 143 error lines across 65 of 90 queries; 69 distinct atom files named by the dataset do not exist in the empty vault (filenames not reproduced in the run files; re-run the command to see them)",
+    "recall_at_k_mrr_ndcg": "NOT MEASURED (script refuses before scoring; needs the owner's 78-atom vault copy, a current Chroma index manifest and Ollama nomic-embed-text)",
+    "retrieval_latencies": "NOT MEASURED (same reason)",
+    "speed_cache_fill_and_read_ms": "176.829, 149.294, 194.472; median 176.829; spread 0.3026 (RED, > 0.20)",
+    "speed_cache_hit_ms": "18.773, 15.604, 18.484; median 18.484; spread 0.2031 (RED, > 0.20)",
+    "speed_enqueue_ms": "27.647, 37.528, 27.183; median 27.647; spread 0.3806 (RED, > 0.20)",
+    "speed_claim_ms": "29.36, 45.609, 24.109; median 29.36; spread 0.8918 (RED, > 0.20)",
+    "speed_uncached_double_embed_ms": "1.583, 0.932, 1.076 (not gated)",
+    "speed_invariants": "texts 200, uncached_vectors 400, jobs_enqueued 50, jobs_claimed 50 in all 3 runs"
+  },
+  "verdict": "INCONCLUSIVE",
+  "why": "Retrieval quality could not be measured at all on a fresh vault: the 90-query dataset is bound by SHA-256 to atoms in the owner's vault, which is not in the repo, so the script refuses identically every time (stable refusal, no recall/MRR/latency). Speed is red on stability: all four SQLite keys exceeded the 0.20 spread on this shared cloud VM in n=3. A preliminary unrecorded set of the same 6 runs was executed before the card was committed (disclosed in the card); committed runs were all re-run afterwards. Claim status is UNVERIFIED because only the author has run these commands; no second reader has re-run them. The speed RED is VM-specific: the Red-team's own re-run on its VM saw 3 of 4 spreads under 0.20, so n=3 on a shared cloud VM cannot say whether the timings are stable. Box numbers say nothing about the laptop.",
+  "do_not_retry_unless": "Retry the retrieval half only with a vault COPY that contains the dataset's atoms at the pinned revisions (or a committed, owner-approved fixture vault), a current index manifest, and Ollama with nomic-embed-text; on the laptop that still needs the reviewed allowlist change Q-003 waits for. Retry speed stability on a box only with a pre-registered larger n (>= 10) or a dedicated, non-shared VM.",
+  "evidence": [
+    "buildlog/cards/H-20261209-box-retrieval-baseline.md",
+    "buildlog/measurements/box-evaluate-retrieval-2026-12-09-run1.txt",
+    "buildlog/measurements/box-evaluate-retrieval-2026-12-09-run2.txt",
+    "buildlog/measurements/box-evaluate-retrieval-2026-12-09-run3.txt",
+    "buildlog/measurements/box-speed-benchmark-2026-12-09-run1.txt",
+    "buildlog/measurements/box-speed-benchmark-2026-12-09-run2.txt",
+    "buildlog/measurements/box-speed-benchmark-2026-12-09-run3.txt"
+  ],
+  "claim_status": "UNVERIFIED"
+}

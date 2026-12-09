@@ -1,0 +1,26 @@
+# PROVENANCE (machine=box, NOT a laptop baseline; UNVERIFIED, author only)
+# card: buildlog/cards/H-20261209-box-retrieval-baseline.md
+# command (exact, cwd = clean detached worktree of origin/master): python scripts/evaluate_retrieval.py
+# origin/master sha: e2a0de64f394591fb774b0ce39f23b57242170b1
+# start_utc: 2026-12-09T06:02:12.938Z
+# end_utc: 2026-12-09T06:02:13.174Z
+# exit_code: 2
+# os: Ubuntu 24.04.5 LTS kernel 6.18.67+ x86_64
+# cpu: Intel(R) Xeon(R) Processor x 4 vCPU (cloud VM)
+# ram_total: 15Gi
+# python: Python 3.11.18 (uv 0.13.13, uv sync --locked --python 3.11)
+# vault: fresh empty dir under /tmp created by 'second-brain install' for this series; atoms in 2-atoms: 0; BRAIN_SECURITY_STATE_DIR also a fresh /tmp dir
+# ollama: not installed (doctor: "Ollama service: unavailable"); embedding model nomic-embed-text: not present
+# onnx: cross-encoder and NLI weights absent (doctor: interaction_cross_encoder / predicate_fast_nli fallbacks)
+# dataset: docs/retrieval-evaluation-proposed.json sha256 dbf9f8bcd325f2df3860c948c73c36fcbcbda6f7f495d269c52de6fc5d7c843e (computed with sha256sum; the script prints dataset_sha256 only on success)
+# ---- stdout (verbatim) ----
+# ---- stderr (TRIMMED: vault atom filenames removed) ----
+Evaluation unavailable: dataset validation failed: Evaluation dataset is invalid:
+# summary of the 143 '- queries[N] ...' lines that followed:
+#   error_lines: 143
+#   queries_with_errors: 65 of 90
+#   distinct_missing_atom_files: 69
+#   error kinds: 'candidate atom does not exist' and 'expected atom does not exist inside the atom directory' only
+#   untrimmed stderr sha256: 6baa9dcd63d6dfb6c3c068f6ed819a4fb279afb10d121de4cb68a8b5d8f487b8 (identical in runs 1-3)
+# dataset: docs/retrieval-evaluation-proposed.json on master, sha256 dbf9f8bcd325f2df3860c948c73c36fcbcbda6f7f495d269c52de6fc5d7c843e
+# the trimmed text is available by re-running the exact command above on a fresh empty vault at the same sha
