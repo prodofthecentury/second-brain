@@ -13,4 +13,4 @@ A playbook is not proof. Only the ledger (and `proven-patterns.md` for reproduce
 | Playbook | Problem | Ledger | Outcome |
 |---|---|---|---|
 | [agent-without-connector.md](agent-without-connector.md) | Working autonomously with a local agent that has no connector or API (Antigravity) | L-0025 | PENDING, UNVERIFIED |
-| [step1-num-ctx-chat-v2.md](step1-num-ctx-chat-v2.md) | Step 1 leftover num_ctx on default chat paths; hardware probe failure logged instead of silent | L-0076 (may renumber) | INCONCLUSIVE, UNVERIFIED |
+| [step1-num-ctx-chat-v2.md](step1-num-ctx-chat-v2.md) | Step 1 leftover num_ctx on default chat paths; hardware probe failure logged instead of silent | L-0077 (may renumber) | INCONCLUSIVE, UNVERIFIED |

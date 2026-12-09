@@ -14,7 +14,7 @@ Status: UNVERIFIED / PENDING. Not proven until the Overseer reviews it and a dif
   - `uv run --frozen python buildlog/measurements/step1-num-ctx-chat-v2-probe-cache-mutants.py`: 7/7 mutants caught, and the unmutated code passes before and after the file is restored. With `use_cache=False` the probe runs 5 times in 5 calls instead of once. With the failure caching removed, a failing probe is tried 5 times in 5 calls instead of once.
 - Fail-first: `buildlog/measurements/step1-num-ctx-chat-v2-failfirst.txt` (tests-only commit `4b3a316`, 2 failures and 5 errors) for the original tests. The round-1 tests are shown to bite by the mutants above, as the Risk Gate asked: the cache test pins behaviour that already existed, so it could not fail first.
 - NOT MEASURED: laptop latency and memory for the larger num_ctx (8192 instead of 4096 when the laptop has at least 12 GiB RAM with 5 GiB free, or when the model is a compact I-quant; 16384 at 28 GiB RAM or more). This needs the owner's Windows laptop. The Measurer bot, or a laptop runner working from a reviewed queue item, can measure it.
-- Claim status: UNVERIFIED (author only). Ledger: L-0076 (INCONCLUSIVE; renumbered from L-0075 after #92 took L-0075 on master). The id may be renumbered again if another ledger PR lands first.
+- Claim status: UNVERIFIED (author only). Ledger: L-0077 (INCONCLUSIVE; renumbered from L-0076 after #112 took L-0076 on master `9177951`, and before that from L-0075 after #92 took L-0075). The id may be renumbered again if another ledger PR lands first.
 
 ## Problem
 
