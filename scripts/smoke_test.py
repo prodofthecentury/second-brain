@@ -21,6 +21,25 @@ if __name__ == "__main__" and not __package__:
     _sb_runpy.run_module("scripts." + _sb_Path(__file__).stem, run_name="__main__")
     raise SystemExit(0)
 
+import os as _sb_plain_os
+import sys as _sb_plain_sys
+
+
+def plain_default_would_write_pointer_vault(env=None) -> bool:
+    """True when this is a plain default run with no BRAIN_VAULT_DIR.
+
+    That run binds the vault the pointer names. Later checks then create
+    .sidecar/, vector-rebuild.lock and embed-cache there. A non-blank
+    BRAIN_VAULT_DIR is a different run and is not this refusal.
+    """
+    source = _sb_plain_os.environ if env is None else env
+    return not (source.get("BRAIN_VAULT_DIR") or "").strip()
+
+
+if __name__ == "__main__" and plain_default_would_write_pointer_vault():
+    _sb_plain_sys.stderr.write("VAULT_GUARD: refused plain-default-no-env\n")
+    raise SystemExit(2)
+
 """
 Lightweight project smoke checks.
 
