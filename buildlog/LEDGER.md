@@ -71,6 +71,7 @@
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
 | L-0068 | 2026-12-03 | reasoning | INCONCLUSIVE | One pinned pr-tier run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 in a clean detached origin/master worktree <tmp> produces items.jsonl (expected 336 records across math/multihop/code/logic x plain/deep/tools_only) and run.json whose per-suite-by-runner tally sums cleanly to run.json's accuracy.accuracy. |
 | L-0069 | 2026-12-03 | process | INCONCLUSIVE | If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged. |
+| L-0070 | 2026-12-09 | laptop | INCONCLUSIVE | If streaming_chat default_stream_fn/default_json_fn merge recommended_ollama_runtime_options into Ollama options, then default chat calls include hardware-scaled num_ctx/num_thread while keep_alive stays on ollama_keep_alive() and temperature/num_predict overrides still win. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -770,3 +771,13 @@
 - Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change appends allowlist prose and command text. It does not run the bench, so it does not show that the pin explains that exit. Numbers are UNVERIFIED.
 - Do not retry unless: Do not edit allowlist lines 1-69 in place. Those lines stay byte-identical to master 9b8442bed940cc7a78937d66702d8e42f4180824. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
 - Evidence: buildlog/cards/H-20261203-reason-bench-venv-pin.md; buildlog/loop-allowlist.txt; buildlog/QUEUE.md
+
+## L-0070 [INCONCLUSIVE] laptop: If streaming_chat default_stream_fn/default_json_fn merge recommended_ollama_runtime_options into Ollama options, then default chat calls include hardware-scaled num_ctx/num_thread while keep_alive stays on ollama_keep_alive() and temperature/num_predict overrides still win.
+
+- Date: 2026-12-09T03:46+00:00. Author: Cursor cloud helper (parallel, owner-requested). Claim status: UNVERIFIED.
+- Tried: pr: pending; sha: 576fbbdb0283c65df158f6ff3ec6f258240fb4e9; summary: Wire recommended_ollama_runtime_options into streaming_chat defaults; add StreamingChatRuntimeOptionsTests (must-fire + must-not-fire neighbour).
+- Measured: command: uv run --frozen python -u -m unittest scripts.speed_restore_tests.StreamingChatRuntimeOptionsTests scripts.speed_restore_tests.OllamaEndpointTests -v; dataset_hash: NONE: unit tests (no suite); machine: box
+- Result: OllamaEndpointTests: 2/2 ok; StreamingChatRuntimeOptionsTests: 2/2 ok; keep_alive_default: 30m; recommended_num_ctx_on_box: 4096
+- Why: Unit tests pass on this sha (UNVERIFIED until a different bot re-runs). PLAN Step 1 leftover names keep_alive/num_ctx/counters (D3/D8/D9); redesign review text is not in the repo. This PR only covers num_ctx on the default chat path. keep_alive was already wired. Counters (D9) remain open. Does not finish Step 1 exit (Windows fault-injection Red-team reproduction of L-0024 still pending).
+- Do not retry unless: Retry num_ctx wiring only if a default chat Ollama call still omits num_ctx after this merges, or if the Overseer rules that D8 meant a different surface (e.g. reason_bench RawChatClient, which must not merge hardware options for comparability).
+- Evidence: buildlog/cards/H-20261209-step1-num-ctx-chat.md; buildlog/measurements/step1-num-ctx-chat-576fbbd.txt; scripts/streaming_chat.py; scripts/speed_restore_tests.py
