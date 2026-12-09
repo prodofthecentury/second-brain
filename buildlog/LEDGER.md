@@ -71,6 +71,7 @@
 | L-0067 | 2026-12-03 | reasoning | INCONCLUSIVE | One run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 on the harness temporary vault inside a clean detached checkout of origin/master (<tmp>) ends with exit code 0 and hard_failure_count=0, with command wall-clock recorded (not gated). |
 | L-0068 | 2026-12-03 | reasoning | INCONCLUSIVE | One pinned pr-tier run of python -m scripts.reason_bench run --tier pr --models hermes3:3b --base-url http://localhost:11434 in a clean detached origin/master worktree <tmp> produces items.jsonl (expected 336 records across math/multihop/code/logic x plain/deep/tools_only) and run.json whose per-suite-by-runner tally sums cleanly to run.json's accuracy.accuracy. |
 | L-0069 | 2026-12-03 | process | INCONCLUSIVE | If the line-57 reason-bench command is pinned to the main checkout .venv python by an append-only allowlist block, a later laptop run uses that interpreter, and every other allowlisted command is unchanged. |
+| L-0070 | 2026-12-09 | packs | INCONCLUSIVE | If we add a stdlib fail-closed offline validator for knowledge-packs/sources.json with generated family tests and register the suite in both test_all.SUITES and system_safety_tests.expected_suites, then invalid manifests are refused before any download and the dual-registration contract holds on master for this suite. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -770,3 +771,13 @@
 - Why: Q-022 exited 1 after 77 minutes under the default PATH python and the traceback was not kept. This change appends allowlist prose and command text. It does not run the bench, so it does not show that the pin explains that exit. Numbers are UNVERIFIED.
 - Do not retry unless: Do not edit allowlist lines 1-69 in place. Those lines stay byte-identical to master 9b8442bed940cc7a78937d66702d8e42f4180824. Do not re-run the pr-tier bench from this prose; L-0066 and L-0067 still govern a re-run.
 - Evidence: buildlog/cards/H-20261203-reason-bench-venv-pin.md; buildlog/loop-allowlist.txt; buildlog/QUEUE.md
+
+## L-0070 [INCONCLUSIVE] packs: If we add a stdlib fail-closed offline validator for knowledge-packs/sources.json with generated family tests and register the suite in both test_all.SUITES and system_safety_tests.expected_suites, then invalid manifests are refused before any download and the dual-registration contract holds on master for this suite.
+
+- Date: 2026-12-09T03:45+00:00. Author: Cursor cloud agent (knowledge-packs pilot helper). Claim status: UNVERIFIED.
+- Tried: pr: not yet opened (branch cursor/packs-manifest-schema-660b); sha: c4a7fb79cd565eedd7b4e8b4603ff814020c0af3; summary: Card + knowledge_pack_manifest.py/tests, test_all suite row, expected_suites dual-update; no edits to packs/pilot-*.
+- Measured: command: python3 -m unittest scripts.knowledge_pack_manifest_tests; python3 scripts/test_all.py --only knowledge_pack_manifest_tests; python3 -m unittest scripts.system_safety_tests.ProductionPackagingAndGateTests.test_doctor_and_test_all_orchestrator_contracts; dataset_hash: NONE: offline fixtures only; PR58 sources.json checked read-only from origin/packs/pilot-manifest (0 errors, not committed); machine: box
+- Result: orchestrator_contract: OK (knowledge_pack_manifest_tests in expected_suites); pr58_sources_json_compat: 0 schema errors (read-only); pr59_ci_gap: NOT FIXED on their branch (would rewrite packs/pilot-importer); documented; suite_only: 1/1 PASS; unit_tests: 4/4 OK
+- Why: Gates G-A–G-D passed on this box for the schema validator slice, but numbers are the author's own (UNVERIFIED) and PLAN Step 9 exit gates plus open pilot PRs #58/#59 remain unmerged with separate blockers (ledger id collision, expected_suites gap, dirty stack).
+- Do not retry unless: Not a retryable experiment for this slice. Next: a different bot re-runs the three commands at this sha; #59 authors rebase onto master, take next ledger id (L-0070+), and add knowledge_pack_importer_tests to expected_suites.
+- Evidence: buildlog/cards/H-20261209-knowledge-pack-manifest-schema.md; buildlog/measurements/knowledge-pack-manifest-schema-2026-12-09.txt; https://github.com/prodofthecentury/second-brain/pull/58; https://github.com/prodofthecentury/second-brain/pull/59
