@@ -30,29 +30,41 @@ from pathlib import Path
 _VAULT_GUARD_STDERR = "VAULT_GUARD: refused\n"
 
 
-def brain_vault_dir_refused(raw: str | None) -> bool:
-    """Unset, Unicode-blank (whitespace or category Cf), or the literal None.
+# U+034F COMBINING GRAPHEME JOINER is category Mn, so a Cf/whitespace strip
+# leaves it in place. It is ignored for the sentinel check, same as None.
+_SENTINEL_IGNORABLE = "\u034f"
+_SENTINEL_RESIDUES = frozenset({"none", "null"})
 
-    Residue is the value with Unicode whitespace and Cf characters removed.
-    Empty residue refuses. Residue that is exactly the four characters None
-    refuses, including when those characters are wrapped in whitespace or Cf.
+
+def brain_vault_dir_refused(raw: str | None) -> bool:
+    """Unset, blank, or a none/null sentinel.
+
+    Residue drops Unicode whitespace, category Cf, and U+034F. Empty residue
+    refuses. Residue that casefolds to none or null refuses: the literal None,
+    none, NONE, null, NULL, and those tokens with U+034F mixed in.
     """
     if raw is None:
         return True
     residue = "".join(
         ch
         for ch in raw
-        if not (ch.isspace() or unicodedata.category(ch) == "Cf")
+        if not (ch.isspace() or unicodedata.category(ch) == "Cf" or ch == _SENTINEL_IGNORABLE)
     )
-    return residue == "" or residue == "None"
+    if residue == "":
+        return True
+    return residue.casefold() in _SENTINEL_RESIDUES
+
+
+def _refuse_vault_guard() -> None:
+    sys.stderr.write(_VAULT_GUARD_STDERR)
+    sys.stderr.flush()
+    raise SystemExit(2)
 
 
 def refuse_plain_default_vault_dir() -> None:
-    """Exit 2 when BRAIN_VAULT_DIR is unset, blank, Cf-only, or literal None."""
+    """Exit 2 when BRAIN_VAULT_DIR is unset, blank, or a none/null sentinel."""
     if brain_vault_dir_refused(os.environ.get("BRAIN_VAULT_DIR")):
-        sys.stderr.write(_VAULT_GUARD_STDERR)
-        sys.stderr.flush()
-        raise SystemExit(2)
+        _refuse_vault_guard()
 
 
 def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
@@ -78,40 +90,94 @@ def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
         return False
 
 
+def _default_pointer_files() -> list[Path]:
+    """vault-path.txt locations that stay visible when the security dir is redirected.
+
+    BRAIN_SECURITY_STATE_DIR can name an isolated directory. The pointer can
+    still sit under XDG_STATE_HOME, HOME, or LOCALAPPDATA.
+    """
+    files: list[Path] = []
+    xdg = (os.environ.get("XDG_STATE_HOME") or "").strip()
+    if xdg:
+        files.append(Path(xdg).expanduser() / "SecondBrain" / "security" / "vault-path.txt")
+    home = (os.environ.get("HOME") or os.environ.get("USERPROFILE") or "").strip()
+    if home:
+        files.append(
+            Path(home).expanduser() / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt"
+        )
+    local = (os.environ.get("LOCALAPPDATA") or "").strip()
+    if local:
+        files.append(Path(local).expanduser() / "SecondBrain" / "security" / "vault-path.txt")
+    elif os.name == "nt" and home:
+        files.append(
+            Path(home).expanduser() / "AppData" / "Local" / "SecondBrain" / "security" / "vault-path.txt"
+        )
+    return files
+
+
+def _pointer_realpaths() -> list[Path]:
+    from scripts.config import read_persisted_vault_dir
+
+    found: list[Path] = []
+    seen: set[Path] = set()
+
+    def add(value: str | None) -> None:
+        if not value:
+            return
+        resolved = Path(value).resolve()
+        if resolved in seen:
+            return
+        seen.add(resolved)
+        found.append(resolved)
+
+    add(read_persisted_vault_dir())
+    for path in _default_pointer_files():
+        add(read_persisted_vault_dir(path))
+    return found
+
+
 def refuse_temp_overlap_with_pointer() -> None:
-    """Refuse TMPDIR, TEMP, or TMP that realpaths onto the pointer vault.
+    """Refuse a vault dir inside the pointer, or a temp dir that realpaths onto it.
 
     Skip only an unset or empty temp variable. Any other value is resolved
     (symlinks and dotted paths included). Whitespace and the four characters
     None are relative directory names: with the cwd inside the pointer vault
-    their realpath is inside that vault, so they are refused. They are not
-    treated as blank the way BRAIN_VAULT_DIR is.
+    their realpath is inside that vault, so they are refused.
 
-    BRAIN_VAULT_DIR pointing at a copy does not bypass this. BRAIN_VAULT_DIR
-    set to the live vault itself (exact path, trailing slash, symlink to it,
-    or a dotted path that realpaths to it) stays a declared limit: when the
-    two realpaths are equal this function does not refuse.
+    A pointer still visible under XDG_STATE_HOME, HOME, or LOCALAPPDATA counts
+    even when BRAIN_SECURITY_STATE_DIR names a different directory.
+    BRAIN_VAULT_DIR strictly inside a pointer (for example its notes directory)
+    is refused. BRAIN_VAULT_DIR set to the pointer vault itself (exact path,
+    trailing slash, symlink to it, or a dotted path that realpaths to it)
+    stays a declared limit: when the two realpaths are equal this function
+    does not refuse, including when TMPDIR is that same vault.
     """
     raw = os.environ.get("BRAIN_VAULT_DIR")
     if brain_vault_dir_refused(raw):
         return
-    from scripts.config import read_persisted_vault_dir
-
-    pointer = read_persisted_vault_dir()
-    if not pointer:
+    pointers = _pointer_realpaths()
+    if not pointers:
         return
-    pointer_r = Path(pointer).resolve()
     vault_r = Path(str(raw)).expanduser().resolve()
-    if pointer_r == vault_r:
+    for pointer_r in pointers:
+        if vault_r == pointer_r:
+            continue
+        try:
+            vault_r.relative_to(pointer_r)
+        except ValueError:
+            continue
+        _refuse_vault_guard()
+    active = [pointer_r for pointer_r in pointers if pointer_r != vault_r]
+    if not active:
         return
     for key in ("TMPDIR", "TEMP", "TMP"):
         temp_raw = os.environ.get(key)
         if temp_raw is None or temp_raw == "":
             continue
-        if temp_path_overlaps_pointer(Path(temp_raw), pointer_r):
-            sys.stderr.write(_VAULT_GUARD_STDERR)
-            sys.stderr.flush()
-            raise SystemExit(2)
+        temp = Path(temp_raw)
+        for pointer_r in active:
+            if temp_path_overlaps_pointer(temp, pointer_r):
+                _refuse_vault_guard()
 
 
 # Script entry: before any scripts.config import. Importing this module does
