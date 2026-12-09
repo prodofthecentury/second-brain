@@ -139,13 +139,15 @@ def _link(dest: Path, name: str, shell: list[str]) -> None:
         dest.chmod(dest.stat().st_mode | stat.S_IEXEC)
 
 
-def _argv(shell, script, home, tmp, archive, bindir, asset, log):
+def _argv(shell, script, home, tmp, archive, bindir, asset, log, inherit=True):
     exe = Path(shell[0]).name.lower()
     if os.name == "nt" and exe.startswith("bash"):
+        # Git bash keeps sha256sum on its own PATH. A closed PATH is what hides it.
+        extra = ':$PATH' if inherit else ''
         return [shell[0], "--noprofile", "--norc", "-c",
                 'export HOME="$(cygpath -u "$1")"; export TMPDIR="$(cygpath -u "$2")"; '
                 'export UV_FAKE_ARCHIVE="$(cygpath -u "$3")"; export UV_ASSET="$4"; '
-                'export UV_INVOCATION_LOG="$(cygpath -u "$5")"; export PATH="$(cygpath -u "$6"):$PATH"; '
+                'export UV_INVOCATION_LOG="$(cygpath -u "$5")"; export PATH="$(cygpath -u "$6")' + extra + '"; '
                 'exec bash --noprofile --norc "$7"',
                 "uv", str(home), str(tmp), str(archive), asset, str(log), str(bindir), str(script)]
     if exe.startswith("pwsh") or exe.startswith("powershell"):
@@ -204,7 +206,7 @@ def run_case(body, asset, archive, *, hashers, rewrite, fixture, mode, plant, sh
         env = os.environ.copy()
         env.update(HOME=str(home), TMPDIR=str(tmp), UV_FAKE_ARCHIVE=str(archive), UV_ASSET=asset,
                    UV_INVOCATION_LOG=str(log), PATH=path)
-        proc = subprocess.run(_argv(shell, script, home, tmp, archive, bindir, asset, log), cwd=work, env=env,
+        proc = subprocess.run(_argv(shell, script, home, tmp, archive, bindir, asset, log, hashers == "system"), cwd=work, env=env,
                               capture_output=True, text=True, timeout=30, check=False)
         invoked = [ln for ln in log.read_text(encoding="utf-8").splitlines() if ln]
         hits = sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file() and p.name in UV_NAMES)
