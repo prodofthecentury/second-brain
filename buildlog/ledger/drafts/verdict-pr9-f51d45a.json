@@ -1,33 +1,38 @@
 {
   "author": "Brain Ledger Keeper draft (records the Brain Overseer's verdict as relayed by gork; drafted by Cloud Agent cursor/record-verdicts-9-10-11-660b)",
   "area": "reasoning",
-  "hypothesis": "PR #9 ('Make deep reasoning the default') at f51d45a is ready to merge per the Overseer, with its fb57089 harness numbers valid only for a non-adversarial engine.",
+  "hypothesis": "PR #9 ('Make deep reasoning the default') is ready to merge per the Overseer at f51d45a, and at its merged head 3d11c555 on condition of CI 12/12 plus a Red-team GO, with its fb57089 harness numbers valid only for a non-adversarial engine.",
   "tried": {
     "pr": "https://github.com/prodofthecentury/second-brain/pull/9",
     "sha": "f51d45ae0ff264670568e91434a5d1e053c1ee97",
-    "summary": "Overseer verdict WORKED at f51d45a ('ci: record the pull request head in the harness artifact', committed 2026-12-02T07:39:10Z), 2 Dec 2026, relayed by gork from off-repo review notes. Caveat relayed with it: the fb57089 harness numbers are valid only for a non-adversarial engine (L-0012 risk)."
+    "merged_head_sha": "3d11c5557024e38b129435c5f2deccb1cc3a9f5c",
+    "summary": "Overseer verdict WORKED at f51d45a ('ci: record the pull request head in the harness artifact', committed 2026-12-02T07:39:10Z), 2 Dec 2026, re-run by the Overseer (review file /workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md). Overseer ruling at the merged head 3d11c555: WORKED, conditional on CI 12/12 plus a Red-team GO. Both relayed by gork. Caveat relayed with it: the fb57089 harness numbers are valid only for a non-adversarial engine (L-0012 risk)."
   },
   "measured": {
-    "command": "Overseer review commands: in gork's off-repo review notes, not in the repo. Sha facts in this entry: gh pr view 9 --json headRefOid,mergeCommit,mergedAt,commits; git merge-base --is-ancestor f51d45a 3d11c555; git diff --stat f51d45a 3d11c555; git diff --shortstat for f51d45a..2fdec1f1, 2fdec1f1..17373287, 17373287..22b5fac6, 22b5fac6..3d11c555; git diff --stat f51d45a 3d11c555 -- scripts/reason_engine.py scripts/symbolic_sandbox.py; git diff --stat 3d11c555 dc06eb06",
+    "command": "Overseer re-run: commands as listed in /workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md (gork's workspace; not readable by the drafting author). Sha and CI facts in this entry: gh pr view 9 --json headRefOid,mergeCommit,mergedAt,commits; git merge-base --is-ancestor f51d45a 3d11c555; git diff --stat f51d45a 3d11c555; git diff --shortstat for f51d45a..2fdec1f1, 2fdec1f1..17373287, 17373287..22b5fac6, 22b5fac6..3d11c555; git diff --stat f51d45a 3d11c555 -- scripts/reason_engine.py scripts/symbolic_sandbox.py; git diff --stat 3d11c555 dc06eb06; gh api repos/prodofthecentury/second-brain/commits/3d11c5557024e38b129435c5f2deccb1cc3a9f5c/check-runs",
     "dataset_hash": "fb57089 harness (frozen suites as in L-0007); exact suite hash not relayed",
-    "machine": "Overseer review machine per off-repo notes (not seen); sha facts on cloud Linux box, 9 Dec 2026"
+    "machine": "Overseer review machine (per the review file); sha and CI facts on cloud Linux box, 9 Dec 2026"
   },
   "result": {
-    "verdict_sha_vs_merged_head": "Differ. Verdict sha f51d45ae0ff264670568e91434a5d1e053c1ee97; PR head at merge 3d11c5557024e38b129435c5f2deccb1cc3a9f5c. f51d45a is an ancestor of 3d11c555.",
+    "verdict_sha_vs_merged_head": "Differ. Reviewed sha f51d45ae0ff264670568e91434a5d1e053c1ee97; PR head at merge 3d11c5557024e38b129435c5f2deccb1cc3a9f5c. f51d45a is an ancestor of 3d11c555.",
+    "ruling_at_merged_head": "WORKED at 3d11c555, conditional on CI 12/12 plus a Red-team GO (relayed by gork). CI part shown: GitHub check-runs on 3d11c555 are 12/12 success (runs 46903073774 and 46903073706). Red-team GO part NOT shown: no Red-team GO for 3d11c555 is in the repo or the PR record visible to the drafting author. Until a second reader shows that GO, this condition is not known to be met.",
     "merged_as": "Merge commit dc06eb0664df52e2321367ececd6480be937405f (parents 9b9dd6a master and 3d11c555), mergedAt 2026-12-02T14:56:40Z = 3:56 AM NZDT 3 Dec. dc06eb06's tree differs from 3d11c555 only by buildlog/QUEUE.md +17 from the master side.",
     "changes_between_verdict_and_merged_head": "git diff --stat f51d45a 3d11c555: 316 files, +22149/-38, in four first-parent steps: 2fdec1f1 squash of PR #10 (285 files, +18689/-18); 17373287 merge of PR #22 (.github/workflows/ci.yml +15); 22b5fac6 merge of PR #26 (5 files, +175/-1; its own WORKED is L-0051 at 08badffc); 3d11c555 merge-up of master ebc09022 (34 files, +3292/-41: AGENTS.md, tools/measure_laptop.py, scripts/measure_laptop_guard_tests.py, scripts/system_safety_tests.py, scripts/test_all.py, 29 buildlog files). scripts/reason_engine.py and scripts/symbolic_sandbox.py are unchanged between f51d45a and 3d11c555.",
     "caveat": "fb57089 harness numbers are valid only for a non-adversarial engine (L-0012: same-OS-user isolation is cheatable). PLAN Step 2 says no later large engine change should be gated on that harness until Step 4 isolation lands.",
-    "overseer_checks": "Not visible in the repo. Relayed only as WORKED with the caveat; no numbers relayed. L-0007 holds the earlier 80d3172 numbers (0 HARD, 132/160 both modes)."
+    "overseer_checks": "In the review file named above; no numbers were relayed with the verdict. L-0007 holds the earlier 80d3172 numbers (0 HARD, 132/160 both modes)."
   },
   "verdict": "WORKED",
-  "why": "Recorded as relayed: the Overseer ruled WORKED at f51d45a with the L-0012 caveat. The merged head 3d11c555 is a later descendant; this entry records that gap as a fact and does not change the verdict or say whether the later commits were reviewed. claim_status is UNVERIFIED (Red-team Risk Gate on PR #102): no Overseer or Measurer re-run is visible in the repo; this drafting author has not seen the review notes and re-ran only the git sha checks above. buildlog.py add rejects WORKED with UNVERIFIED, so this draft cannot be appended as written; see the drafts README.",
-  "do_not_retry_unless": "Not a retryable experiment. This verdict covers f51d45a only; a new commit needs a new verdict. Supersede if gork's review notes, once read by a second reader, show a different sha, date, caveat or verdict, or show a separate ruling on 3d11c555.",
+  "why": "The Overseer re-ran the review and ruled WORKED at f51d45a with the L-0012 caveat, and WORKED at the merged head 3d11c555 on condition of CI 12/12 plus a Red-team GO (relayed by gork). The CI half of that condition is shown above; the Red-team GO half is not shown. claim_status REPRODUCED rests on the Overseer re-run, as in L-0042/L-0051. The drafting author cannot read the review file and re-ran only the git and check-run queries above.",
+  "do_not_retry_unless": "Not a retryable experiment. The unconditional verdict covers f51d45a; the 3d11c555 ruling holds only with a Red-team GO for 3d11c555 shown. A new commit needs a new verdict. Supersede if the review file, once read by a second reader, shows a different sha, date, caveat, condition or verdict, or if a Red-team STOP on 3d11c555 is found.",
   "evidence": [
-    "gork's off-repo Overseer review notes for PR #9 (not in repo; relayed by the owner; not seen by the drafting author)",
+    "/workspace/second-brain-specs/pr11-ab0e650-and-pr9-f51d45a-review.md (gork's workspace, relayed by gork; the drafting author cannot read it)",
     "https://github.com/prodofthecentury/second-brain/pull/9",
     "merge commit dc06eb0664df52e2321367ececd6480be937405f (git)",
+    "https://github.com/prodofthecentury/second-brain/actions/runs/46903073774",
+    "https://github.com/prodofthecentury/second-brain/actions/runs/46903073706",
     "L-0007, L-0012, L-0051",
-    "buildlog/cards/H-20261209-record-verdicts-9-10-11.md"
+    "buildlog/cards/H-20261209-record-verdicts-9-10-11.md",
+    "buildlog/cards/H-20261209-record-verdicts-9-10-11-round2-note.md"
   ],
-  "claim_status": "UNVERIFIED"
+  "claim_status": "REPRODUCED"
 }
