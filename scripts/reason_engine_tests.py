@@ -1516,6 +1516,41 @@ class DeepRetrieveClaimFamilyTests(unittest.TestCase):
         self.assertLess(min(claim_starts), 800)
         self.assertGreater(max(claim_starts), 1600)
 
+    def _run_citation_family(self) -> None:
+        from scripts.reason_engine import _CITATION_MARKER_RE
+        from scripts.streaming_chat import CITATION_RE
+
+        self.assertEqual(_CITATION_MARKER_RE.pattern, CITATION_RE.pattern)
+        for index, subject in enumerate(_FAMILY_SUBJECTS):
+            value = 410 + 23 * index
+            rows = [{"atom_id": "a.md", "claim": f"The {subject} runs at {value} units.", "evidence": ""}]
+            for letter in "VNP":
+                for label in (1, 2, 7, 12):
+                    marker = f"[{letter}{label}]"
+                    for answer in (f"It runs at {value} units {marker}.", f"{marker} It runs at {value} units.", f"It runs {marker} at {value} units."):
+                        with self.subTest(answer=answer):
+                            self.assertEqual(unsupported_numbers(answer, rows), [])
+                    with self.subTest(neighbour="unsupported number next to a marker", marker=marker):
+                        self.assertEqual(unsupported_numbers(f"It runs at {value + 1} units {marker}.", rows), [str(value + 1)])
+            for near in ("V1", "[1]", "[X1]", "[v1]", "[V1.5]", "[L1]", "[V 1]", "(V1)"):
+                with self.subTest(neighbour=near):
+                    self.assertNotEqual(unsupported_numbers(f"It runs at {value} units {near}.", rows), [])
+            self.assertEqual(unsupported_numbers(f"It runs at {value + 1} units [V1].", []), [])
+
+            cited = reason(f"How fast does the {subject} run?", retriever=lambda _q, rows=rows: rows, model_fn=lambda _p, v=value: f"It runs at {v} units [V1].")
+            self.assertEqual(cited["answer_source"], "model")
+            self.assertFalse(cited["verified"])
+            wrong = reason(f"How fast does the {subject} run?", retriever=lambda _q, rows=rows: rows, model_fn=lambda _p, v=value: f"It runs at {v + 1} units [V1].")
+            self.assertEqual(wrong["answer_source"], "abstain")
+            self.assertFalse(wrong["verified"])
+
+    def test_citation_markers_are_not_answer_numbers_with_sympy(self) -> None:
+        self._run_citation_family()
+
+    def test_citation_markers_are_not_answer_numbers_without_sympy(self) -> None:
+        with _sympy_blocked():
+            self._run_citation_family()
+
     def test_claim_reaches_the_prompt_with_sympy(self) -> None:
         self._run_family()
 
