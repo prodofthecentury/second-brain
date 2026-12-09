@@ -1,36 +1,73 @@
-# reason_bench crash hardening [UNVERIFIED]
-# measured on 5ea24aa1dcd702089d1c4aed2f43fb96228cf2c3
-# machine: box. dataset: NONE (generated fakes, not the 160-item suite)
+# reason_bench crash hardening v3 [UNVERIFIED]
+# measured on 7aea322de6befbddd998dd4c413272e47ee68d39 (code commit; this file is committed after it and changes no code)
+# machine: box (Linux, Python 3.12, uv 0.13.13, bubblewrap 0.9.0). dataset: NONE (generated fakes, not the 160-item suite)
 
 $ uv run --frozen --no-dev python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v
 test_clean_run_still_exits_0 (scripts.reason_bench_tests.LiveCrashHardeningTests.test_clean_run_still_exits_0) ... ok
 test_digest_failure_keeps_items_before_finished_run (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_failure_keeps_items_before_finished_run) ... ok
 test_digest_mismatch_keeps_the_old_modelclienterror_message (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_mismatch_keeps_the_old_modelclienterror_message) ... ok
 test_digest_transport_and_runtime_errors_exit_2_and_keep_items (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_transport_and_runtime_errors_exit_2_and_keep_items) ... ok
+test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) ... ok
+test_new_out_path_still_runs (scripts.reason_bench_tests.LiveCrashHardeningTests.test_new_out_path_still_runs) ... ok
+test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) ... ok
+test_out_filled_during_the_run_is_not_mixed (scripts.reason_bench_tests.LiveCrashHardeningTests.test_out_filled_during_the_run_is_not_mixed) ... ok
 test_reopen_works_for_a_second_hang (scripts.reason_bench_tests.LiveCrashHardeningTests.test_reopen_works_for_a_second_hang) ... ok
 test_watchdog_hang_leaves_a_live_client_for_the_next_item (scripts.reason_bench_tests.LiveCrashHardeningTests.test_watchdog_hang_leaves_a_live_client_for_the_next_item) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 3.749s
+Ran 10 tests in 2.767s
 
 OK
 EXIT:0
 
-$ uv pip uninstall --python .venv/bin/python sympy && uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v
-Uninstalled 1 package in 16ms
+$ uv run --frozen python -m unittest scripts.reason_bench_tests
+....fatal: path 'scripts/reason_engine.py' exists on disk, but not in '021eb5dcb201eb05882f9b1004385836e8054e8b'
+.fatal: path 'scripts/reason_engine.py' exists on disk, but not in '8f69f503891df7f2c997ffcfe70a7d82c7522f09'
+...integrity failure manifest_ok manifest natural is fatal and cannot be recorded in a fingerprint
+integrity failure tool_crash tools-0001 natural is fatal and cannot be recorded in a fingerprint
+.......................................
+----------------------------------------------------------------------
+Ran 47 tests in 30.226s
+
+OK
+EXIT:0
+
+$ uv run --frozen python -m scripts.reason_bench validate
+validate_ok
+EXIT:0
+
+$ uv pip uninstall --python .venv/bin/python sympy
  - sympy==1.14.0
+
+$ uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v
 test_clean_run_still_exits_0 (scripts.reason_bench_tests.LiveCrashHardeningTests.test_clean_run_still_exits_0) ... ok
 test_digest_failure_keeps_items_before_finished_run (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_failure_keeps_items_before_finished_run) ... ok
 test_digest_mismatch_keeps_the_old_modelclienterror_message (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_mismatch_keeps_the_old_modelclienterror_message) ... ok
 test_digest_transport_and_runtime_errors_exit_2_and_keep_items (scripts.reason_bench_tests.LiveCrashHardeningTests.test_digest_transport_and_runtime_errors_exit_2_and_keep_items) ... ok
+test_multiline_exception_text_cannot_forge_summary_lines (scripts.reason_bench_tests.LiveCrashHardeningTests.test_multiline_exception_text_cannot_forge_summary_lines) ... ok
+test_new_out_path_still_runs (scripts.reason_bench_tests.LiveCrashHardeningTests.test_new_out_path_still_runs) ... ok
+test_non_empty_out_is_refused_before_any_model_call (scripts.reason_bench_tests.LiveCrashHardeningTests.test_non_empty_out_is_refused_before_any_model_call) ... ok
+test_out_filled_during_the_run_is_not_mixed (scripts.reason_bench_tests.LiveCrashHardeningTests.test_out_filled_during_the_run_is_not_mixed) ... ok
 test_reopen_works_for_a_second_hang (scripts.reason_bench_tests.LiveCrashHardeningTests.test_reopen_works_for_a_second_hang) ... ok
 test_watchdog_hang_leaves_a_live_client_for_the_next_item (scripts.reason_bench_tests.LiveCrashHardeningTests.test_watchdog_hang_leaves_a_live_client_for_the_next_item) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 2.396s
+Ran 10 tests in 2.703s
 
 OK
 EXIT:0
-Resolved 2 packages in 1ms
-Installed 1 package in 14ms
+
+$ uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests
+....fatal: path 'scripts/reason_engine.py' exists on disk, but not in 'a07aff9d2201f47287e02ef39f6828ea385ed263'
+.fatal: path 'scripts/reason_engine.py' exists on disk, but not in '7667297d8a2aab7b534a75bd2328b7b81ab94cae'
+...integrity failure manifest_ok manifest natural is fatal and cannot be recorded in a fingerprint
+integrity failure tool_crash tools-0001 natural is fatal and cannot be recorded in a fingerprint
+.......................................
+----------------------------------------------------------------------
+Ran 47 tests in 30.207s
+
+OK
+EXIT:0
+
+$ uv sync --frozen --extra math --python 3.12
  + sympy==1.14.0
