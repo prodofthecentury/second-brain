@@ -138,6 +138,15 @@ class SmokeVaultGuardTests(unittest.TestCase):
         roots = accepted_temp_roots(self.checkout)
         self.assertFalse(any(same_path(r, self.home) for r in roots))
 
+        # GHA shape: RUNNER_TEMP lives under $HOME (must-not-fire neighbour).
+        under_home = self.home / "work" / "_temp"
+        ci_copy = under_home / "sb-ci-vault"
+        ci_copy.mkdir(parents=True)
+        os.environ["RUNNER_TEMP"] = str(under_home)
+        os.environ.pop("TMPDIR", None)
+        self.assertTrue(any(same_path(r, under_home) for r in accepted_temp_roots(self.checkout)))
+        self.assertIsNone(self._code(str(ci_copy)))
+
     def test_symlinked_ancestor_live_vault_refused_sibling_allowed(self) -> None:
         real_root = self.base / "real-root"
         live = real_root / "second-brain" / "brain"

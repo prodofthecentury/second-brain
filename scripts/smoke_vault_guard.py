@@ -123,12 +123,25 @@ def _sensitive_paths(repo: Path) -> list[Path]:
 
 
 def _overlaps_sensitive(path: Path, repo: Path) -> bool:
+    """True when a candidate temp root is unsafe relative to repo/live/home.
+
+    Home is special: GHA ``RUNNER_TEMP`` and many local temp dirs live under
+    ``$HOME``. Reject home itself (or a root that contains home) as a temp root,
+    but do not reject a path merely because it sits inside home.
+    """
+    home = _home_path()
+    home_key = path_key(home) if home is not None else None
     for other in _sensitive_paths(repo):
         try:
             resolved = Path(other).expanduser().resolve(strict=False)
         except OSError:
             continue
-        if same_path(path, resolved) or path_contains(path, resolved) or path_contains(resolved, path):
+        if same_path(path, resolved) or path_contains(path, resolved):
+            return True
+        # Skip "temp root is inside $HOME" — that is the normal CI shape.
+        if home_key is not None and path_key(resolved) == home_key:
+            continue
+        if path_contains(resolved, path):
             return True
     return False
 
