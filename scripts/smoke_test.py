@@ -21,6 +21,100 @@ if __name__ == "__main__" and not __package__:
     _sb_runpy.run_module("scripts." + _sb_Path(__file__).stem, run_name="__main__")
     raise SystemExit(0)
 
+import os
+import sys
+import unicodedata
+from pathlib import Path
+
+# Stable line. No path, no username. Script entry and main() both use it.
+_VAULT_GUARD_STDERR = "VAULT_GUARD: refused\n"
+
+
+def brain_vault_dir_refused(raw: str | None) -> bool:
+    """Unset, Unicode-blank (whitespace or category Cf), or the literal None.
+
+    Residue is the value with Unicode whitespace and Cf characters removed.
+    Empty residue refuses. Residue that is exactly the four characters None
+    refuses, including when those characters are wrapped in whitespace or Cf.
+    """
+    if raw is None:
+        return True
+    residue = "".join(
+        ch
+        for ch in raw
+        if not (ch.isspace() or unicodedata.category(ch) == "Cf")
+    )
+    return residue == "" or residue == "None"
+
+
+def refuse_plain_default_vault_dir() -> None:
+    """Exit 2 when BRAIN_VAULT_DIR is unset, blank, Cf-only, or literal None."""
+    if brain_vault_dir_refused(os.environ.get("BRAIN_VAULT_DIR")):
+        sys.stderr.write(_VAULT_GUARD_STDERR)
+        sys.stderr.flush()
+        raise SystemExit(2)
+
+
+def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
+    """True when realpath(temp) is the pointer vault, inside it, or contains it.
+
+    Both sides are resolved (symlinks and dotted paths) before compare.
+    A scratch directory that is not the vault, not inside it, and not an
+    ancestor of it does not overlap.
+    """
+    temp_r = temp.expanduser().resolve()
+    pointer_r = pointer.expanduser().resolve()
+    if temp_r == pointer_r:
+        return True
+    try:
+        temp_r.relative_to(pointer_r)
+        return True
+    except ValueError:
+        pass
+    try:
+        pointer_r.relative_to(temp_r)
+        return True
+    except ValueError:
+        return False
+
+
+def refuse_temp_overlap_with_pointer() -> None:
+    """Refuse TMPDIR, TEMP, or TMP that realpaths onto the pointer vault.
+
+    BRAIN_VAULT_DIR pointing at a copy does not bypass this. BRAIN_VAULT_DIR
+    set to the live vault itself (exact path, trailing slash, symlink to it,
+    or a dotted path that realpaths to it) stays a declared limit: when the
+    two realpaths are equal this function does not refuse.
+    """
+    raw = os.environ.get("BRAIN_VAULT_DIR")
+    if brain_vault_dir_refused(raw):
+        return
+    from scripts.config import read_persisted_vault_dir
+
+    pointer = read_persisted_vault_dir()
+    if not pointer:
+        return
+    pointer_r = Path(pointer).resolve()
+    vault_r = Path(str(raw)).expanduser().resolve()
+    if pointer_r == vault_r:
+        return
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        temp_raw = os.environ.get(key)
+        if temp_raw is None or brain_vault_dir_refused(temp_raw):
+            continue
+        if temp_path_overlaps_pointer(Path(temp_raw), pointer_r):
+            sys.stderr.write(_VAULT_GUARD_STDERR)
+            sys.stderr.flush()
+            raise SystemExit(2)
+
+
+# Script entry: before any scripts.config import. Importing this module does
+# not take this branch; main() repeats the same guard so import-then-main()
+# cannot skip it.
+if __name__ == "__main__":
+    refuse_plain_default_vault_dir()
+    refuse_temp_overlap_with_pointer()
+
 """
 Lightweight project smoke checks.
 
@@ -1270,6 +1364,10 @@ def test_python_syntax():
 
 
 def main():
+    # Same guard as script entry. Import-then-main() lands here after the
+    # module imports; a blank or temp-overlapping run exits 2 before writes.
+    refuse_plain_default_vault_dir()
+    refuse_temp_overlap_with_pointer()
     test_memory_chat_refuses_unvalidated_model_prose()
     test_path_guards()
     test_archive_manifest_entry_shape_and_append()
