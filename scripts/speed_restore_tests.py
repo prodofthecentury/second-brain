@@ -208,6 +208,74 @@ class HardwareProbeFailureLogTests(unittest.TestCase):
         self.assertEqual(options["num_ctx"], 8192)
 
 
+class HardwareProbeCacheTests(unittest.TestCase):
+    """Repeated default chat calls must not re-run the hardware probe, whether it succeeds or fails."""
+
+    _SENSITIVE = "C:\\Users\\owner\\vault token=abc123"
+
+    def setUp(self) -> None:
+        from scripts import hardware_profile, streaming_chat
+
+        hardware_profile.invalidate_hardware_profile_cache()
+        self.addCleanup(hardware_profile.invalidate_hardware_profile_cache)
+        remembered_failure = patch.object(streaming_chat, "_PROBE_FAILED", None)
+        remembered_failure.start()
+        self.addCleanup(remembered_failure.stop)
+
+    def test_successful_probe_runs_once_across_repeated_calls(self) -> None:
+        from scripts import hardware_profile
+        from scripts.streaming_chat import _default_ollama_options
+
+        probes = {
+            "probe_memory_gib": MagicMock(return_value=(16.0, 8.0)),
+            "probe_cpp_runtime": MagicMock(return_value=(False, "unit test")),
+            "probe_gpu": MagicMock(return_value=("cpu", "unit test", 0.0)),
+            "probe_ollama_models_with_sizes": MagicMock(return_value=(False, [], {})),
+        }
+        with contextlib.ExitStack() as stack:
+            for name, fake in probes.items():
+                stack.enter_context(patch.object(hardware_profile, name, fake))
+            results = [_default_ollama_options("hermes3:3b", temperature=0.2) for _ in range(5)]
+        self.assertEqual({name: fake.call_count for name, fake in probes.items()}, dict.fromkeys(probes, 1))
+        self.assertEqual([options["num_ctx"] for options in results], [8192] * 5)
+
+    def test_failing_probe_is_tried_once_then_the_fallback_is_reused(self) -> None:
+        from scripts.streaming_chat import _default_ollama_options
+
+        probe = MagicMock(side_effect=OSError(self._SENSITIVE))
+        with patch("scripts.streaming_chat.detect_hardware_profile", probe):
+            with self.assertLogs("scripts.streaming_chat", level="WARNING") as captured:
+                results = [_default_ollama_options("hermes3:3b", temperature=0.2) for _ in range(5)]
+        self.assertEqual(probe.call_count, 1)
+        self.assertEqual(len(captured.records), 1, msg=captured.output)
+        message = captured.records[0].getMessage()
+        self.assertIn("OSError", message)
+        self.assertNotIn("vault", message)
+        self.assertNotIn("token", message)
+        self.assertIsNone(captured.records[0].exc_info)
+        self.assertEqual([options["num_ctx"] for options in results], [4096] * 5)
+        self.assertEqual([options["temperature"] for options in results], [0.2] * 5)
+
+    def test_failed_probe_is_retried_once_the_window_has_passed(self) -> None:
+        """Must-not-fire neighbour: a remembered failure expires, so a recovered probe is used again."""
+        from types import SimpleNamespace
+
+        from scripts import streaming_chat
+
+        profile = SimpleNamespace(total_ram_gib=16.0, available_ram_gib=8.0, vram_gib=0.0, gpu_backend="cpu")
+        probe = MagicMock(side_effect=[RuntimeError(self._SENSITIVE), profile])
+        with (
+            patch.object(streaming_chat, "detect_hardware_profile", probe),
+            patch.object(streaming_chat, "HARDWARE_PROFILE_CACHE_TTL_SECONDS", 0.0),
+            self.assertLogs("scripts.streaming_chat", level="WARNING") as captured,
+        ):
+            first = streaming_chat._default_ollama_options("hermes3:3b")
+            second = streaming_chat._default_ollama_options("hermes3:3b")
+        self.assertEqual(probe.call_count, 2)
+        self.assertEqual(len(captured.records), 1, msg=captured.output)
+        self.assertEqual((first["num_ctx"], second["num_ctx"]), (4096, 8192))
+
+
 class StreamingChatWithoutOllamaTests(unittest.TestCase):
     def test_runtime_options_suite_skips_cleanly_when_ollama_import_is_blocked(self) -> None:
         import subprocess

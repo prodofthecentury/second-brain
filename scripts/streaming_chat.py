@@ -107,6 +107,7 @@ from scripts.config import (  # noqa: E402
 
 _MOD_PATH_DEFAULTS = snapshot_module_defaults(globals())
 from scripts.hardware_profile import (  # noqa: E402
+    HARDWARE_PROFILE_CACHE_TTL_SECONDS,
     call_ollama_chat_maybe_no_think,
     detect_hardware_profile,
     is_reasoning_model_name,
@@ -151,6 +152,7 @@ KEEP_ALIVE = "30m"
 
 
 _LOG = logging.getLogger("scripts.streaming_chat")
+_PROBE_FAILED: tuple[float, Callable[..., Any]] | None = None
 
 
 def _ollama_keep_alive() -> str:
@@ -160,15 +162,26 @@ def _ollama_keep_alive() -> str:
 
 
 def _default_ollama_options(model_name: str | None = None, **overrides: Any) -> dict[str, Any]:
-    """Hardware-scaled num_ctx/num_thread for model_name, then caller overrides (temperature, num_predict)."""
+    """Hardware-scaled num_ctx/num_thread for model_name, then caller overrides (temperature, num_predict).
+
+    A failed probe is not retried for HARDWARE_PROFILE_CACHE_TTL_SECONDS, the window a successful
+    probe is cached for; calls inside that window use the fallback options without a new warning.
+    """
+    global _PROBE_FAILED
+    probe = detect_hardware_profile
+    failed = _PROBE_FAILED
+    # Keyed on the probe callable, like hardware_profile's cache identity: a replaced probe starts fresh.
+    retry = failed is None or failed[1] is not probe or time.monotonic() - failed[0] >= HARDWARE_PROFILE_CACHE_TTL_SECONDS
+    hw = None
     try:
-        hw = detect_hardware_profile(use_cache=True)
+        if retry:
+            hw = probe(use_cache=True)
     except Exception as exc:
+        _PROBE_FAILED = (time.monotonic(), probe)
         _LOG.warning(
             "hardware profile probe failed (%s); using fallback Ollama runtime options",
             type(exc).__name__,
         )
-        hw = None
     options: dict[str, Any] = dict(recommended_ollama_runtime_options(hw, model_name=model_name))
     options.update(overrides)
     return options
