@@ -60,11 +60,21 @@ class StreamingChatRuntimeOptionsTests(unittest.TestCase):
     """PLAN Step 1 leftover: default chat paths must send hardware-scaled num_ctx."""
 
     def test_default_stream_and_json_include_num_ctx_and_keep_alive(self) -> None:
-        from scripts.hardware_profile import recommended_ollama_runtime_options
+        from scripts.hardware_profile import (
+            detect_hardware_profile,
+            recommended_ollama_runtime_options,
+        )
         from scripts.ollama_endpoint import ollama_keep_alive
         from scripts.streaming_chat import default_json_fn, default_stream_fn
 
-        expected = recommended_ollama_runtime_options(None)
+        # Match _default_ollama_options: None-profile always yields 4096, but
+        # production merges detect_hardware_profile(use_cache=True), which is
+        # 8192 on typical CI hosts (total_ram>=12 and avail_ram>=5).
+        try:
+            hw = detect_hardware_profile(use_cache=True)
+        except Exception:
+            hw = None
+        expected = recommended_ollama_runtime_options(hw)
         fake_client = MagicMock()
         fake_client.chat.side_effect = [
             iter([{"message": {"content": "ok"}}]),

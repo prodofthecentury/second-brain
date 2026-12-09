@@ -1,0 +1,10 @@
+UNVERIFIED
+command: uv run --frozen python -m unittest scripts.speed_restore_tests
+parent_sha: ab1189a11f048a418e2991249e24ccc2d847e583
+root_cause: test used recommended_ollama_runtime_options(None)->4096 while production uses detect_hardware_profile;->8192 on CI (total_ram>=12, avail>=5)
+fix: expected = recommended_ollama_runtime_options(detect_hardware_profile(use_cache=True))
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.337s
+
+OK
