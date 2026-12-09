@@ -409,6 +409,8 @@ def _open_from_anchor_nt(anchor: str, parts: list[str], flags: int, mode: int) -
     NtCreateFile is not used. On windows-latest it refused an ordinary marker
     create. A junction that is not reported as a symlink is NOT MEASURED.
     """
+    if is_symlink(anchor):
+        raise SystemExit(2)
     parent = anchor
     for part in parts[:-1]:
         parent = os.path.join(parent, part)
