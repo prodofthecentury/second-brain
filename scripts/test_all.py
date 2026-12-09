@@ -296,6 +296,19 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 )
 
 
+def _temporary_directory_off_process_temp(prefix: str) -> tempfile.TemporaryDirectory[str]:
+    """Create a temp directory even when TMPDIR names a vault. Restore the caller's env."""
+    saved = {key: os.environ.pop(key, None) for key in ("TMPDIR", "TEMP", "TMP")}
+    try:
+        return tempfile.TemporaryDirectory(prefix=prefix)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def _prepare_doctor_vault(root: Path) -> None:
     """Build a healthy throwaway vault so doctor does not read the worktree brain/."""
     from scripts.config import ensure_dirs, ensure_house_rules_file
@@ -431,7 +444,7 @@ def main(argv: list[str] | None = None) -> int:
 
     overall_start = time.perf_counter()
     results: list[dict] = []
-    doctor_vault = tempfile.TemporaryDirectory(prefix="sb-doctor-suite-")
+    doctor_vault = _temporary_directory_off_process_temp("sb-doctor-suite-")
     try:
         _prepare_doctor_vault(Path(doctor_vault.name))
         doctor_env = {"BRAIN_VAULT_DIR": doctor_vault.name}

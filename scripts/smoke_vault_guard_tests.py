@@ -20,6 +20,33 @@ from scripts.test_all import maybe_stamp_smoke_copy
 
 REPO = Path(__file__).resolve().parents[1]
 _WRITE_FLAG = ("O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC", "O_APPEND")
+_SANDBOX: Path | None = None
+
+
+def _sandbox_root() -> Path:
+    """Temp files for this suite. Ignore TMPDIR so a vault used as TMPDIR stays empty."""
+    global _SANDBOX
+    if _SANDBOX is not None:
+        return _SANDBOX
+    saved = {key: os.environ.pop(key, None) for key in ("TMPDIR", "TEMP", "TMP")}
+    try:
+        _SANDBOX = Path(tempfile.mkdtemp(prefix="sb-v6-suite-"))
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    return _SANDBOX
+
+
+def setUpModule() -> None:
+    _sandbox_root()
+
+
+def tearDownModule() -> None:
+    if _SANDBOX is not None:
+        shutil.rmtree(_SANDBOX, ignore_errors=True)
 
 
 def snapshot(root: Path) -> tuple:
@@ -75,16 +102,30 @@ class WorldCase(unittest.TestCase):
         guard._write_ctx["called"] = []
         guard._write_ctx["pin"] = None
         guard._write_ctx["pin_path"] = None
+        guard._write_ctx["dir_pin"] = None
+        guard._write_ctx["lives"] = []
+        marker = os.environ.get("SB_GUARD_EXEC_MARKER")
+        if marker:
+            path = Path(marker)
+            current = 0
+            if path.is_file():
+                try:
+                    current = int(path.read_text(encoding="ascii").strip() or "0")
+                except ValueError:
+                    current = 0
+            path.write_text(str(current + 1), encoding="ascii")
 
     def tearDown(self) -> None:
         guard._write_ctx["before_recheck"] = None
         guard._write_ctx["after_verify_config"] = None
         guard._write_ctx["after_component_walk"] = None
+        guard._write_ctx["dir_pin"] = None
+        guard._write_ctx["lives"] = []
         for path in self._dirs:
             shutil.rmtree(path, ignore_errors=True)
 
     def mk(self) -> Path:
-        path = Path(tempfile.mkdtemp(prefix="sb-v6-"))
+        path = Path(tempfile.mkdtemp(prefix="sb-v6-", dir=_sandbox_root()))
         self._dirs.append(path)
         return path
 
@@ -399,6 +440,12 @@ class StampTests(WorldCase):
         before_vault = snapshot(root / "vault") if (root / "vault").exists() else tuple()
         # world vault was not renamed; it still exists
         self.assertTrue(maybe_stamp_smoke_copy("smoke_test", env))
+        fresh = runner / "sb-ci-vault"
+        fresh.mkdir()
+        env["BRAIN_VAULT_DIR"] = str(fresh)
+        self.assertFalse(maybe_stamp_smoke_copy("doctor", env))
+        self.assertFalse((fresh / ".sb-vault-copy").exists())
+        env["BRAIN_VAULT_DIR"] = str(good)
         marker = good / ".sb-vault-copy"
         self.assertTrue(marker.is_file())
         self.assertFalse(marker.is_symlink())
@@ -525,7 +572,9 @@ class RaceTests(WorldCase):
                 target.symlink_to(vault, target_is_directory=True)
 
             def op(target: Path = target) -> None:
-                dest = target / "canary.txt"
+                # A name that does not exist in the vault. O_EXCL on an existing
+                # file must not be what makes a missing O_NOFOLLOW look refused.
+                dest = target / "race-plant.txt"
                 fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
                 try:
                     os.write(fd, b"nope\n")
@@ -538,6 +587,7 @@ class RaceTests(WorldCase):
                 guard.recheck_then(target, op, live=vault)
             self.assertEqual(ctx.exception.code, 2)
             self.assertEqual(snapshot(vault), before)
+            self.assertFalse((vault / "race-plant.txt").exists())
             self.assertEqual((vault / "canary.txt").read_text(encoding="utf-8"), "canary\n")
 
 
@@ -924,6 +974,212 @@ class RecheckBehaviorTests(WorldCase):
         self.assertEqual(snapshot(vault), before)
         self.assertFalse((vault / "wrote.txt").exists())
         self.assertEqual(guard._write_ctx["called"], ["verify_pinned", "verify_config"])
+
+
+class RedTeamRoundTests(WorldCase):
+    def test_final_symlink_needs_o_nofollow(self) -> None:
+        """A new vault file must not appear when the last component is swapped for a symlink."""
+        _root, vault, scratch, *_rest, _env = self.world()
+        copy = scratch / "copy"
+        copy.mkdir()
+        dest = copy / ".sb-vault-copy"
+        planted = vault / "planted-by-follow"
+        before = snapshot(vault)
+
+        def swap(dest: Path = dest, planted: Path = planted) -> None:
+            dest.symlink_to(planted)
+
+        def op(dest: Path = dest) -> None:
+            fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            try:
+                os.write(fd, b"x\n")
+            finally:
+                os.close(fd)
+
+        guard._write_ctx["after_component_walk"] = swap
+        with self.assertRaises(SystemExit) as ctx:
+            guard.recheck_then(dest, op, live=vault)
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertFalse(planted.exists())
+        self.assertEqual(snapshot(vault), before)
+
+    def test_open_passes_o_nofollow(self) -> None:
+        """Removing O_NOFOLLOW must fail even when O_EXCL would also refuse a symlink."""
+        if not hasattr(os, "O_NOFOLLOW") or os.O_NOFOLLOW == 0:
+            self.skipTest("this platform has no O_NOFOLLOW")
+        _root, vault, scratch, *_rest, _env = self.world()
+        copy = scratch / "copy"
+        copy.mkdir()
+        dest = copy / "plain.txt"
+        seen: list[int] = []
+        real_open = os.open
+
+        def wrapped(path, flags, mode=0o777, *, dir_fd=None):
+            seen.append(flags)
+            if dir_fd is None:
+                return real_open(path, flags, mode)
+            return real_open(path, flags, mode, dir_fd=dir_fd)
+
+        os.open = wrapped
+        try:
+            fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            os.write(fd, b"ok\n")
+            os.close(fd)
+        finally:
+            os.open = real_open
+        self.assertTrue(seen)
+        self.assertTrue(any(flags & os.O_NOFOLLOW for flags in seen))
+        self.assertTrue(dest.is_file())
+
+    def test_real_racer_does_not_plant_marker(self) -> None:
+        import threading
+
+        _root, vault, scratch, *_rest, _env = self.world()
+        slot = scratch / "slot"
+        slot.mkdir()
+        before = snapshot(vault)
+        stop = threading.Event()
+
+        def swapper() -> None:
+            while not stop.is_set():
+                try:
+                    if slot.is_symlink():
+                        slot.unlink()
+                    elif slot.exists():
+                        slot.rmdir()
+                    if not slot.exists():
+                        slot.symlink_to(vault, target_is_directory=True)
+                except OSError:
+                    continue
+
+        thread = threading.Thread(target=swapper, daemon=True)
+        thread.start()
+        try:
+            for _index in range(40):
+                def op(slot: Path = slot) -> None:
+                    dest = slot / "race-plant.txt"
+                    fd = guard._open_nofollow(str(dest), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+                    try:
+                        os.write(fd, b"x\n")
+                    finally:
+                        os.close(fd)
+
+                try:
+                    guard.recheck_then(slot, op, live=vault)
+                except SystemExit:
+                    pass
+        finally:
+            stop.set()
+            thread.join(timeout=2)
+        self.assertFalse((vault / "race-plant.txt").exists())
+        self.assertFalse((vault / ".sb-vault-copy").exists())
+        self.assertEqual(snapshot(vault), before)
+
+    def test_secondvault_inside_temp_refuses(self) -> None:
+        _root, vault, scratch, *_rest, env = self.world()
+        for name in ("SecondVault", "SECONDVAULT", "secondvault"):
+            target = scratch / name
+            target.mkdir()
+            before = snapshot(target)
+            proc = self.mark(target, env)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertFalse((target / ".sb-vault-copy").exists())
+            self.assertEqual(snapshot(target), before)
+        self.assertFalse((scratch / ".sb-copy-state").exists())
+        neighbour = scratch / "SecondVaults"
+        neighbour.mkdir()
+        proc = self.mark(neighbour, env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        twin = scratch / vault.name
+        twin.mkdir()
+        proc = self.mark(twin, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse((twin / ".sb-vault-copy").exists())
+
+    def test_decoy_pointer_does_not_hide_xdg_vault(self) -> None:
+        root, vault, scratch, home, xdg, _local, _security, env = self.world()
+        live = scratch / "V"
+        live.mkdir()
+        (live / "canary.txt").write_text("canary\n", encoding="utf-8")
+        xdg_sec = xdg / "SecondBrain" / "security"
+        xdg_sec.mkdir(parents=True)
+        (xdg_sec / "vault-path.txt").write_text(str(live.resolve()) + "\n", encoding="utf-8")
+        decoy = root / "decoy"
+        decoy.mkdir()
+        harmless = root / "harmless"
+        harmless.mkdir()
+        (decoy / "vault-path.txt").write_text(str(harmless.resolve()) + "\n", encoding="utf-8")
+        env["BRAIN_SECURITY_STATE_DIR"] = str(decoy)
+        env["XDG_STATE_HOME"] = str(xdg)
+        env["HOME"] = str(home)
+        env["TMPDIR"] = str(scratch)
+        env["TEMP"] = str(scratch)
+        env["TMP"] = str(scratch)
+        before = snapshot(live)
+        proc = self.mark(live, env)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse((live / ".sb-vault-copy").exists())
+        self.assertEqual(snapshot(live), before)
+        env["BRAIN_VAULT_DIR"] = str(live)
+        self.assertEqual(guard.evaluate(env), 2)
+
+    def test_localappdata_pointer_when_override_unset(self) -> None:
+        _root, vault, scratch, home, xdg, local, _security, env = self.world()
+        env.pop("BRAIN_SECURITY_STATE_DIR", None)
+        local_sec = local / "SecondBrain" / "security"
+        local_sec.mkdir(parents=True)
+        (local_sec / "vault-path.txt").write_text(str(vault.resolve()) + "\n", encoding="utf-8")
+        env["LOCALAPPDATA"] = str(local)
+        env["XDG_STATE_HOME"] = str(xdg)
+        env["HOME"] = str(home)
+        copy = scratch / "copy"
+        copy.mkdir()
+        proc = self.mark(copy, env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue((copy / ".sb-vault-copy").is_file())
+
+    def test_second_mark_does_not_replace_token(self) -> None:
+        _root, _vault, scratch, *_rest, env = self.world()
+        copy = scratch / "copy"
+        copy.mkdir()
+        first = self.mark(copy, env)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        token = (copy / ".sb-vault-copy").read_bytes()
+        second = self.mark(copy, env)
+        self.assertNotEqual(second.returncode, 0, second.stderr)
+        self.assertEqual((copy / ".sb-vault-copy").read_bytes(), token)
+
+    def test_process_temp_is_not_used_for_suite_dirs(self) -> None:
+        import scripts.test_all as test_all
+
+        vault = self.mk() / "as-vault"
+        vault.mkdir()
+        saved = {key: os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP")}
+        previous_tempdir = tempfile.tempdir
+        os.environ["TMPDIR"] = str(vault)
+        os.environ["TEMP"] = str(vault)
+        os.environ["TMP"] = str(vault)
+        # tempfile caches its directory on first use. Clear it so this call
+        # re-reads the environment. A helper that does not pop TMPDIR then
+        # creates the directory inside the vault.
+        tempfile.tempdir = None
+        handle = None
+        try:
+            handle = test_all._temporary_directory_off_process_temp("sb-off-")
+            created = Path(handle.name).resolve()
+            self.assertFalse(str(created).startswith(str(vault.resolve())))
+            self.assertEqual(os.environ.get("TMPDIR"), str(vault))
+            suite_dir = self.mk()
+            self.assertFalse(str(suite_dir.resolve()).startswith(str(vault.resolve())))
+        finally:
+            tempfile.tempdir = previous_tempdir
+            if handle is not None:
+                handle.cleanup()
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 if __name__ == "__main__":

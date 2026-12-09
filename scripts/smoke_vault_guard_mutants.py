@@ -7,24 +7,42 @@ through to every per-mutant subprocess, which installs the same blocker.
 
 from __future__ import annotations
 
+import ast
 import importlib
 import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 GUARD = REPO / "scripts" / "smoke_vault_guard.py"
+MARK = REPO / "scripts" / "mark_vault_copy.py"
+TEST_ALL = REPO / "scripts" / "test_all.py"
+FILES = {"guard": GUARD, "mark": MARK, "test_all": TEST_ALL}
+# The first eight are the card's marked-copy mutants. The next twelve widen past the guard.
 MUTANTS = (
-    ("M-TEMP", ("delete", "        _refuse_temp(env, live)")),
-    ("M-REALPATH", ("replace", "resolved = os.path.realpath(text)", "resolved = os.path.abspath(text)")),
-    ("M-SYMLINK", ("replace", "        return os.path.islink(os.fspath(path))", "        return False")),
-    ("M-STRICT", ("replace", '    return relation(child, parent, env) == "inside"', "    return True")),
-    ("M-CASEFOLD", ("replace_all", ".casefold()", "")),
-    ("M-EMPTY", ("delete", "    _refuse_pinned()")),
-    ("M17", ("delete", "verify_pinned()  # re-check before write")),
-    ("M18", ("delete", "verify_config()  # re-check before write")),
+    ("M-TEMP", "guard", ("delete", "        _refuse_temp(env, live)")),
+    ("M-REALPATH", "guard", ("replace", "resolved = os.path.realpath(text)", "resolved = os.path.abspath(text)")),
+    ("M-SYMLINK", "guard", ("replace", "        return os.path.islink(os.fspath(path))", "        return False")),
+    ("M-STRICT", "guard", ("replace", '    return relation(child, parent, env) == "inside"', "    return True")),
+    ("M-CASEFOLD", "guard", ("replace_all", ".casefold()", "")),
+    ("M-EMPTY", "guard", ("delete", "    _refuse_pinned()")),
+    ("M17", "guard", ("delete", "verify_pinned()  # re-check before write")),
+    ("M18", "guard", ("delete", "verify_config()  # re-check before write")),
+    ("M-NOFOLLOW", "guard", ("replace_all", 'getattr(os, "O_NOFOLLOW", 0)', "0")),
+    ("M-REPO", "guard", ("replace", "    if _under_repo_checkout(copy_s):", "    if False and _under_repo_checkout(copy_s):")),
+    ("M-SECOND", "guard", ("delete", "    _refuse_vault_shaped(copy_s, lives)")),
+    ("M-TWIN", "guard", ("replace", "os.path.basename(os.fspath(live)).casefold() == folded and relation(copy, live) is None", "False")),
+    ("M-DECOY", "guard", ("delete", '    paths.append(os.path.join(xdg, "SecondBrain", "security", "vault-path.txt"))')),
+    ("M-LOCAL", "guard", ("delete", '        paths.append(os.path.join(local, "SecondBrain", "security", "vault-path.txt"))')),
+    ("M-TEMP-MARK", "guard", ("delete", "    _refuse_temp_for_lives(env, lives)  # mark temp rule")),
+    ("M-STALE", "guard", ("replace", "if age >= _MAX_AGE_S or age < -300:", "if False and (age >= _MAX_AGE_S or age < -300):")),
+    ("M-OEXCL", "guard", ("replace", " | os.O_EXCL", "")),
+    ("M-STAMP-NAME", "test_all", ("replace", "copy_real.name not in _SMOKE_STAMP_NAMES", "False")),
+    ("M-STAMP-SUITE", "test_all", ("replace", '    if suite_id != "smoke_test":', '    if False and suite_id != "smoke_test":')),
+    ("M-TEMP-OFF", "test_all", ("replace", '("TMPDIR", "TEMP", "TMP")', "()")),
 )
 
 
@@ -71,18 +89,30 @@ def _run_tests_here() -> int:
     return 0 if program.result.wasSuccessful() else 1
 
 
+def expected_suite_size() -> int:
+    """Count test methods in the suite source. A .pth cannot change this number."""
+    tree = ast.parse((REPO / "scripts" / "smoke_vault_guard_tests.py").read_text(encoding="utf-8"))
+    return sum(
+        1
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+    )
+
+
 def _child_cmd() -> list[str]:
-    cmd = [sys.executable, str(Path(__file__).resolve()), "--run-tests"]
+    # -S skips site, so a sitecustomize or .pth cannot exit 0 before the suite.
+    cmd = [sys.executable, "-S", str(Path(__file__).resolve()), "--run-tests"]
     if "--no-sympy" in sys.argv:
         cmd.append("--no-sympy")
     return cmd
 
 
-def _child_env() -> dict[str, str]:
+def _child_env(marker: str) -> dict[str, str]:
     env = os.environ.copy()
     previous = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(REPO) if not previous else str(REPO) + os.pathsep + previous
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["SB_GUARD_EXEC_MARKER"] = marker
     return env
 
 
@@ -140,6 +170,15 @@ def _apply(text: str, spec: tuple) -> str:
     raise SystemExit(f"unknown mutant op {kind}")
 
 
+def _marker_count(path: Path) -> int:
+    if not path.is_file():
+        return 0
+    try:
+        return int(path.read_text(encoding="ascii").strip() or "0")
+    except ValueError:
+        return 0
+
+
 def main() -> int:
     if "--run-tests" in sys.argv:
         return _run_tests_here()
@@ -148,36 +187,75 @@ def main() -> int:
         if not _blocker_holds():
             print("parent blocker did not refuse sympy", file=sys.stderr)
             return 2
-    baseline = subprocess.run(_child_cmd(), cwd=str(REPO), env=_child_env(), capture_output=True, text=True)
-    ok_baseline, ok_line, ran_line = _baseline_report(baseline)
-    if not ok_baseline or ok_line is None or ran_line is None:
-        sys.stderr.write(baseline.stdout or "")
-        sys.stderr.write(baseline.stderr or "")
-        print("REFUSING: baseline did not print Ran N tests, OK, and exit 0", file=sys.stderr)
+    expected = expected_suite_size()
+    if expected <= 2:
+        print("REFUSING: suite source has no real test count", file=sys.stderr)
         return 2
-    print(ran_line)
-    print(ok_line)
-    original = GUARD.read_text(encoding="utf-8")
-    killed = 0
-    survived = 0
-    executed = 0
-    try:
-        for name, spec in MUTANTS:
-            mutated = _apply(original, spec)
-            if mutated == original:
-                raise SystemExit(f"{name} did not change the guard")
-            GUARD.write_text(mutated, encoding="utf-8")
-            proc = subprocess.run(_child_cmd(), cwd=str(REPO), env=_child_env(), capture_output=True, text=True)
-            executed += 1
-            if proc.returncode == 0:
-                survived += 1
-                print(f"SURVIVED {name}", file=sys.stderr)
-            else:
-                killed += 1
-    finally:
-        GUARD.write_text(original, encoding="utf-8")
+    originals = {key: path.read_text(encoding="utf-8") for key, path in FILES.items()}
+    with tempfile.TemporaryDirectory(prefix="sb-v6-mutant-") as tmp:
+        marker = Path(tmp) / "exec-count"
+        baseline = subprocess.run(
+            _child_cmd(), cwd=str(REPO), env=_child_env(str(marker)), capture_output=True, text=True
+        )
+        ok_baseline, ok_line, ran_line = _baseline_report(baseline)
+        ran_n = None
+        if ran_line is not None:
+            match = _RAN_LINE.match(ran_line.strip())
+            ran_n = int(match.group(1)) if match is not None else None
+        seen = _marker_count(marker)
+        # A sitecustomize/.pth that exits 0 with 0 tests leaves the marker at 0
+        # and does not match the source count. -S also keeps site from loading.
+        if (
+            not ok_baseline
+            or ok_line is None
+            or ran_line is None
+            or ran_n != expected
+            or seen != expected
+        ):
+            sys.stderr.write(baseline.stdout or "")
+            sys.stderr.write(baseline.stderr or "")
+            print(
+                "REFUSING: baseline did not print Ran N tests, OK, and exit 0 "
+                f"for the source count {expected} (ran={ran_n}, executed-marker={seen})",
+                file=sys.stderr,
+            )
+            return 2
+        print(ran_line)
+        print(ok_line)
+        killed = 0
+        survived = 0
+        executed = 0
+        survivor_names: list[str] = []
+        try:
+            for name, filename, spec in MUTANTS:
+                target = FILES[filename]
+                mutated = _apply(originals[filename], spec)
+                if mutated == originals[filename]:
+                    raise SystemExit(f"{name} did not change {filename}")
+                target.write_text(mutated, encoding="utf-8")
+                if marker.exists():
+                    marker.unlink()
+                proc = subprocess.run(
+                    _child_cmd(), cwd=str(REPO), env=_child_env(str(marker)), capture_output=True, text=True
+                )
+                if _marker_count(marker) <= 0:
+                    print(f"NOT-RUN {name}", file=sys.stderr)
+                    continue
+                executed += 1
+                if proc.returncode == 0:
+                    survived += 1
+                    survivor_names.append(name)
+                    print(f"SURVIVED {name}", file=sys.stderr)
+                else:
+                    killed += 1
+                target.write_text(originals[filename], encoding="utf-8")
+        finally:
+            for key, path in FILES.items():
+                path.write_text(originals[key], encoding="utf-8")
     total = len(MUTANTS)
+    print(f"executed: {executed}")
     print(f"MUTANTS: {total} total, {killed} killed, {survived} survived")
+    print("named-survivors: " + ("; ".join(survivor_names) if survivor_names else "none"))
     if executed != total or executed <= 2 or killed != total or survived != 0:
         return 1
     return 0
