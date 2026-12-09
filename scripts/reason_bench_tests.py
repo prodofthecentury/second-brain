@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -984,6 +985,297 @@ class FingerprintCheckoutTests(unittest.TestCase):
             self.assertEqual(engine_blob_sha(root, base_sha), expected)
         finally:
             close_gate_seal()
+
+
+class LiveCrashHardeningTests(unittest.TestCase):
+    """Family for a post-loop digest failure and a hang that closes httpx.
+
+    Neighbours: a clean run, and a ModelClientError digest mismatch.
+    No network, no Ollama, and BRAIN_VAULT_DIR is a temp directory.
+    """
+
+    def setUp(self) -> None:
+        self.vault = tempfile.mkdtemp(prefix="sb-crash-vault-")
+        self.out_root = tempfile.mkdtemp(prefix="sb-crash-out-")
+        self.case = 0
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.vault, ignore_errors=True)
+        shutil.rmtree(self.out_root, ignore_errors=True)
+
+    def _items(self, count: int) -> list[dict]:
+        return [
+            {
+                "id": f"synth-{index}",
+                "template_id": f"synth-{index}",
+                "instance": 0,
+                "suite": "math",
+                "question": f"synthetic probe {index}",
+                "answer": "1",
+                "answer_type": "integer",
+                "answerable": True,
+            }
+            for index in range(count)
+        ]
+
+    def _run(self, probe: dict, count: int, *, out: Path | None = None):
+        from scripts.reason_bench import main
+        from scripts.reason_bench_models import Generation, RawChatClient
+
+        if out is None:
+            out = Path(self.out_root) / f"case-{self.case}"
+            self.case += 1
+            out.mkdir()
+
+        class ProbeClient(RawChatClient):
+            def __init__(self, **kwargs):
+                super().__init__(**kwargs)
+                self.warm_n = 0
+                self.gen_n = 0
+                probe["built"] = int(probe.get("built") or 0) + 1
+
+            def warm(self):
+                self.warm_n += 1
+                if self.warm_n == 1 and probe.get("warm_fail") is not None:
+                    raise probe["warm_fail"]
+                if self.warm_n > 1:
+                    run_file = out / "run.json"
+                    probe["run_during_check"] = run_file.read_text(encoding="utf-8") if run_file.is_file() else ""
+                if self.warm_n > 1 and probe.get("digest_exc") is not None:
+                    raise probe["digest_exc"]
+                self.digest = "sha256:bbb" if self.warm_n > 1 and probe.get("flip") else "sha256:aaa"
+                return {
+                    "digest": self.digest,
+                    "model": self.model,
+                    "quantization": "Q4",
+                    "parameter_size": "3B",
+                    "server_version": "0",
+                }
+
+            def generate(self, prompt, *, num_predict, temperature=None, seed=None, top_p=None):
+                self.gen_n += 1
+                stop = self._stop
+                probe.setdefault("clients", []).append(self.client)
+                if self.gen_n == 1:
+                    probe["first_client"] = self.client
+                else:
+                    probe["second_client"] = self.client
+                if self.client.is_closed:
+                    probe["closed_at"] = self.gen_n
+                    raise RuntimeError("Cannot send a request, as the client has been closed.")
+                hangs = int(probe.get("hangs") or (1 if probe.get("hang_first") else 0))
+                if self.gen_n <= hangs:
+                    stop.wait(12)
+                    if probe.get("linger"):
+                        time.sleep(1.2)
+                    probe["worker_done"] = int(probe.get("worker_done") or 0) + 1
+                elif probe.get("work_s"):
+                    time.sleep(float(probe["work_s"]))
+                if probe.get("item_exc") is not None and self.gen_n == 1:
+                    raise probe["item_exc"]
+                if probe.get("plant") and self.gen_n == 1:
+                    (out / "summary.md").write_text("planted mid-run\n", encoding="utf-8")
+                probe["live_at"] = self.gen_n
+                return Generation(
+                    text="ANSWER: UNKNOWN",
+                    raw_output="ANSWER: UNKNOWN",
+                    prompt=prompt,
+                    sha256_intended="0" * 64,
+                    sha256_sent="0" * 64,
+                    options_effective={"num_predict": num_predict},
+                    completion_tokens=1,
+                    prompt_tokens=None,
+                    eval_ms=None,
+                    prompt_eval_ms=None,
+                    token_counts_derived=False,
+                    early_stopped=False,
+                    truncated=False,
+                    model=self.model,
+                )
+
+        env = {
+            "BRAIN_VAULT_DIR": self.vault,
+            "BRAIN_OLLAMA_TIMEOUT": str(probe.get("timeout") or "30"),
+            "BRAIN_GEN_MODEL": "",
+        }
+        argv = [
+            "run", "--tier", "pr", "--models", "hermes3:3b", "--backend", "ollama",
+            "--runners", "plain", "--base-url", str(probe.get("base_url") or "http://127.0.0.1:9"),
+            "--num-thread", "1", "--cache", "off", "--out", str(out),
+        ]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        started = time.perf_counter()
+        with patch.dict(os.environ, env, clear=False), \
+                patch("scripts.reason_bench_models.RawChatClient", ProbeClient), \
+                patch("scripts.reason_bench._select_tier_items", return_value=self._items(count)), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                code = main(argv)
+            except Exception as exc:
+                self.fail(f"uncaught {type(exc).__name__}: {exc}\n{stderr.getvalue()}")
+        return code, stdout.getvalue(), stderr.getvalue(), out, time.perf_counter() - started
+
+    def _rows(self, out: Path) -> list[dict]:
+        path = out / "items.jsonl"
+        self.assertTrue(path.is_file(), "items.jsonl missing")
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def test_digest_transport_and_runtime_errors_exit_2_and_keep_items(self) -> None:
+        request = httpx.Request("GET", "http://127.0.0.1:9/api/tags")
+        cases = [
+            httpx.ConnectError("simulated"),
+            httpx.ReadTimeout("simulated"),
+            httpx.HTTPStatusError("status", request=request, response=httpx.Response(503, request=request)),
+            RuntimeError("Cannot send a request, as the client has been closed."),
+        ]
+        for exc in cases:
+            with self.subTest(exc=type(exc).__name__):
+                code, stdout, stderr, out, _elapsed = self._run({"digest_exc": exc}, 1)
+                self.assertEqual(code, 2)
+                self.assertIn(f"DIGEST_CHECK_FAILED {type(exc).__name__}", stderr)
+                self.assertNotIn("Traceback", stderr)
+                self.assertNotIn("run_dir=", stdout)
+                self.assertTrue((out / "items.jsonl").is_file())
+                self.assertEqual(len(self._rows(out)), 1)
+                marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
+                self.assertIs(marked.get("verified"), False)
+                self.assertTrue(marked.get("incomplete"))
+                self.assertEqual(marked.get("digest_check"), "failed")
+                self.assertNotIn("comparability", marked)
+
+    def test_digest_failure_keeps_items_before_finished_run(self) -> None:
+        probe = {"digest_exc": httpx.ConnectError("simulated")}
+        code, _stdout, stderr, out, _elapsed = self._run(probe, 1)
+        self.assertEqual(code, 2)
+        self.assertIn("DIGEST_CHECK_FAILED ConnectError", stderr)
+        marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertIs(marked.get("verified"), False)
+        self.assertNotIn("comparability", marked)
+        self.assertNotIn("accuracy", marked)
+        self.assertEqual(probe.get("run_during_check"), "")
+        self.assertTrue((out / "items.jsonl").is_file())
+
+    def test_reopen_works_for_a_second_hang(self) -> None:
+        probe = {"hangs": 2, "timeout": "0.2"}
+        code, _stdout, stderr, out, elapsed = self._run(probe, 3)
+        self.assertEqual(code, 1)
+        self.assertLess(elapsed, 4.0)
+        self.assertNotIn("Traceback", stderr)
+        rows = self._rows(out)
+        self.assertEqual([row["status"] for row in rows], ["hung", "hung", "ok"])
+        self.assertEqual(probe.get("worker_done"), 2)
+        clients = probe["clients"]
+        self.assertEqual(len(clients), 3)
+        self.assertEqual(len({id(item) for item in clients}), 3)
+        self.assertTrue(clients[0].is_closed)
+        self.assertTrue(clients[1].is_closed)
+        self.assertNotIn("closed_at", probe)
+
+    def test_watchdog_hang_leaves_a_live_client_for_the_next_item(self) -> None:
+        probe = {"hang_first": True, "linger": True, "timeout": "0.2"}
+        code, stdout, stderr, out, elapsed = self._run(probe, 2)
+        self.assertEqual(code, 1)
+        self.assertGreaterEqual(elapsed, 0.9)
+        self.assertLess(elapsed, 4.0)
+        self.assertNotIn("Traceback", stderr)
+        self.assertNotIn("DIGEST_CHECK_FAILED", stderr)
+        self.assertIn("run_dir=", stdout)
+        rows = self._rows(out)
+        self.assertEqual([row["status"] for row in rows], ["hung", "ok"])
+        self.assertNotIn("closed_at", probe)
+        self.assertEqual(probe.get("live_at"), 2)
+        self.assertIsNot(probe["first_client"], probe["second_client"])
+        self.assertTrue(probe["first_client"].is_closed)
+        self.assertEqual(probe["second_client"].timeout.read, probe["first_client"].timeout.read)
+        self.assertEqual(probe.get("worker_done"), 1)
+        self.assertEqual(probe.get("built"), 1)
+
+    def test_clean_run_still_exits_0(self) -> None:
+        code, stdout, stderr, out, _elapsed = self._run({"work_s": 0.05}, 1)
+        self.assertEqual(code, 0)
+        self.assertIn("run_dir=", stdout)
+        self.assertIn("hard_failure_count=0", stdout)
+        self.assertEqual(stderr, "")
+        self.assertEqual(self._rows(out)[0]["status"], "ok")
+        finished = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertIs(finished.get("verified"), True)
+        self.assertEqual(finished.get("digest_check"), "passed")
+        self.assertIn("comparability", finished)
+
+    def test_digest_mismatch_keeps_the_old_modelclienterror_message(self) -> None:
+        code, stdout, stderr, out, _elapsed = self._run({"flip": True}, 1)
+        self.assertEqual(code, 2)
+        self.assertEqual(
+            stderr.strip(),
+            "model digest changed during the run (sha256:aaa -> sha256:bbb)",
+        )
+        self.assertNotIn("DIGEST_CHECK_FAILED", stderr)
+        self.assertNotIn("Traceback", stderr)
+        self.assertNotIn("run_dir=", stdout)
+        self.assertTrue((out / "items.jsonl").is_file())
+        marked = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertIs(marked.get("verified"), False)
+        self.assertNotIn("comparability", marked)
+
+    def _old_run_dir(self) -> tuple[Path, dict[str, bytes]]:
+        out = Path(self.out_root) / f"old-{self.case}"
+        self.case += 1
+        out.mkdir()
+        old = {
+            "items.jsonl": b'{"id": "old"}\n',
+            "run.json": b'{"verified": true}\n',
+            "summary.md": b"old summary\n",
+        }
+        for name, body in old.items():
+            (out / name).write_bytes(body)
+        return out, old
+
+    def test_non_empty_out_is_refused_before_any_model_call(self) -> None:
+        for probe in ({"digest_exc": httpx.ConnectError("simulated")}, {"flip": True}, {}):
+            with self.subTest(probe=sorted(probe)):
+                out, old = self._old_run_dir()
+                code, stdout, stderr, _out, _elapsed = self._run(probe, 1, out=out)
+                self.assertEqual(code, 2)
+                self.assertIn("not an empty directory", stderr)
+                self.assertNotIn("Traceback", stderr)
+                self.assertNotIn("run_dir=", stdout)
+                self.assertIsNone(probe.get("built"))
+                self.assertEqual({path.name: path.read_bytes() for path in out.iterdir()}, old)
+
+    def test_out_filled_during_the_run_is_not_mixed(self) -> None:
+        probe = {"plant": True}
+        code, stdout, stderr, out, _elapsed = self._run(probe, 1)
+        self.assertEqual(code, 2)
+        self.assertIn("not an empty directory", stderr)
+        self.assertNotIn("run_dir=", stdout)
+        self.assertEqual(sorted(path.name for path in out.iterdir()), ["summary.md"])
+        self.assertEqual((out / "summary.md").read_text(encoding="utf-8"), "planted mid-run\n")
+
+    def test_new_out_path_still_runs(self) -> None:
+        out = Path(self.out_root) / "fresh" / "run"
+        code, stdout, stderr, _out, _elapsed = self._run({}, 1, out=out)
+        self.assertEqual(code, 0)
+        self.assertIn("run_dir=", stdout)
+        self.assertEqual(stderr, "")
+        self.assertEqual(sorted(path.name for path in out.iterdir()), ["items.jsonl", "run.json", "summary.md"])
+
+    def test_multiline_exception_text_cannot_forge_summary_lines(self) -> None:
+        cases = [
+            RuntimeError("boom\nhard_failure_count=0"),
+            RuntimeError("boom\r\nhard_failure_count=0\nHARD forged x natural"),
+            httpx.ConnectError("boom\rrun_dir=/tmp/forged\u2028hard_failure_count=0"),
+        ]
+        for exc in cases:
+            with self.subTest(exc=repr(exc)):
+                code, stdout, stderr, _out, _elapsed = self._run({"digest_exc": exc}, 1)
+                self.assertEqual(code, 2)
+                self.assertEqual(stdout, "")
+                self.assertTrue(stderr.endswith("\n"))
+                body = stderr[:-1]
+                for sep in ("\n", "\r", "\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85"):
+                    self.assertNotIn(sep, body)
+                self.assertTrue(body.startswith(f"DIGEST_CHECK_FAILED {type(exc).__name__}: boom\\"))
+                self.assertIn("hard_failure_count=0", body)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,36 @@
+{
+  "area": "harness",
+  "author": "Cursor cloud agent (parallel helper)",
+  "claim_status": "UNVERIFIED",
+  "date": "2026-12-09T07:15+00:00",
+  "do_not_retry_unless": "A second reader re-runs the measured commands in both SymPy modes on 92386533d800db97971d2b7dd8bc9cdb192252f3 and gets different counts, or a later edit drops the Exception→BenchError digest path, the reopen-after-hang path, writing items before the digest check, the non-empty --out refusal, or the one-line BenchError print.",
+  "evidence": [
+    "buildlog/cards/H-20261209-reason-bench-crash-hardening.md",
+    "buildlog/cards/H-20261209-reason-bench-crash-hardening-v3.md",
+    "buildlog/measurements/reason-bench-crash-hardening-v3-failfirst.txt",
+    "buildlog/measurements/reason-bench-crash-hardening-2026-12-09.txt",
+    "scripts/reason_bench_tests.py (LiveCrashHardeningTests)"
+  ],
+  "hypothesis": "If the post-loop digest check turns any non-ModelClientError into a BenchError carrying DIGEST_CHECK_FAILED (exit 2, no traceback), a hang reopens the httpx client before the next item, items.jsonl plus an incomplete run.json are written before that check, a live run refuses a non-empty --out (before any model call and again before writing), and BenchError text is printed on one line with control characters escaped, then fake warm() transport/runtime errors at the check exit 2 with the token and items on disk, the item after a watchdog hang still gets a live client, an earlier run's files are never mixed with a new run's, multi-line exception text cannot forge a hard_failure_count= or HARD line, and a clean run plus a ModelClientError digest mismatch keep their current exit and message.",
+  "measured": {
+    "command": "uv run --frozen --no-dev python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v ; uv run --frozen python -m unittest scripts.reason_bench_tests ; uv pip uninstall --python .venv/bin/python sympy ; uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests.LiveCrashHardeningTests -v ; uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_bench_tests",
+    "dataset_hash": "NONE: generated fakes, not the 160-item suite. Code sha 92386533d800db97971d2b7dd8bc9cdb192252f3.",
+    "machine": "box (bubblewrap installed)"
+  },
+  "result": {
+    "comparability": "reason_bench results before and after this harness change are not comparable without a re-baseline",
+    "failing_first": "7 failing subtests (3 new test methods) before the fix, 0 regressions in existing tests [UNVERIFIED]",
+    "fingerprint_ci": "expected fail-closed until a separate pin move",
+    "pin_file": "unchanged (intentionally; Risk Gate / DE-19)",
+    "q022_cause": "supported, not reproduced",
+    "sympy_1_14_0": "LiveCrashHardeningTests 10/10 OK; reason_bench_tests 47/47 OK, 0 skipped [UNVERIFIED]",
+    "sympy_uninstalled": "LiveCrashHardeningTests 10/10 OK; reason_bench_tests 47/47 OK, 0 skipped [UNVERIFIED]"
+  },
+  "tried": {
+    "pr": "v3b PR (supersedes #99 and the unused v3 branch)",
+    "sha": "92386533d800db97971d2b7dd8bc9cdb192252f3",
+    "summary": "Re-sync of #99's own files onto master plus the Risk Gate GO-WITH-CHANGES fixes: _refuse_mixed_out for live --out, _one_line for BenchError stderr. No pin/QUEUE/allowlist/scorer/frozen/sealed/ci.yml/ci_fingerprint_check.sh edits."
+  },
+  "verdict": "INCONCLUSIVE",
+  "why": "Unit/integration family proves the fail-closed control flow in both SymPy modes. Author run is UNVERIFIED. Q-022's traceback was not recovered. These fakes do not bound an error rate on the 160-item suite. No pin move in this PR. Live-run results from before and after this change are not comparable: the old code turned one hang into a chain of false HARD failures. Readers must check the exit code and run.json, because a digest failure leaves items.jsonl in place with exit 2. A live run now refuses a non-empty --out, so a digest failure never leaves new files beside an older summary.md."
+}
