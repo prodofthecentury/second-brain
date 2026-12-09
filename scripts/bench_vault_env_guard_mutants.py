@@ -9,9 +9,16 @@ Usage:
   python scripts/bench_vault_env_guard_mutants.py --venv-python
       Same score, but the child interpreter is that venv's python.
 
-The runner prints executed: N. N increments only after each real per-mutant suite run.
-A perfect score with executed other than N is a non-zero exit. A site-packages .pth that
-os._exit's before this module runs still bypasses the check (declared limit, DE-05).
+The runner prints executed: N. N increments only after the child suite writes an
+out-of-process marker file. A perfect score with executed other than N is a non-zero
+exit. The hidden score reads the summary lines and one named-survivors line. It does
+not read per-mutant "SURVIVED" lines.
+
+Declared limits:
+- uv needs network when the selected Python or the locked wheels are not already local.
+- A sitecustomize or .pth that writes the exec marker and then os._exit(0) still
+  bypasses the count (DE-05). The count itself is not an in-process variable.
+- A .pth that os._exit's before this module runs still bypasses the check (DE-05).
 """
 
 from __future__ import annotations
@@ -53,9 +60,17 @@ VISIBLE_KILLED = 24
 VISIBLE_SURVIVED = 0
 HIDDEN_KILLED = 22
 HIDDEN_SURVIVED = 2
-HIDDEN_SURVIVOR_LINES = (
-    "evaluate_retrieval pointer-before-refuse: SURVIVED",
-    "speed_benchmark pointer-before-refuse: SURVIVED",
+HIDDEN_NAMED = (
+    "named-survivors: evaluate_retrieval pointer-before-refuse; "
+    "speed_benchmark pointer-before-refuse"
+)
+UV_NEEDS_NETWORK = (
+    "uv needs network when the selected Python or the locked wheels are not already local"
+)
+EXEC_MARKER_LIMIT = (
+    "The executed count is the parent's observation of a marker file the child writes "
+    "in setUpClass, not an in-process counter. A sitecustomize or .pth that writes that "
+    "marker and then os._exit(0) is still a declared limit (DE-05)."
 )
 
 
@@ -79,21 +94,22 @@ def exit_for_score(*, executed: int, killed: int, survived: int, expect_killed: 
 
 
 def hidden_score_ok(text: str) -> bool:
+    """True only from the public summary. Per-mutant status lines are ignored."""
     lines = text.splitlines()
-    survived = [line for line in lines if line.endswith(": SURVIVED")]
-    if set(survived) != set(HIDDEN_SURVIVOR_LINES) or len(survived) != len(HIDDEN_SURVIVOR_LINES):
-        return False
     parsed = _parse_counts(lines)
     if parsed is None:
         return False
     executed, killed, survived_n = parsed
-    return exit_for_score(
+    if exit_for_score(
         executed=executed,
         killed=killed,
         survived=survived_n,
         expect_killed=HIDDEN_KILLED,
         expect_survived=HIDDEN_SURVIVED,
-    ) == 0
+    ) != 0:
+        return False
+    named = [line for line in lines if line.startswith("named-survivors: ")]
+    return named == [HIDDEN_NAMED]
 
 
 def _parse_counts(lines: list[str]) -> tuple[int, int, int] | None:
@@ -127,13 +143,18 @@ def make_copy(dest: Path) -> None:
     shutil.copy2(ROOT / "docs" / "retrieval-evaluation-proposed.json", dest / "docs")
 
 
-def suite_passes(root: Path) -> bool:
-    env = dict(os.environ, SB_GUARD_TEST_ROOT=str(root))
+def suite_passes(root: Path) -> tuple[bool, bool]:
+    """Return (ran, passed). ran is true only when the child wrote the marker file."""
+    marker = root / "sb-guard-exec-marker"
+    if marker.exists():
+        marker.unlink()
+    env = dict(os.environ, SB_GUARD_TEST_ROOT=str(root), SB_GUARD_EXEC_MARKER=str(marker))
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", "-f", "-q", str(root / "scripts" / "bench_vault_env_guard_tests.py")],
         cwd=str(root), env=env, capture_output=True, text=True, timeout=1800,
     )
-    return proc.returncode == 0
+    ran = marker.is_file() and marker.read_text(encoding="utf-8").strip() == "ran"
+    return ran, proc.returncode == 0
 
 
 def run_mutants() -> tuple[int, int, int]:
@@ -141,13 +162,15 @@ def run_mutants() -> tuple[int, int, int]:
     with tempfile.TemporaryDirectory(prefix="sb-guard-mutants-") as tmp:
         base = Path(tmp) / "base"
         make_copy(base)
-        if not suite_passes(base):
+        ran, passed = suite_passes(base)
+        if not ran or not passed:
             print("BASELINE FAILED: unmutated copy does not pass; mutants not run")
             print("executed: 0")
             return 0, 0, 0
         print("baseline: pass")
         executed = 0
         survivors = 0
+        survivor_names: list[str] = []
         for script in SCRIPTS:
             for name, old, new in MUTANTS:
                 work = Path(tmp) / f"{script}-{name}"
@@ -159,15 +182,22 @@ def run_mutants() -> tuple[int, int, int]:
                     print(f"executed: {executed}")
                     return executed, executed - survivors, survivors
                 target.write_text(text.replace(old, new, 1), encoding="utf-8")
-                survived = suite_passes(work)
+                child_ran, child_passed = suite_passes(work)
+                if not child_ran:
+                    print(f"{script} {name}: NOT-RUN")
+                    shutil.rmtree(work, ignore_errors=True)
+                    continue
                 executed += 1
-                survivors += int(survived)
-                print(f"{script} {name}: {'SURVIVED' if survived else 'killed'}")
+                survivors += int(child_passed)
+                if child_passed:
+                    survivor_names.append(f"{script} {name}")
+                print(f"{script} {name}: {'SURVIVED' if child_passed else 'killed'}")
                 shutil.rmtree(work, ignore_errors=True)
         killed = executed - survivors
         total = mutant_total()
         print(f"executed: {executed}")
         print(f"mutants: {total}, killed: {killed}, survived: {survivors}")
+        print("named-survivors: " + ("; ".join(survivor_names) if survivor_names else "none"))
         return executed, killed, survivors
 
 
@@ -195,6 +225,7 @@ def venv_python(venv: Path) -> Path:
 
 def run_hidden(*, path_lookup: bool) -> int:
     """Create a temp venv and re-run the mutant loop where strace is not on PATH."""
+    print(f"declared-limit: {UV_NEEDS_NETWORK}", file=sys.stderr)
     uv = shutil.which("uv")
     if uv is None:
         print("uv is not on PATH; cannot build the strace-hidden venv", file=sys.stderr)

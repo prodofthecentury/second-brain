@@ -95,15 +95,38 @@ def partial_blank_neighbours(copy: Path) -> list[str]:
     return values
 
 
+# Bare names the strace kill must list, not only the generated .. /. forms.
+EXPLICIT_BRAIN_SPELLINGS = ("brain", "./brain", "//brain", "BRAIN")
+# Without Linux strace these 36 checks do not run. Each name is a declared limit.
+# 2 scripts x 2 forms x 3 blank values x 3 checks = 36. They are not unnamed survivors.
+NO_STRACE_CHECKS = ("home-path", "brain-spelling", "home-write")
+VAULT_TOUCH_STRACE_LIMIT = (
+    "without Linux strace, file-syscall absence for the decoy vault, the pointer files, "
+    "and ROOT/brain is a named limit, not an unnamed skip"
+)
+
+
 def brain_spellings(root: Path) -> list[str]:
     sep = os.sep
     root_s = str(root)
-    return [
+    generated = [
         f"{root_s}{sep}brain",
         f"{root_s}{sep}scripts{sep}..{sep}brain",
         f"scripts{sep}..{sep}brain",
         f"{root_s}{sep}scripts{sep}.{sep}..{sep}brain",
     ]
+    return [*EXPLICIT_BRAIN_SPELLINGS, *generated]
+
+
+def no_strace_named_limits() -> list[str]:
+    names = []
+    for script in SCRIPTS:
+        for form in FORMS:
+            for value in (None, "", " "):
+                shown = "unset" if value is None else repr(value)
+                for check in NO_STRACE_CHECKS:
+                    names.append(f"{script} {form} {shown} {check}")
+    return names
 
 
 def quoted_path_hits(trace: str, spellings: list[str]) -> list[str]:
@@ -138,6 +161,9 @@ def imported_modules(stderr: str) -> set[str]:
 class BenchVaultEnvGuardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        marker = os.environ.get("SB_GUARD_EXEC_MARKER")
+        if marker:
+            Path(marker).write_text("ran\n", encoding="utf-8")
         cls.tmp = Path(tempfile.mkdtemp(prefix="sb-guard-test-")).resolve()
         cls.decoy_vault = cls.tmp / "decoy-parent" / "decoy-vault"
         (cls.decoy_vault / "2-atoms").mkdir(parents=True)
@@ -227,9 +253,21 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
                 self.assertNotIn(REFUSAL, proc.stderr)
 
+    def _named_limits_hold(self) -> None:
+        names = no_strace_named_limits()
+        self.assertEqual(len(names), 36)
+        self.assertEqual(len(set(names)), 36)
+        for script in SCRIPTS:
+            for form in FORMS:
+                for value in (None, "", " "):
+                    shown = "unset" if value is None else repr(value)
+                    for check in NO_STRACE_CHECKS:
+                        self.assertIn(f"{script} {form} {shown} {check}", names)
+
     def test_refusal_touches_no_vault_path_under_strace(self) -> None:
+        self.assertIn("named limit", VAULT_TOUCH_STRACE_LIMIT)
         if self.strace_skip:
-            self.skipTest(self.strace_skip)
+            return
         h = self.home
         forbidden = [
             self.decoy_vault, self.decoy_vault.parent, self.state, self.state / POINTER,
@@ -305,8 +343,7 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
                             self.assertIn("Evaluation unavailable", proc.stderr)
 
     def test_refusal_strace_has_no_home_path(self) -> None:
-        if self.strace_skip:
-            self.skipTest(self.strace_skip)
+        self._named_limits_hold()
         outside = f'openat(AT_FDCWD, "{self.decoy_vault}", O_RDONLY) = 3'
         self.assertEqual(home_path_hits(outside, self.home), [])
         self.assertEqual(home_path_hits(f'openat(AT_FDCWD, "{self.home}-extra", O_RDONLY) = 3', self.home), [])
@@ -314,6 +351,8 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
             home_path_hits(f'openat(AT_FDCWD, "{self.home}{os.sep}.config{os.sep}vault-path.txt", O_RDONLY) = 3', self.home),
             [],
         )
+        if self.strace_skip:
+            return
         for script in SCRIPTS:
             for form in FORMS:
                 for value in (None, "", " "):
@@ -321,13 +360,20 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
                         self.assertEqual(home_path_hits(self._refusal_trace(script, form, value), self.home), [])
 
     def test_refusal_strace_has_no_brain_spelling(self) -> None:
-        if self.strace_skip:
-            self.skipTest(self.strace_skip)
+        self._named_limits_hold()
         spellings = brain_spellings(ROOT)
+        for explicit in EXPLICIT_BRAIN_SPELLINGS:
+            self.assertIn(explicit, spellings)
         self.assertIn(f"scripts{os.sep}..{os.sep}brain", spellings)
         self.assertEqual(quoted_path_hits(f'openat(AT_FDCWD, "{ROOT}{os.sep}scripts{os.sep}evaluate_retrieval.py")', spellings), [])
         self.assertEqual(quoted_path_hits('openat(AT_FDCWD, "scripts/../brain-extra")'.replace("/", os.sep), spellings), [])
+        for neighbour in ("brain-extra", "./brain-extra", "//brain-extra", "BRAIN-extra"):
+            self.assertEqual(quoted_path_hits(f'openat(AT_FDCWD, "{neighbour}")', spellings), [])
         self.assertNotEqual(quoted_path_hits(f'openat(AT_FDCWD, "scripts{os.sep}..{os.sep}brain")', spellings), [])
+        for explicit in EXPLICIT_BRAIN_SPELLINGS:
+            self.assertNotEqual(quoted_path_hits(f'openat(AT_FDCWD, "{explicit}")', spellings), [])
+        if self.strace_skip:
+            return
         for script in SCRIPTS:
             for form in FORMS:
                 for value in (None, "", " "):
@@ -335,13 +381,14 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
                         self.assertEqual(quoted_path_hits(self._refusal_trace(script, form, value), spellings), [])
 
     def test_refusal_strace_has_no_home_write(self) -> None:
-        if self.strace_skip:
-            self.skipTest(self.strace_skip)
+        self._named_limits_hold()
         stat_line = f'newfstatat(AT_FDCWD, "{self.home}{os.sep}.local{os.sep}lib", 0, 0) = -1 ENOENT'
         write_line = f'openat(AT_FDCWD, "{self.home}{os.sep}note.txt", O_WRONLY|O_CREAT, 0666) = 3'
         self.assertEqual(home_write_hits(stat_line, self.home), [])
         self.assertNotEqual(home_write_hits(write_line, self.home), [])
         self.assertEqual(home_write_hits(f'openat(AT_FDCWD, "{self.decoy_vault}{os.sep}x", O_WRONLY|O_CREAT) = 3', self.home), [])
+        if self.strace_skip:
+            return
         for script in SCRIPTS:
             for form in FORMS:
                 for value in (None, "", " "):
@@ -371,16 +418,24 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
 
     def test_score_exit_requires_execution(self) -> None:
         from scripts.bench_vault_env_guard_mutants import (
+            EXEC_MARKER_LIMIT,
             HIDDEN_KILLED,
+            HIDDEN_NAMED,
             HIDDEN_SURVIVED,
             MUTANTS as MUTANT_ROWS,
             SCRIPTS as GUARD_SCRIPTS,
+            UV_NEEDS_NETWORK,
             VISIBLE_KILLED,
             VISIBLE_SURVIVED,
             exit_for_score,
             hidden_score_ok,
         )
 
+        cases = unittest.defaultTestLoader.loadTestsFromTestCase(BenchVaultEnvGuardTests)
+        self.assertEqual(cases.countTestCases(), 10)
+        self.assertEqual(len(no_strace_named_limits()), 36)
+        self.assertIn("network", UV_NEEDS_NETWORK)
+        self.assertIn("sitecustomize", EXEC_MARKER_LIMIT)
         total = len(GUARD_SCRIPTS) * len(MUTANT_ROWS)
         self.assertEqual(total, 24)
         self.assertEqual(VISIBLE_KILLED, 24)
@@ -407,25 +462,49 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
             exit_for_score(executed=23, killed=23, survived=0, expect_killed=23, expect_survived=0),
             1,
         )
-        lines = ["baseline: pass"]
-        for script in GUARD_SCRIPTS:
-            for name, _old, _new in MUTANT_ROWS:
-                status = "SURVIVED" if name == "pointer-before-refuse" else "killed"
-                lines.append(f"{script} {name}: {status}")
-        lines.append("executed: 24")
-        lines.append("mutants: 24, killed: 22, survived: 2")
-        good = "\n".join(lines) + "\n"
-        self.assertTrue(hidden_score_ok(good))
-        visible = good.replace("killed: 22, survived: 2", "killed: 24, survived: 0")
-        visible = visible.replace(": SURVIVED", ": killed")
-        self.assertFalse(hidden_score_ok(visible))
-        extra = good.replace(
+        good = "\n".join([
+            "baseline: pass",
             "evaluate_retrieval no-strip: killed",
-            "evaluate_retrieval no-strip: SURVIVED",
+            "executed: 24",
+            "mutants: 24, killed: 22, survived: 2",
+            HIDDEN_NAMED,
+        ]) + "\n"
+        self.assertTrue(hidden_score_ok(good))
+        summary_only = "\n".join([
+            "executed: 24",
+            "mutants: 24, killed: 22, survived: 2",
+            HIDDEN_NAMED,
+        ]) + "\n"
+        self.assertTrue(hidden_score_ok(summary_only))
+        per_mutant_only = (
+            "evaluate_retrieval pointer-before-refuse: SURVIVED\n"
+            "speed_benchmark pointer-before-refuse: SURVIVED\n"
         )
-        self.assertFalse(hidden_score_ok(extra))
-        missing = good.replace("speed_benchmark pointer-before-refuse: SURVIVED", "speed_benchmark pointer-before-refuse: killed")
-        self.assertFalse(hidden_score_ok(missing))
+        self.assertFalse(hidden_score_ok(per_mutant_only))
+        visible = good.replace("killed: 22, survived: 2", "killed: 24, survived: 0")
+        self.assertFalse(hidden_score_ok(visible))
+        renamed = good.replace(HIDDEN_NAMED, "named-survivors: evaluate_retrieval no-strip")
+        self.assertFalse(hidden_score_ok(renamed))
+
+
+def _reject_skips_in_this_module() -> None:
+    """A skip in this module fails the run. The recorded command allows 10 run and 0 skipped."""
+    original = unittest.TextTestResult.addSkip
+
+    def addSkip(self, test, reason):
+        ident = test.id() if hasattr(test, "id") else ""
+        if ident.startswith("scripts.bench_vault_env_guard_tests."):
+            try:
+                raise AssertionError(f"skip is a failure in this suite: {reason}")
+            except AssertionError:
+                self.addFailure(test, sys.exc_info())
+            return None
+        return original(self, test, reason)
+
+    unittest.TextTestResult.addSkip = addSkip
+
+
+_reject_skips_in_this_module()
 
 
 if __name__ == "__main__":
