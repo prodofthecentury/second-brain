@@ -30,6 +30,15 @@ MUTANTS = (
     ("path-form-only", GUARD_HEAD, GUARD_HEAD.replace(":\n", " and not __package__:\n", 1)),
     ("guard-removed", GUARD_HEAD, 'if False:\n    import os as _sb_os\n'),
     ("message-to-stdout", 'file=__import__("sys").stderr', 'file=__import__("sys").stdout'),
+    ("ascii-only-strip", GUARD_TEST, GUARD_TEST.replace(".strip()", '.strip(" \\t\\n\\r\\x0b\\x0c")')),
+    ("pointer-before-refuse",
+     "    # Must run before scripts.config is imported: with BRAIN_VAULT_DIR blank it resolves the live vault.\n",
+     "    # Must run before scripts.config is imported: with BRAIN_VAULT_DIR blank it resolves the live vault.\n"
+     "    for _sb_ptr in (_sb_os.path.expanduser('~/.second_brain/vault-path.txt'),"
+     "_sb_os.path.join(_sb_os.path.expanduser('~'), 'AppData', 'Roaming', 'SecondBrain', 'security', 'vault-path.txt'),"
+     "_sb_os.path.join(_sb_os.path.expanduser('~'), 'AppData', 'Local', 'SecondBrain', 'security', 'vault-path.txt')):\n"
+     "        try: open(_sb_ptr, encoding='utf-8').read()\n"
+     "        except OSError: pass\n"),
 )
 
 

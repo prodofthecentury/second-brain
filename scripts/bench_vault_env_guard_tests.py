@@ -22,15 +22,35 @@ SCRIPTS = ("evaluate_retrieval", "speed_benchmark")
 FORMS = ("path", "module")
 REFUSAL = "Refusing to run: BRAIN_VAULT_DIR is unset or blank"
 WHITESPACE = " \t\n\r\x0b\x0c"
+UNICODE_BLANK = ("\u00a0", "\u2003", "\u3000")  # str.strip() == ""; U+200B is not blank
 VAULT_MODULES = {"config", "job_queue", "ollama_utils"}
+POINTER = "vault-path.txt"
 
 
 def refuse_values() -> list[str | None]:
     rng = random.Random(20261209)
-    values: list[str | None] = [None, "", *WHITESPACE]
+    values: list[str | None] = [None, "", *WHITESPACE, *UNICODE_BLANK]
     for _ in range(8):
         values.append("".join(rng.choice(WHITESPACE) for _ in range(rng.randint(2, 4))))
     return values
+
+
+def linux_strace_skip_reason(probe_log: Path) -> str | None:
+    # Git-for-Windows ships a Cygwin strace.exe: present on PATH, but it does not write -o.
+    if not sys.platform.startswith("linux"):
+        return f"sys.platform={sys.platform!r} is not Linux; a strace on PATH is not Linux strace (no -o log)"
+    if shutil.which("strace") is None:
+        return "strace not installed: G3 zero-touch is not run here (card CI gap)"
+    try:
+        proc = subprocess.run(
+            ["strace", "-f", "-qq", "-e", "trace=%file", "-o", str(probe_log), "true"],
+            capture_output=True, text=True, timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"strace probe failed ({exc})"
+    if not probe_log.is_file() or probe_log.stat().st_size == 0:
+        return f"strace probe did not produce the -o log (rc={proc.returncode})"
+    return None
 
 
 def imported_modules(stderr: str) -> set[str]:
@@ -60,6 +80,7 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
         cls.copy.mkdir()
         cls.spaced = cls.tmp / "vault copy spaced"
         cls.spaced.mkdir()
+        cls.strace_skip = linux_strace_skip_reason(cls.tmp / "strace-probe.log")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -73,6 +94,7 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
             XDG_STATE_HOME=str(self.xdg_state),
             XDG_DATA_HOME=str(self.xdg_data),
             LOCALAPPDATA=str(self.localappdata),
+            APPDATA=str(self.home / "AppData" / "Roaming"),
             BRAIN_SECURITY_STATE_DIR=str(self.state),
             PYTHONIOENCODING="utf-8",
         )
@@ -96,6 +118,8 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
             for form in FORMS:
                 for value in refuse_values():
                     with self.subTest(script=script, form=form, value=value):
+                        if value is not None:
+                            self.assertEqual(value.strip(), "")
                         proc = self.run_script(script, form, value)
                         self.assertEqual(proc.returncode, 2, proc.stderr[-400:])
                         self.assertIn(REFUSAL, proc.stderr)
@@ -129,10 +153,21 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
                 self.assertNotIn(REFUSAL, proc.stderr)
 
-    @unittest.skipUnless(shutil.which("strace"), "strace not installed: G3 zero-touch is not run here (card CI gap)")
     def test_refusal_touches_no_vault_path_under_strace(self) -> None:
-        forbidden = [self.decoy_vault, self.decoy_vault.parent, self.state, self.xdg_state,
-                     self.xdg_data, self.localappdata, ROOT / "brain"]
+        if self.strace_skip:
+            self.skipTest(self.strace_skip)
+        h = self.home
+        forbidden = [
+            self.decoy_vault, self.decoy_vault.parent, self.state, self.state / POINTER,
+            self.xdg_state, self.xdg_data, self.localappdata, ROOT / "brain",
+            h / ".second_brain", h / ".second_brain" / POINTER,
+            h / ".local" / "state" / "SecondBrain" / "security" / POINTER,
+            h / ".local" / "share" / "second-brain",
+            h / "AppData" / "Roaming", h / "AppData" / "Roaming" / "SecondBrain" / "security" / POINTER,
+            h / "AppData" / "Local", h / "AppData" / "Local" / "SecondBrain" / "security" / POINTER,
+            h / "AppData" / "Local" / "SecondBrain" / "brain",
+        ]
+        home_dot = f'"{h}{os.sep}.second_brain'
         for script in SCRIPTS:
             for form in FORMS:
                 for value in (None, "", " "):
@@ -142,6 +177,8 @@ class BenchVaultEnvGuardTests(unittest.TestCase):
                         self.run_script(script, form, value, prefix=prefix)
                         trace = log.read_text(encoding="utf-8", errors="replace")
                         hits = [str(p) for p in forbidden if f'"{p}"' in trace or f'"{p}{os.sep}' in trace]
+                        if home_dot in trace:
+                            hits.append(str(h / ".second_brain*"))
                         self.assertEqual(hits, [])
 
 
