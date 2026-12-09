@@ -13,7 +13,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,6 +54,51 @@ class OllamaEndpointTests(unittest.TestCase):
             self.assertIn("Refusing", ollama_host_warning() or "")
         with patch.dict(os.environ, {"BRAIN_OLLAMA_HOST": "http://169.254.169.254:80"}):
             self.assertIsNone(resolved_ollama_base_url()[0])
+
+
+class StreamingChatRuntimeOptionsTests(unittest.TestCase):
+    """PLAN Step 1 leftover: default chat paths must send hardware-scaled num_ctx."""
+
+    def test_default_stream_and_json_include_num_ctx_and_keep_alive(self) -> None:
+        from scripts.hardware_profile import recommended_ollama_runtime_options
+        from scripts.ollama_endpoint import ollama_keep_alive
+        from scripts.streaming_chat import default_json_fn, default_stream_fn
+
+        expected = recommended_ollama_runtime_options(None)
+        fake_client = MagicMock()
+        fake_client.chat.side_effect = [
+            iter([{"message": {"content": "ok"}}]),
+            {"message": {"content": "{}"}},
+        ]
+        with patch("ollama.Client", return_value=fake_client):
+            list(default_stream_fn("http://127.0.0.1:11434")("hi", "hermes3:3b"))
+            default_json_fn("http://127.0.0.1:11434")("hi", "hermes3:3b", {"type": "object"})
+
+        self.assertEqual(fake_client.chat.call_count, 2)
+        stream_kwargs = fake_client.chat.call_args_list[0].kwargs
+        json_kwargs = fake_client.chat.call_args_list[1].kwargs
+        for kwargs, temperature, num_predict in (
+            (stream_kwargs, 0.2, 512),
+            (json_kwargs, 0, 64),
+        ):
+            options = kwargs["options"]
+            self.assertIn("num_ctx", options)
+            self.assertIn("num_thread", options)
+            self.assertEqual(options["num_ctx"], expected["num_ctx"])
+            self.assertEqual(options["num_thread"], expected["num_thread"])
+            self.assertEqual(options["temperature"], temperature)
+            self.assertEqual(options["num_predict"], num_predict)
+            self.assertEqual(kwargs["keep_alive"], ollama_keep_alive())
+
+    def test_explicit_temperature_and_num_predict_still_win(self) -> None:
+        """Must-not-fire neighbour: hardware defaults must not clobber chat overrides."""
+        from scripts.streaming_chat import _default_ollama_options
+
+        options = _default_ollama_options(temperature=0.2, num_predict=512, num_ctx=2048)
+        self.assertEqual(options["temperature"], 0.2)
+        self.assertEqual(options["num_predict"], 512)
+        self.assertEqual(options["num_ctx"], 2048)
+        self.assertIn("num_thread", options)
 
 
 class EmbeddingCacheTests(unittest.TestCase):
