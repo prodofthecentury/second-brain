@@ -24,9 +24,10 @@ _VAULT_GUARD_STDERR = "VAULT_GUARD: refused\n"
 # leaves it in place. It is ignored for the sentinel check, same as None.
 _SENTINEL_IGNORABLE = "\u034f"
 _SENTINEL_RESIDUES = frozenset({"none", "null"})
-# Blank TMPDIR names. U+3164 HANGUL FILLER is category Lo, not whitespace.
-_TEMP_BLANK_CHARS = frozenset({"\u034f", "\u3164"})
-_TEMP_BLANK_RESIDUES = frozenset({"none", "null", "nil"})
+# Blank TMPDIR names. These are not whitespace: U+115F and U+3164 and
+# U+FFA0 are Lo, and U+2800 is So.
+_TEMP_BLANK_CHARS = frozenset({"\u034f", "\u115f", "\u2800", "\u3164", "\uffa0"})
+_TEMP_BLANK_RESIDUES = frozenset({"none", "null", "nil", "undefined"})
 
 
 def brain_vault_dir_refused(raw: str | None) -> bool:
@@ -63,8 +64,9 @@ def refuse_plain_default_vault_dir() -> None:
 def temp_name_is_blank_token(raw: str) -> bool:
     """True for a TMPDIR/TEMP/TMP value that is a blank or sentinel name.
 
-    Whitespace, category Cf, U+034F, U+3164, and the residues none, null, and
-    nil. These are relative directory names, not an unset variable.
+    Whitespace, category Cf, U+034F, U+115F, U+2800, U+3164, U+FFA0, and the
+    residues none, null, nil, and undefined. These are relative directory
+    names, not an unset variable. undefined is not a BRAIN_VAULT_DIR sentinel.
     """
     residue = "".join(
         ch
@@ -263,14 +265,14 @@ def _pointer_realpaths() -> list[Path]:
 
 
 def refuse_temp_overlap_with_pointer() -> None:
-    """Refuse a bad pointer, a vault dir inside one, or a temp dir on one.
+    """Refuse before any temp directory is created.
 
-    A pointer file that exists but is rejected refuses before any temp use.
-    A missing pointer file is not that case. BRAIN_VAULT_DIR strictly inside
-    a pointer (for example its notes directory) is refused. Comparison uses
-    realpath on the vault variable. When BRAIN_VAULT_DIR realpaths to the
-    pointer vault itself, a temp dir that realpaths onto that vault (the root
-    or any subdirectory) is still refused.
+    A pointer file that exists but is rejected refuses. A missing pointer
+    refuses as well: there is no vault the guard can prove is safe to write
+    near. BRAIN_VAULT_DIR that realpaths onto the pointer vault, including
+    equal, a notes subdirectory, notes/.., or a symlink, refuses.
+    TMPDIR, TEMP, and TMP that realpath onto that vault (the root, notes, or
+    a deeper folder) refuse, including a spelling that looks outside.
     """
     raw = os.environ.get("BRAIN_VAULT_DIR")
     if brain_vault_dir_refused(raw):
@@ -279,24 +281,19 @@ def refuse_temp_overlap_with_pointer() -> None:
         _refuse_vault_guard()
     pointers = _pointer_realpaths()
     if not pointers:
-        return
-    vault_r = Path(str(raw)).expanduser().resolve()
+        _refuse_vault_guard()  # MISSING-POINTER-FAIL-CLOSED
+    vault_path = Path(str(raw))
+    # VAULT-EQUALS-POINTER: the vault variable realpath is the pointer vault.
     for pointer_r in pointers:
-        if vault_r == pointer_r:
-            continue
-        try:
-            vault_r.relative_to(pointer_r)
-        except ValueError:
-            continue
-        _refuse_vault_guard()
-    # EQUAL-VAULT-STILL-CHECKS-TEMP: do not return early when the vault
-    # variable realpath equals the pointer.
+        if realpath_inside(vault_path, pointer_r):
+            _refuse_vault_guard()
+    # EQUAL-VAULT-STILL-CHECKS-TEMP: a copy vault still refuses a temp dir on the pointer.
     for key in ("TMPDIR", "TEMP", "TMP"):
         temp_raw = os.environ.get(key)
         if temp_raw is None or temp_raw == "":
             continue
         temp = Path(temp_raw)
-        # BLANK-TEMP-IS-A-NAME: nil, U+3164, None, and whitespace are not skipped.
+        # BLANK-TEMP-IS-A-NAME: nil, undefined, U+3164, U+115F, U+FFA0, and U+2800 are not skipped.
         blank_token = temp_name_is_blank_token(temp_raw)
         for pointer_r in pointers:
             overlap = temp_path_overlaps_pointer(temp, pointer_r)
@@ -304,10 +301,31 @@ def refuse_temp_overlap_with_pointer() -> None:
                 _refuse_vault_guard()
 
 
-def install_smoke_guard() -> None:
-    """Run both refusals. Script entry and main() call this before writes."""
+def refuse_before_temp_write() -> None:
+    """Exit 2 before mkdtemp or any other smoke write."""
     refuse_plain_default_vault_dir()
     refuse_temp_overlap_with_pointer()
+
+
+_ORIGINAL_MKDTEMP = tempfile.mkdtemp
+
+
+def guarded_mkdtemp(*args: object, **kwargs: object):
+    # REFUSE-BEFORE-MKDTEMP: exit before the directory exists.
+    refuse_before_temp_write()
+    return _ORIGINAL_MKDTEMP(*args, **kwargs)
+
+
+def install_temp_write_hook() -> None:
+    """Route later mkdtemp calls through the refusal. A second call is a no-op."""
+    if tempfile.mkdtemp is not guarded_mkdtemp:
+        tempfile.mkdtemp = guarded_mkdtemp
+
+
+def install_smoke_guard() -> None:
+    """Hook temp creation, then refuse. Script entry and main() call this first."""
+    install_temp_write_hook()
+    refuse_before_temp_write()
 
 
 def _env_vault_roots() -> list[Path]:

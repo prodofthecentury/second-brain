@@ -10,6 +10,7 @@ BRAIN_SECURITY_STATE_DIR sit inside that temp directory.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import random
 import re
@@ -27,7 +28,7 @@ REPO = Path(__file__).resolve().parents[1]
 _REFUSAL = "VAULT_GUARD: refused"
 # Filled with the measured count after the suite is counted. The mutant
 # baseline must equal this number, not ">0".
-EXPECTED_BASELINE_TESTS = 42
+EXPECTED_BASELINE_TESTS = 53
 
 
 def smoke_script() -> Path:
@@ -69,6 +70,37 @@ def invoking_line_numbers(text: str) -> list[int]:
         if _SMOKE_INVOCATION.search(line):
             hits.append(number)
     return hits
+
+
+def tree_listing(root: Path) -> bytes:
+    """Every path under root, with type, size, and content hash. Byte-comparable."""
+    lines: list[str] = []
+    if not root.exists() and not root.is_symlink():
+        return b""
+    paths = [root]
+    if root.exists() and not root.is_symlink():
+        paths.extend(sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix()))
+    for path in paths:
+        rel = "." if path == root else path.relative_to(root).as_posix()
+        if path.is_symlink():
+            kind = "symlink"
+            payload = hashlib.sha256(os.readlink(path).encode("utf-8", "surrogateescape")).hexdigest()
+            size = "0"
+        elif path.is_file():
+            data = path.read_bytes()
+            kind = "file"
+            payload = hashlib.sha256(data).hexdigest()
+            size = str(len(data))
+        elif path.is_dir():
+            kind = "dir"
+            payload = "-"
+            size = "0"
+        else:
+            kind = "other"
+            payload = "-"
+            size = "0"
+        lines.append(f"{rel}\t{kind}\t{size}\t{payload}")
+    return ("\n".join(lines) + "\n").encode("utf-8")
 
 
 def _fingerprint(root: Path) -> dict[str, tuple]:
@@ -215,17 +247,56 @@ class _Case(unittest.TestCase):
             check=False,
         )
 
-    def _refuse_route(self, label: str, env: dict[str, str], cwd: Path | None = None) -> None:
-        before = _fingerprint(self.world.vault)
+    def _refuse_route(
+        self,
+        label: str,
+        env: dict[str, str],
+        cwd: Path | None = None,
+        roots: list[Path] | None = None,
+    ) -> None:
+        watched = roots if roots is not None else [self.world.vault]
+        before = [tree_listing(root) for root in watched]
         completed = self._run([sys.executable, str(smoke_script())], env, 30, cwd=cwd)
-        after = _fingerprint(self.world.vault)
-        names = _write_names(before, after)
-        writes = len(names)
-        print(f"ROUTE {label} writes={writes} rc={completed.returncode} names={names}", flush=True)
+        after = [tree_listing(root) for root in watched]
+        same = before == after
+        print(
+            f"ROUTE {label} writes={0 if same else 1} rc={completed.returncode} listing_identical={same}",
+            flush=True,
+        )
         self.assertEqual(completed.returncode, 2, completed.stderr)
         self.assertIn(_REFUSAL, completed.stderr)
-        self.assertEqual(writes, 0, names)
+        for root, snap, now in zip(watched, before, after):
+            self.assertEqual(snap, now, str(root))
         self.assertFalse((self.world.security / "embed-cache.sqlite3").exists())
+
+    def _allow_route(self, label: str, env: dict[str, str], roots: list[Path] | None = None) -> None:
+        """A must-not-fire route: not exit 2, and the watched trees stay byte-identical."""
+        watched = roots if roots is not None else [self.world.vault]
+        before = [tree_listing(root) for root in watched]
+        proc = subprocess.Popen(
+            [sys.executable, str(smoke_script())],
+            cwd=str(REPO),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            try:
+                _out, err = proc.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                _out, err = proc.communicate()
+            err = err or ""
+            self.assertNotIn(_REFUSAL, err)
+            self.assertNotEqual(proc.returncode, 2)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        for root, snap in zip(watched, before):
+            self.assertEqual(tree_listing(root), snap, str(root))
+        print(f"ROUTE {label} writes=0 rc={proc.returncode} listing_identical=True", flush=True)
 
 
 class AllowlistInvocationTests(unittest.TestCase):
@@ -378,17 +449,22 @@ class TempOverlapScriptTests(_Case):
                 self._refuse_route("tmpdir-" + label, env)
 
     def test_relative_blank_tokens_refuse_when_cwd_is_the_vault(self) -> None:
-        """nil, U+3164, None, and whitespace are relative names, not skips."""
+        """nil, undefined, fillers, and whitespace are relative names, not skips."""
         cases = (
             ("none-chars", "None"),
             ("null-chars", "null"),
             ("nil-chars", "nil"),
             ("nil-upper", "NIL"),
+            ("undefined-chars", "undefined"),
+            ("undefined-upper", "UNDEFINED"),
             ("one-space", " "),
             ("tab", "\t"),
             ("cf-bom", "\ufeff"),
             ("grapheme-joiner", "\u034f"),
+            ("hangul-choseong", "\u115f"),
+            ("braille-blank", "\u2800"),
             ("hangul-filler", "\u3164"),
+            ("halfwidth-filler", "\uffa0"),
         )
         for label, temp in cases:
             with self.subTest(label=label):
@@ -504,6 +580,100 @@ class TempOverlapScriptTests(_Case):
         )
         self._refuse_route("vault-var-realpath", env)
 
+    def test_vault_var_equal_outside_temp_refuses(self) -> None:
+        """BRAIN_VAULT_DIR realpath equals the pointer and temp sits outside it."""
+        env = self.world.env(
+            vault_dir=str(self.world.vault),
+            extra={"TMPDIR": str(self.world.scratch), "TEMP": str(self.world.scratch), "TMP": str(self.world.scratch)},
+        )
+        self._refuse_route("vault-var-equal-outside-temp", env)
+
+    def test_vault_var_notes_dotdot_refuses(self) -> None:
+        """notes/.. realpaths to the vault even when temp is outside."""
+        dotted = self.world.notes / ".."
+        self.assertEqual(dotted.resolve(), self.world.vault.resolve())
+        env = self.world.env(
+            vault_dir=str(dotted),
+            extra={"TMPDIR": str(self.world.scratch), "TEMP": str(self.world.scratch), "TMP": str(self.world.scratch)},
+        )
+        self._refuse_route("vault-var-notes-dotdot", env)
+
+    def test_symlink_vault_var_with_notes_tmpdir_refuses(self) -> None:
+        """A symlink to the vault, with TMPDIR on notes, refuses before any write."""
+        link = self.world.root / "vault-var-link"
+        try:
+            link.symlink_to(self.world.vault, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"symlink unavailable, so this realpath case cannot be built: {exc}")
+        self.assertEqual(link.resolve(), self.world.vault.resolve())
+        env = self.world.env(
+            vault_dir=str(link),
+            extra={"TMPDIR": str(self.world.notes), "TEMP": str(self.world.notes), "TMP": str(self.world.notes)},
+        )
+        self._refuse_route("vault-var-symlink-tmpdir-notes", env)
+
+    def test_case_variant_uses_one_name_on_insensitive_volume(self) -> None:
+        """SecondVault and SECONDVAULT are two dirs only on a case-sensitive volume."""
+        parent = self.world.root / "casefold"
+        parent.mkdir()
+        probe = parent / "SbCaseProbe"
+        probe.mkdir()
+        folds = (parent / "sbcaseprobe").exists()
+        probe.rmdir()
+        vault = parent / "SecondVault"
+        vault.mkdir()
+        (vault / "marker.txt").write_text("marker\n", encoding="utf-8")
+        (self.world.security / "vault-path.txt").write_text(str(vault) + "\n", encoding="utf-8")
+        if folds:
+            other = parent / "SECONDVAULT"
+            self.assertTrue(other.exists())
+            self.assertEqual(other.resolve(), vault.resolve())
+            env = self.world.env(
+                vault_dir=str(self.world.copy),
+                extra={"TMPDIR": str(other), "TEMP": str(other), "TMP": str(other)},
+            )
+            self._refuse_route("case-folded-secondvault", env, roots=[vault, self.world.vault])
+            return
+        other = parent / "SECONDVAULT"
+        self.assertFalse(other.exists())
+        other.mkdir()
+        (other / "keep.txt").write_text("keep\n", encoding="utf-8")
+        neighbour = parent / "SecondVaults"
+        neighbour.mkdir()
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(vault), "TEMP": str(vault), "TMP": str(vault)},
+        )
+        self._refuse_route("case-sensitive-secondvault", env, roots=[vault])
+        before_vault = tree_listing(vault)
+        calm = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(neighbour), "TEMP": str(self.world.scratch), "TMP": str(self.world.scratch)},
+        )
+        proc = subprocess.Popen(
+            [sys.executable, str(smoke_script())],
+            cwd=str(REPO),
+            env=calm,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            try:
+                _out, err = proc.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                _out, err = proc.communicate()
+            err = err or ""
+            self.assertNotIn(_REFUSAL, err)
+            self.assertNotEqual(proc.returncode, 2)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(tree_listing(vault), before_vault)
+        self.assertTrue((other / "keep.txt").is_file())
+
     def test_notes_outside_the_pointer_is_not_refused_for_the_name(self) -> None:
         """Must-not-fire: a notes directory that is not inside the pointer vault."""
         outside = self.world.copy / "notes"
@@ -546,6 +716,23 @@ class ImportThenMainTests(_Case):
         self.assertEqual(completed.returncode, 2, completed.stderr)
         self.assertIn(_REFUSAL, completed.stderr)
         self.assertEqual(_write_count(before, _fingerprint(self.world.vault)), 0)
+
+    def test_direct_test_call_after_import_writes_nothing(self) -> None:
+        """A test function called after import refuses before mkdtemp."""
+        code = (
+            "import scripts.smoke_test as smoke\n"
+            "smoke.test_json_vector_collection_reset_removes_stale_items()\n"
+        )
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(self.world.vault), "TEMP": str(self.world.vault), "TMP": str(self.world.vault)},
+        )
+        before = tree_listing(self.world.vault)
+        completed = self._run([sys.executable, "-c", code], env, 60)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn(_REFUSAL, completed.stderr)
+        self.assertEqual(tree_listing(self.world.vault), before)
+        print("ROUTE direct-test-call writes=0 rc=2 listing_identical=True", flush=True)
 
     def test_import_then_main_tmpdir_on_vault_refuses(self) -> None:
         """Temp check inside main(), not only under script entry."""
@@ -697,6 +884,74 @@ print(f"SENTINEL ok must_fire={len(fire)} must_not_fire={len(calm)} modes=2")
         completed = self._run([sys.executable, "-c", code], env, 30)
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         self.assertIn("SENTINEL ok must_fire=10 must_not_fire=10 modes=2", completed.stdout)
+
+    def test_temp_blank_fillers_family_both_sympy_modes(self) -> None:
+        """Generated blank temp names fire. Prefix and suffix neighbours do not."""
+        code = r"""
+import builtins
+import os
+import random
+import sys
+
+import scripts.smoke_vault_guard_v3 as guard
+
+rng = random.Random(20261210)
+fillers = ["\u115f", "\u2800", "\u3164", "\uffa0", "\u034f"]
+residues = ["nil", "undefined"]
+wrappers = ["", " ", "\ufeff"]
+fire = []
+for residue in residues:
+    for _ in range(3):
+        chars = []
+        for ch in residue:
+            chars.append(ch.upper() if rng.randrange(2) else ch)
+        token = "".join(chars)
+        fire.append(rng.choice(wrappers) + token + rng.choice(wrappers))
+    fire.append(residue)
+for filler in fillers:
+    fire.append(filler)
+    fire.append(" " + filler + " ")
+calm = [
+    "nilpotent",
+    "undefinedness",
+    "define",
+    "notes",
+    "notebook",
+    "filler",
+    "blank",
+    os.environ["COPY_DIR"],
+]
+
+def run():
+    fired = [guard.temp_name_is_blank_token(value) for value in fire]
+    quiet = [not guard.temp_name_is_blank_token(value) for value in calm]
+    return fired, quiet
+
+natural_fire, natural_calm = run()
+real_import = builtins.__import__
+
+def blocked(name, *args, **kwargs):
+    if name == "sympy" or name.startswith("sympy."):
+        raise ImportError("sympy blocked")
+    return real_import(name, *args, **kwargs)
+
+builtins.__import__ = blocked
+try:
+    blocked_fire, blocked_calm = run()
+finally:
+    builtins.__import__ = real_import
+if natural_fire != blocked_fire or natural_calm != blocked_calm or not all(natural_fire) or not all(natural_calm):
+    print("BLANK_MISMATCH", natural_fire, natural_calm, blocked_fire, blocked_calm)
+    sys.exit(1)
+print(f"BLANK_FAMILY ok must_fire={len(fire)} must_not_fire={len(calm)} modes=2")
+"""
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"COPY_DIR": str(self.world.copy), "TMPDIR": str(self.world.scratch)},
+        )
+        completed = self._run([sys.executable, "-c", code], env, 30)
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        self.assertIn("BLANK_FAMILY ok must_fire=18 must_not_fire=8 modes=2", completed.stdout)
 
     def test_pointer_location_family_both_sympy_modes(self) -> None:
         code = r"""
@@ -878,15 +1133,22 @@ class RejectedPointerTests(_Case):
         pointer.symlink_to(self.world.root / "missing-pointer-target.txt")
         self.assertTrue(os.path.lexists(pointer))
         self.assertFalse(os.path.exists(pointer))
+        # A usable pointer elsewhere would allow the run if the dangling file were ignored.
+        xdg_pointer = self.world.xdg / "SecondBrain" / "security" / "vault-path.txt"
+        xdg_pointer.parent.mkdir(parents=True, exist_ok=True)
+        xdg_pointer.write_text(str(self.world.vault) + "\n", encoding="utf-8")
         env = self.world.env(
             vault_dir=str(self.world.copy),
-            extra={"TMPDIR": str(self.world.vault), "TEMP": str(self.world.vault), "TMP": str(self.world.vault)},
+            extra={"TMPDIR": str(self.world.scratch), "TEMP": str(self.world.scratch), "TMP": str(self.world.scratch)},
         )
         self._refuse_route("rejected-dangling", env)
 
     def test_dangling_symlink_only_at_home_refuses(self) -> None:
-        """A broken symlink outside the security dir still counts as present."""
-        self._drop_default_pointer()
+        """A broken symlink outside the security dir still counts as present.
+
+        The security dir keeps a usable pointer and temp is outside the vault.
+        Ignoring every location but the security dir would let the run proceed.
+        """
         home_file = self.world.home / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt"
         home_file.parent.mkdir(parents=True, exist_ok=True)
         home_file.symlink_to(self.world.root / "missing-home-pointer.txt")
@@ -894,12 +1156,7 @@ class RejectedPointerTests(_Case):
         self.assertFalse(os.path.exists(home_file))
         env = self.world.env(
             vault_dir=str(self.world.copy),
-            extra={
-                "BRAIN_SECURITY_STATE_DIR": str(self._isolated()),
-                "TMPDIR": str(self.world.vault),
-                "TEMP": str(self.world.vault),
-                "TMP": str(self.world.vault),
-            },
+            extra={"TMPDIR": str(self.world.scratch), "TEMP": str(self.world.scratch), "TMP": str(self.world.scratch)},
         )
         self._refuse_route("rejected-dangling-home", env)
 
@@ -922,41 +1179,53 @@ class RejectedPointerTests(_Case):
         )
         self._refuse_route("rejected-non-vault", env)
 
-    def test_missing_pointer_file_with_outside_temp_is_not_refused(self) -> None:
-        """A missing pointer is not the exists-but-rejected case. The count is printed."""
+    def test_missing_pointer_outside_temp_refuses(self) -> None:
+        """No pointer file at all. Temp outside the vault still refuses, and writes nothing."""
         self._drop_default_pointer()
         env = self.world.env(
             vault_dir=str(self.world.copy),
             extra={"TMPDIR": str(self.world.scratch), "TEMP": str(self.world.scratch), "TMP": str(self.world.scratch)},
         )
-        before = _fingerprint(self.world.vault)
-        proc = subprocess.Popen(
-            [sys.executable, str(smoke_script())],
-            cwd=str(REPO),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
+        self._refuse_route("missing-pointer-outside-temp", env)
+
+    def test_missing_pointer_temp_on_vault_listing_unchanged(self) -> None:
+        """TMPDIR, TEMP, and TMP on the vault, on notes, and deeper: refuse before mkdtemp."""
+        self._drop_default_pointer()
+        deep = self.world.notes / "a" / "b"
+        deep.mkdir(parents=True)
+        places = (
+            ("vault", self.world.vault),
+            ("notes", self.world.notes),
+            ("deep", deep),
         )
+        for label, place in places:
+            with self.subTest(place=label):
+                env = self.world.env(
+                    vault_dir=str(self.world.copy),
+                    extra={"TMPDIR": str(place), "TEMP": str(place), "TMP": str(place)},
+                )
+                self._refuse_route("missing-pointer-temp-" + label, env)
+
+    def test_symlink_pointer_refuses_without_o_nofollow(self) -> None:
+        """The guard does not expect SystemExit from os.open(O_NOFOLLOW).
+
+        Windows has no O_NOFOLLOW. Refusal comes from lstat seeing the symlink.
+        If this process cannot create a symlink, the test skips with that reason.
+        """
+        pointer = self.world.security / "vault-path.txt"
+        pointer.unlink()
         try:
-            try:
-                _out, err = proc.communicate(timeout=20)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                _out, err = proc.communicate()
-            err = err or ""
-            self.assertNotIn(_REFUSAL, err)
-            self.assertNotEqual(proc.returncode, 2)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.communicate()
-        names = _write_names(before, _fingerprint(self.world.vault))
-        print(
-            f"ROUTE missing-pointer-outside-temp writes={len(names)} rc={proc.returncode} names={names}",
-            flush=True,
+            pointer.symlink_to(self.world.root / "missing-o-nofollow-target.txt")
+        except OSError as exc:
+            self.skipTest(
+                "symlink unavailable, so the Windows lstat check cannot be exercised here: " + str(exc)
+            )
+        self.assertTrue(os.path.lexists(pointer))
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={"TMPDIR": str(self.world.vault), "TEMP": str(self.world.vault), "TMP": str(self.world.vault)},
         )
-        self.assertEqual(names, [])
+        self._refuse_route("symlink-without-o-nofollow", env)
 
 
 class HiddenPointerRouteTests(_Case):
@@ -973,6 +1242,38 @@ class HiddenPointerRouteTests(_Case):
     def _plant(self, path: Path, text: str | None = None) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((str(self.world.vault) + "\n") if text is None else text, encoding="utf-8")
+
+    def test_pointer_invisible_from_env_refuses(self) -> None:
+        """No candidate pointer is visible. TMPDIR on the vault must not be written."""
+        self._drop_default_pointer()
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={
+                "BRAIN_SECURITY_STATE_DIR": str(self._isolated()),
+                "TMPDIR": str(self.world.vault),
+                "TEMP": str(self.world.vault),
+                "TMP": str(self.world.vault),
+            },
+        )
+        self._refuse_route("pointer-invisible", env)
+
+    def test_faked_home_malformed_pointer_refuses(self) -> None:
+        """HOME holds a malformed pointer and the security dir is an empty redirect."""
+        self._drop_default_pointer()
+        self._plant(
+            self.world.home / ".local" / "state" / "SecondBrain" / "security" / "vault-path.txt",
+            "one\ntwo\n",
+        )
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={
+                "BRAIN_SECURITY_STATE_DIR": str(self._isolated()),
+                "TMPDIR": str(self.world.vault),
+                "TEMP": str(self.world.vault),
+                "TMP": str(self.world.vault),
+            },
+        )
+        self._refuse_route("faked-home-malformed", env)
 
     def test_faked_home_pointer_refuses(self) -> None:
         self._drop_default_pointer()
@@ -1011,16 +1312,21 @@ class HiddenPointerRouteTests(_Case):
                 self._refuse_route("xdg-elsewhere-" + label, env)
 
     def test_redirected_custom_dir_malformed_refuses(self) -> None:
+        """Malformed custom pointer refuses even when XDG has a usable pointer and temp is outside.
+
+        Ignoring the custom dir would see only the usable pointer and let the run proceed.
+        """
         self._drop_default_pointer()
+        self._plant(self.world.xdg / "SecondBrain" / "security" / "vault-path.txt")
         custom = self.world.root / "custom-security"
         self._plant(custom / "vault-path.txt", "one\ntwo\n")
         env = self.world.env(
-            vault_dir=str(self.world.vault),
+            vault_dir=str(self.world.copy),
             extra={
                 "BRAIN_SECURITY_STATE_DIR": str(custom),
-                "TMPDIR": str(self.world.vault),
-                "TEMP": str(self.world.vault),
-                "TMP": str(self.world.vault),
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
             },
         )
         self._refuse_route("redirected-custom-dir-malformed", env)
@@ -1094,6 +1400,23 @@ class HiddenPointerRouteTests(_Case):
             },
         )
         self._refuse_route("localappdata", env)
+
+    def test_localappdata_pointer_allows_copy_when_temp_is_outside(self) -> None:
+        """Deleting the LOCALAPPDATA lookup must fail this test: the run would refuse."""
+        self._drop_default_pointer()
+        local = self.world.root / "LocalAppDataOnly"
+        self._plant(local / "SecondBrain" / "security" / "vault-path.txt")
+        env = self.world.env(
+            vault_dir=str(self.world.copy),
+            extra={
+                "BRAIN_SECURITY_STATE_DIR": str(self._isolated()),
+                "LOCALAPPDATA": str(local),
+                "TMPDIR": str(self.world.scratch),
+                "TEMP": str(self.world.scratch),
+                "TMP": str(self.world.scratch),
+            },
+        )
+        self._allow_route("localappdata-copy-outside-temp", env)
 
     def test_appdata_only_pointer_refuses(self) -> None:
         self._drop_default_pointer()
@@ -1268,26 +1591,46 @@ def _mutate_override_ignored(source: str) -> str:
 
 def _mutate_equal_skip(source: str) -> str:
     old = (
-        "    # EQUAL-VAULT-STILL-CHECKS-TEMP: do not return early when the vault\n"
-        "    # variable realpath equals the pointer.\n"
-        "    for key in (\"TMPDIR\", \"TEMP\", \"TMP\"):\n"
-    )
-    new = (
-        "    # EQUAL-VAULT-STILL-CHECKS-TEMP: do not return early when the vault\n"
-        "    # variable realpath equals the pointer.\n"
-        "    active = [pointer_r for pointer_r in pointers if pointer_r != vault_r]\n"
-        "    if not active:\n"
-        "        return\n"
-        "    for key in (\"TMPDIR\", \"TEMP\", \"TMP\"):\n"
+        "    # VAULT-EQUALS-POINTER: the vault variable realpath is the pointer vault.\n"
+        "    for pointer_r in pointers:\n"
+        "        if realpath_inside(vault_path, pointer_r):\n"
+        "            _refuse_vault_guard()\n"
     )
     if source.count(old) != 1:
         raise AssertionError("equal-skip anchor missing")
+    return source.replace(old, "", 1)
+
+
+def _mutate_missing_ok(source: str) -> str:
+    old = "        _refuse_vault_guard()  # MISSING-POINTER-FAIL-CLOSED\n"
+    new = "        return  # MISSING-POINTER-FAIL-CLOSED\n"
+    if source.count(old) != 1:
+        raise AssertionError("missing-pointer anchor missing")
+    return source.replace(old, new, 1)
+
+
+def _mutate_mkdtemp_after(source: str) -> str:
+    old = (
+        "def guarded_mkdtemp(*args: object, **kwargs: object):\n"
+        "    # REFUSE-BEFORE-MKDTEMP: exit before the directory exists.\n"
+        "    refuse_before_temp_write()\n"
+        "    return _ORIGINAL_MKDTEMP(*args, **kwargs)\n"
+    )
+    new = (
+        "def guarded_mkdtemp(*args: object, **kwargs: object):\n"
+        "    # REFUSE-BEFORE-MKDTEMP: exit before the directory exists.\n"
+        "    made = _ORIGINAL_MKDTEMP(*args, **kwargs)\n"
+        "    refuse_before_temp_write()\n"
+        "    return made\n"
+    )
+    if source.count(old) != 1:
+        raise AssertionError("mkdtemp anchor missing")
     return source.replace(old, new, 1)
 
 
 def _mutate_blank_skip(source: str) -> str:
     old = (
-        "        # BLANK-TEMP-IS-A-NAME: nil, U+3164, None, and whitespace are not skipped.\n"
+        "        # BLANK-TEMP-IS-A-NAME: nil, undefined, U+3164, U+115F, U+FFA0, and U+2800 are not skipped.\n"
         "        blank_token = temp_name_is_blank_token(temp_raw)\n"
     )
     new = (
@@ -1302,6 +1645,15 @@ def _mutate_blank_skip(source: str) -> str:
 
 
 def _mutate_entry_only(source: str) -> str:
+    hook = (
+        "from scripts.smoke_vault_guard_v3 import install_temp_write_hook\n"
+        "\n"
+        "install_temp_write_hook()\n"
+        "\n"
+    )
+    if source.count(hook) != 1:
+        raise AssertionError("entry-only hook anchor missing")
+    source = source.replace(hook, "", 1)
     old = (
         "def main():\n"
         "    # VAULT-GUARD-MAIN: import-then-main must refuse before any smoke write.\n"
@@ -1327,11 +1679,13 @@ class MutantTests(unittest.TestCase):
             ("root-only", "scripts/smoke_vault_guard_v3.py", _mutate_root_only, "TempOverlapScriptTests.test_tmpdir_notes_and_deep_subdir_refuse"),
             ("exists-not-lexists", "scripts/smoke_vault_guard_v3.py", _mutate_exists, "RejectedPointerTests.test_dangling_symlink_pointer_file_refuses"),
             ("secdir-only", "scripts/smoke_vault_guard_v3.py", _mutate_secdir_only, "RejectedPointerTests.test_dangling_symlink_only_at_home_refuses"),
-            ("localappdata", "scripts/smoke_vault_guard_v3.py", _mutate_localappdata, "HiddenPointerRouteTests.test_localappdata_only_pointer_refuses"),
+            ("localappdata", "scripts/smoke_vault_guard_v3.py", _mutate_localappdata, "HiddenPointerRouteTests.test_localappdata_pointer_allows_copy_when_temp_is_outside"),
             ("override-ignored", "scripts/smoke_vault_guard_v3.py", _mutate_override_ignored, "HiddenPointerRouteTests.test_redirected_custom_dir_malformed_refuses"),
-            ("equal-skip", "scripts/smoke_vault_guard_v3.py", _mutate_equal_skip, "TempOverlapScriptTests.test_equal_vault_and_tmpdir_refuses"),
+            ("equal-skip", "scripts/smoke_vault_guard_v3.py", _mutate_equal_skip, "TempOverlapScriptTests.test_vault_var_equal_outside_temp_refuses"),
             ("blank-skip", "scripts/smoke_vault_guard_v3.py", _mutate_blank_skip, "TempOverlapScriptTests.test_relative_blank_tokens_refuse_when_cwd_is_the_vault"),
             ("entry-only", "scripts/smoke_test.py", _mutate_entry_only, "ImportThenMainTests.test_import_then_main_tmpdir_on_vault_refuses"),
+            ("missing-ok", "scripts/smoke_vault_guard_v3.py", _mutate_missing_ok, "RejectedPointerTests.test_missing_pointer_temp_on_vault_listing_unchanged"),
+            ("mkdtemp-after", "scripts/smoke_vault_guard_v3.py", _mutate_mkdtemp_after, "ImportThenMainTests.test_direct_test_call_after_import_writes_nothing"),
         )
         loader = unittest.TestLoader()
         baseline = loader.loadTestsFromModule(sys.modules[__name__]).countTestCases()
@@ -1378,11 +1732,11 @@ class MutantTests(unittest.TestCase):
         finally:
             shutil.rmtree(overlay_root, ignore_errors=True)
         ran = len(mutants)
-        self.assertEqual(ran, 9)
-        self.assertEqual(killed, 9)
+        self.assertEqual(ran, 11)
+        self.assertEqual(killed, 11)
         line = f"MUTANTS ran={ran} killed={killed} baseline_tests={baseline}"
         print(line, flush=True)
-        self.assertEqual(line, f"MUTANTS ran=9 killed=9 baseline_tests={EXPECTED_BASELINE_TESTS}")
+        self.assertEqual(line, f"MUTANTS ran=11 killed=11 baseline_tests={EXPECTED_BASELINE_TESTS}")
 
 
 if __name__ == "__main__":

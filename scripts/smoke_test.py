@@ -42,6 +42,10 @@ import hashlib
 from contextlib import redirect_stdout
 from io import StringIO
 
+from scripts.smoke_vault_guard_v3 import install_temp_write_hook
+
+install_temp_write_hook()
+
 from scripts.config import (
     ARCHIVE_MANIFEST,
     ATOMS_DIR,
