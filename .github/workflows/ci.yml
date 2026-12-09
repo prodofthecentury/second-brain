@@ -122,6 +122,9 @@ jobs:
         run: |
           export BRAIN_VAULT_DIR="${RUNNER_TEMP}/sb-ci-vault"
           uv run --frozen second-brain install
+          # The guard allows this isolated vault only because the fixture marks
+          # that directory. The directory name and RUNNER_TEMP do not.
+          uv run --frozen python -c 'from scripts.smoke_vault_guard_v3 import mark_disposable_vault; import os; mark_disposable_vault(os.environ["BRAIN_VAULT_DIR"])'
           # Ollama, ONNX weights, faster-whisper, PyAV, and Pillow are optional.
           # live_runtime_integration_tests skips those cases when the dependency is
           # absent. Set BRAIN_REQUIRE_OLLAMA=1 (or BRAIN_REQUIRE_ONNX / WHISPER / PYAV / PILLOW)

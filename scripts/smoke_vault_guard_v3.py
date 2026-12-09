@@ -12,6 +12,7 @@ every env var that can name a vault.
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import tempfile
 import unicodedata
@@ -78,18 +79,40 @@ def temp_name_is_blank_token(raw: str) -> bool:
     return residue.casefold() in _TEMP_BLANK_RESIDUES
 
 
+def _same_dir(left: Path, right: Path) -> bool:
+    """True when both paths are one directory, including a case-only spelling."""
+    if left == right:
+        return True
+    try:
+        if os.path.samefile(left, right):
+            return True
+    except OSError:
+        pass
+    try:
+        left_stat = left.stat()
+        right_stat = right.stat()
+    except OSError:
+        return False
+    if left_stat.st_ino == 0 or right_stat.st_ino == 0:
+        return False
+    return (left_stat.st_dev, left_stat.st_ino) == (right_stat.st_dev, right_stat.st_ino)
+
+
 def realpath_inside(path: Path, root: Path) -> bool:
     """True when path resolves equal to root or as a descendant of root.
 
     A spelling that sits outside the vault and a symlink that resolves inside
-    are inside. Comparison is on resolved paths.
+    are inside. A case-only spelling of the same directory is inside.
+    A symlink loop refuses. Comparison is on resolved paths.
     """
     try:
         path_r = path.expanduser().resolve()
         root_r = root.expanduser().resolve()
+    except RuntimeError:
+        _refuse_vault_guard()
     except OSError:
         return False
-    if path_r == root_r:
+    if path_r == root_r or _same_dir(path_r, root_r):
         return True
     try:
         path_r.relative_to(root_r)
@@ -98,48 +121,66 @@ def realpath_inside(path: Path, root: Path) -> bool:
         return False
 
 
-# Directory names ci.yml and release.yml give the isolated runner copy.
-# A live vault is not one of these, and this is not a claim that smoke is safe.
-_CI_RUNNER_VAULT_NAMES = frozenset({"sb-ci-vault", "sb-release-vault"})
+# A disposable fixture vault carries this regular file. The mark is a property
+# of that directory. It is not an environment variable and not a directory name.
+# There is no RUNNER_TEMP, CI, or GITHUB_ACTIONS exemption.
+DISPOSABLE_MARK_NAME = "disposable-copy.mark"
+DISPOSABLE_MARK_BYTES = b"disposable-copy\n"
 
 
-def _ci_runner_vault(raw: str) -> Path | None:
-    """The resolved CI copy, or None.
-
-    It is a direct child of RUNNER_TEMP whose name is sb-ci-vault or
-    sb-release-vault. Any other path, including the same name outside
-    RUNNER_TEMP, is not this copy.
-    """
-    runner = (os.environ.get("RUNNER_TEMP") or "").strip()
-    if not runner:
-        return None
+def mark_disposable_vault(vault: str | Path) -> None:
+    """Write the disposable-copy mark into a fixture vault. A symlink is not used."""
+    root = Path(vault)
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / DISPOSABLE_MARK_NAME
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags | nofollow, 0o644)
     try:
-        vault_r = Path(raw).expanduser().resolve()
-        runner_r = Path(runner).expanduser().resolve()
+        os.write(fd, DISPOSABLE_MARK_BYTES)
+    finally:
+        os.close(fd)
+
+
+def vault_has_disposable_mark(vault: Path) -> bool:
+    """True only for a regular mark file inside this vault directory."""
+    try:
+        root = vault.expanduser().resolve()
+    except (OSError, RuntimeError):
+        return False
+    mark = root / DISPOSABLE_MARK_NAME
+    try:
+        info = os.lstat(mark)
     except OSError:
-        return None
-    if os.path.normcase(str(vault_r)) == os.path.normcase(str(runner_r)):
-        return None
-    if os.path.normcase(str(vault_r.parent)) != os.path.normcase(str(runner_r)):
-        return None
-    allowed = {os.path.normcase(name) for name in _CI_RUNNER_VAULT_NAMES}
-    if os.path.normcase(vault_r.name) not in allowed:
-        return None
-    return vault_r
+        return False
+    if not stat.S_ISREG(info.st_mode):
+        return False
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(mark, flags)
+    except OSError:
+        return False
+    try:
+        data = os.read(fd, len(DISPOSABLE_MARK_BYTES) + 8)
+    finally:
+        os.close(fd)
+    return data == DISPOSABLE_MARK_BYTES
 
 
 def temp_path_is_inside_vault(temp: Path, vault: Path) -> bool:
     """True when realpath(temp) is the vault or a directory inside it.
 
-    A temp directory that only contains the vault, such as RUNNER_TEMP above
-    sb-ci-vault, is not inside it.
+    A temp directory that only contains the vault is not inside it.
+    A symlink loop refuses. A case-only spelling of the same directory is inside.
     """
     try:
         temp_r = temp.expanduser().resolve()
         vault_r = vault.expanduser().resolve()
+    except RuntimeError:
+        _refuse_vault_guard()
     except OSError:
         return False
-    if temp_r == vault_r:
+    if temp_r == vault_r or _same_dir(temp_r, vault_r):
         return True
     try:
         temp_r.relative_to(vault_r)
@@ -153,11 +194,16 @@ def temp_path_overlaps_pointer(temp: Path, pointer: Path) -> bool:
 
     Both sides are resolved (symlinks and dotted paths) before compare.
     A scratch directory that is not the vault, not inside it, and not an
-    ancestor of it does not overlap.
+    ancestor of it does not overlap. A symlink loop refuses.
     """
-    temp_r = temp.expanduser().resolve()
-    pointer_r = pointer.expanduser().resolve()
-    if temp_r == pointer_r:
+    try:
+        temp_r = temp.expanduser().resolve()
+        pointer_r = pointer.expanduser().resolve()
+    except RuntimeError:
+        _refuse_vault_guard()
+    except OSError:
+        return False
+    if temp_r == pointer_r or _same_dir(temp_r, pointer_r):
         return True
     # INSIDE-POINTER: a subdirectory such as notes overlaps.
     try:
@@ -302,6 +348,8 @@ def _pointer_realpaths() -> list[Path]:
             return
         try:
             resolved = Path(value).resolve()
+        except RuntimeError:
+            _refuse_vault_guard()
         except OSError:
             return
         if resolved in seen:
@@ -314,25 +362,15 @@ def _pointer_realpaths() -> list[Path]:
     return found
 
 
-def _same_resolved(left: Path, right: Path) -> bool:
-    return os.path.normcase(str(left)) == os.path.normcase(str(right))
-
-
 def refuse_temp_overlap_with_pointer() -> None:
     """Refuse before any temp directory is created.
 
-    A pointer file that exists but is rejected refuses. A missing pointer
-    refuses, except for the isolated CI copy (a direct child of RUNNER_TEMP
-    named sb-ci-vault or sb-release-vault). That copy is what ci.yml and
-    release.yml run. Allowing it does not mean a live vault is safe.
-    BRAIN_VAULT_DIR that realpaths onto a pointer vault, including equal, a
-    notes subdirectory, notes/.., or a symlink, refuses, unless that path is
-    the CI copy itself. A different pointer, including one reached through
-    HOME, XDG, or a redirected security dir, still refuses.
-    TMPDIR, TEMP, and TMP that realpath onto a vault (the root, notes, or a
-    deeper folder) refuse before mkdtemp. For the CI copy, a temp directory
-    that merely contains it does not refuse, because the runner's TEMP is
-    that parent.
+    An unmarked vault is refused whatever pointer is visible. A pointer that
+    names some other directory is not proof that BRAIN_VAULT_DIR is a copy.
+    A marked disposable vault may run only when it is not a pointer vault and
+    the temp directories are outside it and outside every pointer vault.
+    There is no RUNNER_TEMP, CI, or directory-name exemption. A symlink loop
+    refuses. The refusal line does not include a path.
     """
     raw = os.environ.get("BRAIN_VAULT_DIR")
     if brain_vault_dir_refused(raw):
@@ -340,19 +378,15 @@ def refuse_temp_overlap_with_pointer() -> None:
     if _existing_pointer_rejected():
         _refuse_vault_guard()
     pointers = _pointer_realpaths()
-    ci_vault = _ci_runner_vault(str(raw))
-    if not pointers and ci_vault is None:
-        _refuse_vault_guard()  # MISSING-POINTER-FAIL-CLOSED
     vault_path = Path(str(raw))
+    try:
+        vault_path.expanduser().resolve()
+    except (OSError, RuntimeError):
+        _refuse_vault_guard()
     # VAULT-EQUALS-POINTER: the vault variable realpath is the pointer vault.
-    if ci_vault is None:
-        for pointer_r in pointers:
-            if realpath_inside(vault_path, pointer_r):
-                _refuse_vault_guard()
-    if ci_vault is not None:
-        for pointer_r in pointers:
-            if not _same_resolved(pointer_r, ci_vault):
-                _refuse_vault_guard()
+    for pointer_r in pointers:
+        if realpath_inside(vault_path, pointer_r):
+            _refuse_vault_guard()
     # EQUAL-VAULT-STILL-CHECKS-TEMP: a copy vault still refuses a temp dir on the pointer.
     for key in ("TMPDIR", "TEMP", "TMP"):
         temp_raw = os.environ.get(key)
@@ -361,15 +395,14 @@ def refuse_temp_overlap_with_pointer() -> None:
         temp = Path(temp_raw)
         # BLANK-TEMP-IS-A-NAME: nil, undefined, U+3164, U+115F, U+FFA0, and U+2800 are not skipped.
         blank_token = temp_name_is_blank_token(temp_raw)
-        if ci_vault is not None and temp_path_is_inside_vault(temp, ci_vault):
-            _refuse_vault_guard()
         for pointer_r in pointers:
-            if ci_vault is not None and _same_resolved(pointer_r, ci_vault):
-                overlap = temp_path_is_inside_vault(temp, pointer_r)
-            else:
-                overlap = temp_path_overlaps_pointer(temp, pointer_r)
+            overlap = temp_path_overlaps_pointer(temp, pointer_r)
             if overlap or (blank_token and overlap):
                 _refuse_vault_guard()
+        if temp_path_is_inside_vault(temp, vault_path):
+            _refuse_vault_guard()
+    if not vault_has_disposable_mark(vault_path):
+        _refuse_vault_guard()  # UNMARKED-VAULT-FAIL-CLOSED
 
 
 def refuse_before_temp_write() -> None:
@@ -381,9 +414,53 @@ def refuse_before_temp_write() -> None:
 _ORIGINAL_MKDTEMP = tempfile.mkdtemp
 
 
+def _selected_temp_raw() -> str | None:
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        value = os.environ.get(key)
+        if value is None or value == "":
+            continue
+        return value
+    return None
+
+
+def _pin_temp_dir() -> str:
+    """Resolve the temp directory once, then open that path before mkdtemp.
+
+    mkdtemp then receives the resolved path, not the environment variable.
+    A later flip of a symlink does not redirect the write. Where the OS has
+    O_NOFOLLOW, a path that became a symlink fails closed.
+    """
+    raw = _selected_temp_raw()
+    if raw is None:
+        path = _system_temp_ignoring_env()
+    else:
+        try:
+            path = Path(raw).expanduser().resolve()
+        except (OSError, RuntimeError):
+            _refuse_vault_guard()
+    refuse_before_temp_write()
+    pinned = str(path)
+    if hasattr(os, "O_NOFOLLOW"):
+        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NOFOLLOW
+        try:
+            fd = os.open(pinned, flags)
+        except OSError:
+            _refuse_vault_guard()
+        else:
+            os.close(fd)
+    return pinned
+
+
 def guarded_mkdtemp(*args: object, **kwargs: object):
     # REFUSE-BEFORE-MKDTEMP: exit before the directory exists.
+    # TemporaryDirectory calls mkdtemp(suffix, prefix, dir) with dir None.
     refuse_before_temp_write()
+    if len(args) >= 3:
+        if args[2] is None:
+            args = (args[0], args[1], _pin_temp_dir())
+    elif kwargs.get("dir") is None:
+        kwargs = dict(kwargs)
+        kwargs["dir"] = _pin_temp_dir()
     return _ORIGINAL_MKDTEMP(*args, **kwargs)
 
 
@@ -394,9 +471,14 @@ def install_temp_write_hook() -> None:
 
 
 def install_smoke_guard() -> None:
-    """Hook temp creation, then refuse. Script entry and main() call this first."""
+    """Hook temp creation, then refuse. Script entry and main() call this first.
+
+    After the refusal checks pass, the temp path is resolved once and the
+    process temp variables are replaced with that path.
+    """
     install_temp_write_hook()
     refuse_before_temp_write()
+    _pin_temp_dir()
 
 
 def _env_vault_roots() -> list[Path]:
