@@ -31,6 +31,8 @@
 - Any PLAN step or card that assumes an online model, remote embedder, or hosted eval must be marked and routed to the Overseer.
 - For the Overseer: define whether opt-in model-weight downloads count as "online" (suggested: allowed, owner-initiated, weights only, no vault data out).
 
+**OWNER VISION (11 Dec 2026, 12:40 NZDT): two phases.** Phase 1: a personal brain for the owner, with his instance as the first deployment and proving ground. Phase 2 (end goal): a brain with basic common-sense knowledge of everything, smarter than the average person, easily packaged as a downloadable app that someone else installs and runs on their own machine to build their own brain. The architecture must be distributable and self-building from the start. The FULLY LOCAL rule applies to every user's instance. The owner's data is never in the package (R3). The common-sense baseline comes only from licensed non-owner sources (R4 and the Step 9 pack rules). **Conflicts to rule on (Overseer):** (a) PLAN section 1 says a 3B system won't beat frontier models at general reasoning ("not beating frontier models at general reasoning, which no 3B system will do"). (b) "Smarter than the average person" has no measurable gate yet. (c) It is unclear whether a bundled common-sense baseline counts as a knowledge pack (Step 9, OQ-8 subject list; the default is still no packs built). (d) Owner-specific parts need a Phase 2 review: owner grant and enrolment (`second-brain owner enroll`, then `second-brain owner grant`), and the Windows laptop focus (hermes3:3b on a Windows CPU laptop). (e) PLAN has no packaging or distribution step. This note does not edit PLAN.md or any gate.
+
 ## Technical unknowns
 | id | Question | How we'd find out |
 |---|---|---|
