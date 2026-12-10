@@ -1,5 +1,7 @@
 # AGENTS-READ-FIRST: mandatory protocol for any AI working on Second Brain
 
+Read buildlog/README.md (the roster) first.
+
 Drop-in: copy this file to the repo root as `AGENTS.md`, and to `.cursor/rules/buildlog.mdc` (add front-matter `alwaysApply: true`). Paths below are relative to `buildlog/`.
 
 You are building a personal "second brain" for one owner. It runs mostly on **hermes3:3b on a Windows laptop (CPU)** and must stay model-agnostic. The owner is a fabricator, not a coder. Explain results in plain words. gork merges only on an Overseer WORKED for the exact head sha plus no Risk Gate STOP. Other bots still never merge.
