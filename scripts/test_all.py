@@ -288,6 +288,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
+    (
+        "surface_dates_family",
+        "Generated family for a read-only ISO-date scan of a marked vault copy (scripts/surface_dates_family.py)",
+        (str(SCRIPTS_DIR / "surface_dates_family.py"),),
+    ),
 )
 
 
