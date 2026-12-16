@@ -35,10 +35,9 @@ def is_marked(path: str) -> bool:
         fd = os.open(os.fspath(mark), flags)
     except (OSError, RuntimeError):
         return False
-    try:
-        data = os.read(fd, len(MARK_BYTES) + 1)
-    finally:
-        os.close(fd)
+    try: data = os.read(fd, len(MARK_BYTES) + 1)
+    except OSError: data = b""
+    finally: os.close(fd)
     return data == MARK_BYTES
 def refusal(vault_dir: str | None, pointer_dir: str | None) -> str | None:
     vault = str(vault_dir or "").strip()

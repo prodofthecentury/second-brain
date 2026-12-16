@@ -5,8 +5,7 @@ from pathlib import Path
 from scripts import smoke_vault_guard as guard
 MARK_NAME, MARK_BYTES = guard.MARK_NAME, guard.MARK_BYTES
 def _mark(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    (path / MARK_NAME).write_bytes(MARK_BYTES)
+    path.mkdir(parents=True, exist_ok=True); (path / MARK_NAME).write_bytes(MARK_BYTES)
 class _BlockSympy:
     def find_spec(self, fullname, path, target=None):  # noqa: ANN001
         if fullname == "sympy" or fullname.startswith("sympy."):
@@ -47,14 +46,22 @@ class UnmarkedAndEqualVaultTests(unittest.TestCase):
                 linked, target = base / "link-mark", base / "bytes"
                 linked.mkdir(); target.write_bytes(MARK_BYTES); (linked / MARK_NAME).symlink_to(target)
                 _expect(str(linked), str(pointer), "unmarked")
-                swap = base / "swap"; swap.mkdir(); swapped = swap / MARK_NAME; swapped.write_bytes(b"nope\n"); real_open = os.open
-                def _swap_open(path, flags, *args, **kwargs):
-                    if os.fspath(path) == os.fspath(swapped) and not os.path.islink(swapped):
-                        os.unlink(swapped); os.symlink(target, swapped)
-                    return real_open(path, flags, *args, **kwargs)
-                os.open = _swap_open
-                try: _expect(str(swap), str(pointer), "unmarked")
-                finally: os.open = real_open
+                real_open = os.open
+                for kind in ("symlink", "dir", "fifo"):
+                    sw = base / f"swap-{kind}"; sw.mkdir(); sm = sw / MARK_NAME; sm.write_bytes(b"nope\n"); held = []
+                    def _swap_open(path, flags, *args, _sm=sm, _kind=kind, _held=held, **kwargs):
+                        if os.fspath(path) == os.fspath(_sm) and _sm.is_file() and not _sm.is_symlink():
+                            os.unlink(_sm)
+                            if _kind == "symlink": os.symlink(target, _sm)
+                            elif _kind == "dir": _sm.mkdir()
+                            else: os.mkfifo(_sm); threading.Thread(target=lambda: _held.append(open(_sm, "wb")), daemon=True).start()
+                        return real_open(path, flags, *args, **kwargs)
+                    os.open = _swap_open; box: list = []
+                    def _call(_sw=sw, _box=box):
+                        try: _box.append(guard.refusal(str(_sw), str(pointer)))
+                        except Exception as exc: _box.append(type(exc).__name__)
+                    worker = threading.Thread(target=_call, daemon=True); worker.start(); worker.join(3.5); os.open = real_open
+                    if worker.is_alive() or box != ["unmarked"]: raise AssertionError("hung" if worker.is_alive() else repr(box))
                 folder = base / "dir-mark"; folder.mkdir(); (folder / MARK_NAME).mkdir()
                 _expect(str(folder), str(pointer), "unmarked")
                 missing = pointer / "missing"
@@ -105,6 +112,7 @@ class UnmarkedAndEqualVaultTests(unittest.TestCase):
                 none = base / "None"; _mark(none); cwd = os.getcwd(); os.chdir(base)
                 try: _expect(None, str(pointer), "unmarked"); _expect(str(none), None, None)
                 finally: os.chdir(cwd)
+                notdir = base / "notdir"; notdir.write_text("x"); under = base / "under"; under.symlink_to(notdir / "child"); _expect(str(under), str(pointer), "equal-pointer")
                 lock = base / "lock"; lock.mkdir(); _mark(lock / "in"); into = base / "into"; into.symlink_to(lock / "in"); os.chmod(lock, 0)
                 try: _expect(str(into), str(pointer), "equal-pointer") if os.geteuid() != 0 else None
                 finally: os.chmod(lock, 0o700)
