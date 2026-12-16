@@ -50,6 +50,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "system_safety_tests.py")),
     ),
     (
+        "measure_product_answers_tests",
+        "Product-answer measurer: two-run verdict, exact budgets, pending 90-case status (scripts/measure_product_answers_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "measure_product_answers_tests.py")),
+    ),
+    (
         "phase2_safety_tests",
         "Phase 2 hardware tiers, inbox promotion, online consent/redaction, cognitive core & loopback API suite (scripts/phase2_safety_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "phase2_safety_tests.py")),

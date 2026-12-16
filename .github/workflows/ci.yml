@@ -88,6 +88,7 @@ jobs:
         run: >
           uv run --frozen python scripts/test_all.py --fail-fast
           --only evaluation_dataset audit_sources system_safety_tests
+          measure_product_answers_tests
           phase2_safety_tests phase3_cognitive_tests phase4_product_tests
           phase5_god_features_tests goal2_completion_tests
           goal3_backend_contract_tests goal4_sync_and_ui_tests
