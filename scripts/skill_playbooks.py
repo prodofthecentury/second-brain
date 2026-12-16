@@ -50,7 +50,9 @@ from recall import normalize_project_tag, project_tags_match
 from review_atom import approved_revision_is_current
 
 PLAYBOOK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
-DISALLOWED_AUTOMATED_ACTORS = frozenset({"auto", "system", "llm", "model", "ollama", "assistant", "agent"})
+DISALLOWED_AUTOMATED_ACTORS = frozenset(
+    {"auto", "system", "llm", "model", "ollama", "assistant", "agent", "agent_runtime"}
+)
 REQUIRED_PLAYBOOK_SECTIONS: tuple[str, ...] = (
     "Trigger & Applicability",
     "Preconditions & Inputs",

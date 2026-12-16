@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 from typing import Any
 import uuid
 
@@ -2772,6 +2773,21 @@ def _restore_workspace_snapshot(workspace_dir: str, snapshot: dict[str, bytes]) 
         Path(dest).write_bytes(data)
 
 
+def _read_workspace_files(workspace_dir: str) -> dict[str, bytes]:
+    """Read regular workspace files after a closed-action run. Skips links."""
+    files_out: dict[str, bytes] = {}
+    if not os.path.isdir(workspace_dir) or _is_reparse_or_link(workspace_dir):
+        return files_out
+    for root, _dirnames, filenames in os.walk(workspace_dir, followlinks=False):
+        for fname in sorted(filenames):
+            fp = os.path.join(root, fname)
+            if _is_reparse_or_link(fp) or not os.path.isfile(fp):
+                continue
+            rel = os.path.relpath(fp, workspace_dir).replace("\\", "/")
+            files_out[rel] = Path(fp).read_bytes()
+    return files_out
+
+
 def _hash_workspace_artifacts(workspace_dir: str, *, max_total_bytes: int) -> dict[str, str]:
     _assert_not_reparse(workspace_dir, "workspace_dir")
     hashes: dict[str, str] = {}
@@ -2931,261 +2947,37 @@ def _copy_workspace_out(workspace_dir: str, keep_sandbox_copy_dir: str, *, brain
     return dest_abs
 
 
-def execute_promoted_skill(
-    skill_id: str,
+def execute_closed_action_plan(
     *,
-    inputs: dict[str, object] | None = None,
-    actor: str,
-    dry_run: bool = False,
-    keep_sandbox_copy_dir: str | None = None,
-    brain_dir: str = BRAIN_DIR,
-    atoms_dir: str | None = None,
-    playbooks_dir: str | None = None,
-    skills_dir: str | None = None,
-    experiences_dir: str | None = None,
-    lexical_index_path: str | None = None,
-    chroma_path: str | None = None,
-    telemetry_db_path: str | None = None,
-    security_dir: str | Path | None = None,
-    _mid_run_hook: Callable[[int], None] | None = None,
+    step_actions: list[dict[str, object]] | tuple[dict[str, object], ...],
+    validated_inputs: dict[str, object],
+    input_schema: dict[str, dict[str, object]],
+    timeout_seconds: float,
+    max_output_bytes: int,
+    skill_id: str,
+    dirs: dict[str, str],
+    security_dir: str | Path | None,
+    skill_projects: tuple[str, ...],
+    keep_sandbox_copy_dir: str | None,
+    mid_run_hook: Callable[[int], None] | None = None,
+    recall_opener: Callable[[str, int], tuple[dict[str, object], list[object]]] | None = None,
 ) -> dict[str, object]:
-    """Execute a verified Executable Skill inside an isolated closed-action sandbox with tamper-evident auditing."""
-    t0 = time.monotonic()
-    dirs = _resolve_vault_dirs(
-        brain_dir=brain_dir,
-        atoms_dir=atoms_dir,
-        playbooks_dir=playbooks_dir,
-        skills_dir=skills_dir,
-        experiences_dir=experiences_dir,
-        lexical_index_path=lexical_index_path,
-        chroma_path=chroma_path,
-        telemetry_db_path=telemetry_db_path,
+    """Run the closed action catalog inside one sandbox.
+
+    The default recall path searches owner-approved atoms and leaves the
+    workspace payload unchanged. ``recall_opener`` lets agent practice open
+    note files and collect the bodies those opens returned.
+    """
+    rep = SimpleNamespace(
+        step_actions=list(step_actions),
+        input_schema=input_schema,
+        timeout_seconds=timeout_seconds,
+        max_output_bytes=max_output_bytes,
+        skill_id=skill_id,
     )
-    _assert_not_reparse(dirs["brain_dir"], "brain_dir")
-
-    # Fail closed immediately if the existing execution audit chain is symlinked or tampered.
-    pre_chain = verify_skill_execution_audit_chain(dirs["brain_dir"])
-    if not pre_chain["valid"]:
-        errs = "; ".join(str(x) for x in pre_chain.get("errors", []))  # type: ignore[union-attr]
-        if "symlink or reparse point" in errs:
-            raise PermissionError(f"Execution audit chain symlink rejected: {errs}")
-        raise ExecutableSkillValidationError(
-            f"Refusing skill execution because skill-executions.jsonl audit chain is tampered: {errs}"
-        )
-
-    norm_skill_id = _normalize_skill_id(skill_id)
-    now_dt = datetime.datetime.now(datetime.timezone.utc)
-    now_iso = now_dt.isoformat(timespec="seconds")
-    exec_id = f"exec-{now_dt.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}"
-
-    def _log_denied(
-        *,
-        actor_label: str,
-        status_val: str,
-        denied_reason: str,
-        killed_flag: bool = False,
-        sk_sha: str = "",
-        pb_id_val: str = "",
-        pb_sha_val: str = "",
-    ) -> dict[str, object]:
-        dur_ms = round((time.monotonic() - t0) * 1000.0, 3)
-        return _append_skill_execution_record(
-            dirs["brain_dir"],
-            {
-                "execution_id": exec_id,
-                "timestamp": now_iso,
-                "skill_id": norm_skill_id,
-                "skill_sha256": sk_sha,
-                "playbook_id": pb_id_val,
-                "playbook_sha256": pb_sha_val,
-                "actor": actor_label,
-                "status": status_val,
-                "dry_run": bool(dry_run),
-                "killed_by_switch": bool(killed_flag),
-                "rollback_executed": False,
-                "denied_reason": _sanitize_line(denied_reason, max_len=400),
-                "step_results": [],
-                "artifact_hashes": {},
-                "duration_ms": dur_ms,
-                "experience_id": None,
-            },
-        )
-
-    try:
-        clean_actor = _validate_human_actor(actor)
-    except ExecutableSkillValidationError as exc:
-        rec = _log_denied(
-            actor_label=_sanitize_line(str(actor or "invalid_actor"), max_len=120) or "invalid_actor",
-            status_val="denied",
-            denied_reason=f"disallowed_actor:{exc}",
-        )
-        raise ExecutableSkillExecutionDeniedError(str(exc), audit_record=rec) from exc
-
-    # Pre-execution emergency kill-switch gate
-    ks_pre = get_skill_kill_switch_status(brain_dir=dirs["brain_dir"], security_dir=security_dir)
-    is_killed_pre, ks_reason_pre = _is_skill_killed(ks_pre, norm_skill_id)
-    if is_killed_pre:
-        rec = _log_denied(
-            actor_label=clean_actor,
-            status_val="killed_by_switch",
-            denied_reason=f"kill_switch_engaged:{ks_reason_pre}",
-            killed_flag=True,
-        )
-        raise ExecutableSkillExecutionDeniedError(
-            f"Execution of skill '{norm_skill_id}' blocked by emergency kill-switch ({ks_reason_pre}).",
-            audit_record=rec,
-        )
-
-    # Full fail-closed cryptographic integrity verification (skill -> decision log -> Playbook -> Atoms -> AST)
-    rep = verify_executable_skill_integrity(
-        norm_skill_id,
-        brain_dir=dirs["brain_dir"],
-        atoms_dir=dirs["atoms_dir"],
-        playbooks_dir=dirs["playbooks_dir"],
-        skills_dir=dirs["skills_dir"],
-        telemetry_db_path=dirs["telemetry_db_path"],
-        security_dir=security_dir,
-    )
-    if not rep.valid:
-        killed_flag = rep.status == "killed" or rep.reason.startswith("kill_switch_engaged:")
-        rec = _log_denied(
-            actor_label=clean_actor,
-            status_val="killed_by_switch" if killed_flag else "denied",
-            denied_reason=rep.reason,
-            killed_flag=killed_flag,
-            sk_sha=rep.sha256,
-            pb_id_val=rep.playbook_id,
-            pb_sha_val=rep.playbook_sha256,
-        )
-        raise ExecutableSkillExecutionDeniedError(
-            f"Refusing to execute skill '{norm_skill_id}' (status={rep.status}, reason={rep.reason}).",
-            audit_record=rec,
-        )
-
-    # Validate runtime inputs against input_schema + DLP secret & risk scanning
-    try:
-        validated_inputs = _validate_runtime_inputs(inputs, rep.input_schema)
-    except ExecutableSkillSecretBlockedError as exc:
-        rec = _log_denied(
-            actor_label=clean_actor,
-            status_val="denied",
-            denied_reason=f"input_secret_blocked:{exc}",
-            sk_sha=rep.sha256,
-            pb_id_val=rep.playbook_id,
-            pb_sha_val=rep.playbook_sha256,
-        )
-        raise ExecutableSkillSecretBlockedError(str(exc), audit_record=rec) from exc
-    except ExecutableSkillValidationError as exc:
-        rec = _log_denied(
-            actor_label=clean_actor,
-            status_val="denied",
-            denied_reason=f"input_validation_failed:{exc}",
-            sk_sha=rep.sha256,
-            pb_id_val=rep.playbook_id,
-            pb_sha_val=rep.playbook_sha256,
-        )
-        raise ExecutableSkillValidationError(str(exc), audit_record=rec) from exc
-
-    if keep_sandbox_copy_dir is not None:
-        dest_check = os.path.abspath(keep_sandbox_copy_dir)
-        try:
-            if os.path.normcase(os.path.commonpath([dirs["brain_dir"], dest_check])) == os.path.normcase(
-                dirs["brain_dir"]
-            ):
-                raise PermissionError("keep_sandbox_copy_dir cannot reside inside the canonical brain vault.")
-        except ValueError:
-            pass
-        if os.path.lexists(dest_check):
-            _assert_not_reparse(dest_check, "keep_sandbox_copy_dir")
-
-    # Dry-run mode: return verified execution plan, step preview, and rollback checkpoints without subprocesses
-    if dry_run:
-        step_preview: list[dict[str, object]] = []
-        for s in rep.step_actions:
-            atype = str(s["action_type"])
-            preview_item: dict[str, object] = {
-                "step_index": s["step_index"],
-                "playbook_step": s["playbook_step"],
-                "action_type": atype,
-                "status": "dry_run_preview",
-            }
-            if atype == "vault_recall":
-                preview_item["resolved_query"] = _interpolate_template(str(s["query"]), validated_inputs)
-                preview_item["output_file"] = s["output_file"]
-            elif atype == "vault_audit":
-                preview_item["audit_kind"] = s["audit_kind"]
-                preview_item["output_file"] = s["output_file"]
-            elif atype == "workspace_write":
-                preview_item["rel_path"] = s["rel_path"]
-                preview_item["resolved_bytes"] = len(
-                    _interpolate_template(str(s["content"]), validated_inputs).encode("utf-8")
-                )
-            elif atype == "workspace_assert":
-                preview_item["rel_path"] = s["rel_path"]
-                preview_item["op"] = s["op"]
-            elif atype == "sandbox_python":
-                preview_item["script_sha256"] = _sha256_text(str(s["script_body"]))
-                preview_item["output_file"] = s.get("output_file", "")
-            step_preview.append(preview_item)
-
-        dur_ms = round((time.monotonic() - t0) * 1000.0, 3)
-        audit_rec = _append_skill_execution_record(
-            dirs["brain_dir"],
-            {
-                "execution_id": exec_id,
-                "timestamp": now_iso,
-                "skill_id": rep.skill_id,
-                "skill_sha256": rep.sha256,
-                "playbook_id": rep.playbook_id,
-                "playbook_sha256": rep.playbook_sha256,
-                "actor": clean_actor,
-                "status": "dry_run_verified",
-                "dry_run": True,
-                "killed_by_switch": False,
-                "rollback_executed": False,
-                "denied_reason": "",
-                "step_results": step_preview,
-                "artifact_hashes": {},
-                "duration_ms": dur_ms,
-                "experience_id": None,
-            },
-        )
-        return {
-            "execution_id": exec_id,
-            "execution_index": audit_rec["execution_index"],
-            "execution_sha256": audit_rec["execution_sha256"],
-            "skill_id": rep.skill_id,
-            "skill_sha256": rep.sha256,
-            "playbook_id": rep.playbook_id,
-            "playbook_sha256": rep.playbook_sha256,
-            "status": "dry_run_verified",
-            "dry_run": True,
-            "killed_by_switch": False,
-            "rollback_executed": False,
-            "validated_inputs": validated_inputs,
-            "step_preview": step_preview,
-            "step_results": step_preview,
-            "expected_outputs": list(rep.expected_outputs),
-            "rollback_checkpoints": list(rep.failure_recovery),
-            "artifact_hashes": {},
-            "duration_ms": dur_ms,
-        }
-
-    # Snapshot canonical vault hashes before live execution to verify post-run vault immutability
-    skill_file_path = os.path.join(dirs["skills_dir"], rep.filename)
-    playbook_file_path = os.path.join(dirs["playbooks_dir"], f"{rep.playbook_id}.md")
-    pre_vault_hashes: dict[str, str] = {
-        skill_file_path: rep.sha256,
-        playbook_file_path: rep.playbook_sha256,
-    }
-    for atom_name in rep.backing_atoms:
-        apath = safe_file_in_dir(dirs["atoms_dir"], atom_name, allowed_exts={".md"}, must_exist=True)
-        if not apath or not os.path.isfile(apath):
-            raise ExecutableSkillExecutionDeniedError(f"Backing atom disappeared before execution: {atom_name}")
-        pre_vault_hashes[apath] = file_sha256(apath) or ""
-
-    skill_projects = tuple(c for c in rep.contexts if str(c).strip().lower().startswith("project:"))
-
+    _mid_run_hook = mid_run_hook
+    opened_notes: list[dict[str, object]] = []
+    workspace_files: dict[str, bytes] = {}
     step_results: list[dict[str, object]] = []
     artifact_hashes: dict[str, str] = {}
     final_status = "completed"
@@ -3273,29 +3065,52 @@ def execute_promoted_skill(
                     _scan_text_for_secrets_and_risks(resolved_query, context_label=f"step[{step_num}].resolved_query")
                     n_res = int(step["n_results"])
                     out_file = str(step["output_file"])
-                    recall_opts = RecallOptions(
-                        n_results=n_res,
-                        follow_links=False,
-                        include_statuses={"accepted"},
-                        projects=skill_projects,
-                        retrieval_mode="lexical",
-                        telemetry_db_path=dirs["telemetry_db_path"],
-                    )
-                    try:
-                        direct, _ = search_memory(
-                            resolved_query,
-                            recall_opts,
-                            atoms_dir=dirs["atoms_dir"],
-                            index_path=dirs["lexical_index_path"],
-                            chroma_path=dirs["chroma_path"],
+                    if recall_opener is not None:
+                        opened_payload = recall_opener(resolved_query, n_res)
+                        if (
+                            not isinstance(opened_payload, tuple)
+                            or len(opened_payload) != 2
+                            or not isinstance(opened_payload[0], dict)
+                            or not isinstance(opened_payload[1], list)
+                        ):
+                            raise ExecutableSkillValidationError(
+                                "recall_opener must return (payload, opened_notes)."
+                            )
+                        payload = opened_payload[0]
+                        for item in opened_payload[1]:
+                            if isinstance(item, dict):
+                                opened_notes.append(item)
+                        raw_count = payload.get("count", len(opened_payload[1]))
+                        recall_count = (
+                            raw_count
+                            if isinstance(raw_count, int) and not isinstance(raw_count, bool)
+                            else len(opened_payload[1])
                         )
-                    except (MemoryRecallUnavailable, LexicalIndexUnavailable):
-                        direct = []
-                    payload = {
-                        "query": resolved_query,
-                        "count": len(direct),
-                        "results": [r.as_dict() for r in direct],
-                    }
+                    else:
+                        recall_opts = RecallOptions(
+                            n_results=n_res,
+                            follow_links=False,
+                            include_statuses={"accepted"},
+                            projects=skill_projects,
+                            retrieval_mode="lexical",
+                            telemetry_db_path=dirs["telemetry_db_path"],
+                        )
+                        try:
+                            direct, _ = search_memory(
+                                resolved_query,
+                                recall_opts,
+                                atoms_dir=dirs["atoms_dir"],
+                                index_path=dirs["lexical_index_path"],
+                                chroma_path=dirs["chroma_path"],
+                            )
+                        except (MemoryRecallUnavailable, LexicalIndexUnavailable):
+                            direct = []
+                        payload = {
+                            "query": resolved_query,
+                            "count": len(direct),
+                            "results": [r.as_dict() for r in direct],
+                        }
+                        recall_count = len(direct)
                     raw_out_bytes = (
                         json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
                     ).encode("utf-8")
@@ -3312,7 +3127,7 @@ def execute_promoted_skill(
                             "status": "ok",
                             "output_file": out_file,
                             "output_sha256": file_sha256(written_path) or "",
-                            "result_count": len(direct),
+                            "result_count": recall_count,
                             "duration_ms": round((time.monotonic() - step_t0) * 1000.0, 3),
                         }
                     )
@@ -3608,8 +3423,296 @@ def execute_promoted_skill(
                     keep_sandbox_copy_dir,
                     brain_dir=dirs["brain_dir"],
                 )
+            workspace_files = _read_workspace_files(workspace_dir)
         finally:
             _clear_readonly_tree(sandbox_root)
+
+    return {
+        "step_results": step_results,
+        "artifact_hashes": artifact_hashes,
+        "status": final_status,
+        "killed_by_switch": killed_by_switch,
+        "rollback_executed": rollback_executed,
+        "sandbox_copy_dir": copied_sandbox_path,
+        "opened_notes": opened_notes,
+        "workspace_files": workspace_files,
+    }
+
+
+def execute_promoted_skill(
+    skill_id: str,
+    *,
+    inputs: dict[str, object] | None = None,
+    actor: str,
+    dry_run: bool = False,
+    keep_sandbox_copy_dir: str | None = None,
+    brain_dir: str = BRAIN_DIR,
+    atoms_dir: str | None = None,
+    playbooks_dir: str | None = None,
+    skills_dir: str | None = None,
+    experiences_dir: str | None = None,
+    lexical_index_path: str | None = None,
+    chroma_path: str | None = None,
+    telemetry_db_path: str | None = None,
+    security_dir: str | Path | None = None,
+    _mid_run_hook: Callable[[int], None] | None = None,
+) -> dict[str, object]:
+    """Execute a verified Executable Skill inside an isolated closed-action sandbox with tamper-evident auditing."""
+    t0 = time.monotonic()
+    dirs = _resolve_vault_dirs(
+        brain_dir=brain_dir,
+        atoms_dir=atoms_dir,
+        playbooks_dir=playbooks_dir,
+        skills_dir=skills_dir,
+        experiences_dir=experiences_dir,
+        lexical_index_path=lexical_index_path,
+        chroma_path=chroma_path,
+        telemetry_db_path=telemetry_db_path,
+    )
+    _assert_not_reparse(dirs["brain_dir"], "brain_dir")
+
+    # Fail closed immediately if the existing execution audit chain is symlinked or tampered.
+    pre_chain = verify_skill_execution_audit_chain(dirs["brain_dir"])
+    if not pre_chain["valid"]:
+        errs = "; ".join(str(x) for x in pre_chain.get("errors", []))  # type: ignore[union-attr]
+        if "symlink or reparse point" in errs:
+            raise PermissionError(f"Execution audit chain symlink rejected: {errs}")
+        raise ExecutableSkillValidationError(
+            f"Refusing skill execution because skill-executions.jsonl audit chain is tampered: {errs}"
+        )
+
+    norm_skill_id = _normalize_skill_id(skill_id)
+    now_dt = datetime.datetime.now(datetime.timezone.utc)
+    now_iso = now_dt.isoformat(timespec="seconds")
+    exec_id = f"exec-{now_dt.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}"
+
+    def _log_denied(
+        *,
+        actor_label: str,
+        status_val: str,
+        denied_reason: str,
+        killed_flag: bool = False,
+        sk_sha: str = "",
+        pb_id_val: str = "",
+        pb_sha_val: str = "",
+    ) -> dict[str, object]:
+        dur_ms = round((time.monotonic() - t0) * 1000.0, 3)
+        return _append_skill_execution_record(
+            dirs["brain_dir"],
+            {
+                "execution_id": exec_id,
+                "timestamp": now_iso,
+                "skill_id": norm_skill_id,
+                "skill_sha256": sk_sha,
+                "playbook_id": pb_id_val,
+                "playbook_sha256": pb_sha_val,
+                "actor": actor_label,
+                "status": status_val,
+                "dry_run": bool(dry_run),
+                "killed_by_switch": bool(killed_flag),
+                "rollback_executed": False,
+                "denied_reason": _sanitize_line(denied_reason, max_len=400),
+                "step_results": [],
+                "artifact_hashes": {},
+                "duration_ms": dur_ms,
+                "experience_id": None,
+            },
+        )
+
+    try:
+        clean_actor = _validate_human_actor(actor)
+    except ExecutableSkillValidationError as exc:
+        rec = _log_denied(
+            actor_label=_sanitize_line(str(actor or "invalid_actor"), max_len=120) or "invalid_actor",
+            status_val="denied",
+            denied_reason=f"disallowed_actor:{exc}",
+        )
+        raise ExecutableSkillExecutionDeniedError(str(exc), audit_record=rec) from exc
+
+    # Pre-execution emergency kill-switch gate
+    ks_pre = get_skill_kill_switch_status(brain_dir=dirs["brain_dir"], security_dir=security_dir)
+    is_killed_pre, ks_reason_pre = _is_skill_killed(ks_pre, norm_skill_id)
+    if is_killed_pre:
+        rec = _log_denied(
+            actor_label=clean_actor,
+            status_val="killed_by_switch",
+            denied_reason=f"kill_switch_engaged:{ks_reason_pre}",
+            killed_flag=True,
+        )
+        raise ExecutableSkillExecutionDeniedError(
+            f"Execution of skill '{norm_skill_id}' blocked by emergency kill-switch ({ks_reason_pre}).",
+            audit_record=rec,
+        )
+
+    # Full fail-closed cryptographic integrity verification (skill -> decision log -> Playbook -> Atoms -> AST)
+    rep = verify_executable_skill_integrity(
+        norm_skill_id,
+        brain_dir=dirs["brain_dir"],
+        atoms_dir=dirs["atoms_dir"],
+        playbooks_dir=dirs["playbooks_dir"],
+        skills_dir=dirs["skills_dir"],
+        telemetry_db_path=dirs["telemetry_db_path"],
+        security_dir=security_dir,
+    )
+    if not rep.valid:
+        killed_flag = rep.status == "killed" or rep.reason.startswith("kill_switch_engaged:")
+        rec = _log_denied(
+            actor_label=clean_actor,
+            status_val="killed_by_switch" if killed_flag else "denied",
+            denied_reason=rep.reason,
+            killed_flag=killed_flag,
+            sk_sha=rep.sha256,
+            pb_id_val=rep.playbook_id,
+            pb_sha_val=rep.playbook_sha256,
+        )
+        raise ExecutableSkillExecutionDeniedError(
+            f"Refusing to execute skill '{norm_skill_id}' (status={rep.status}, reason={rep.reason}).",
+            audit_record=rec,
+        )
+
+    # Validate runtime inputs against input_schema + DLP secret & risk scanning
+    try:
+        validated_inputs = _validate_runtime_inputs(inputs, rep.input_schema)
+    except ExecutableSkillSecretBlockedError as exc:
+        rec = _log_denied(
+            actor_label=clean_actor,
+            status_val="denied",
+            denied_reason=f"input_secret_blocked:{exc}",
+            sk_sha=rep.sha256,
+            pb_id_val=rep.playbook_id,
+            pb_sha_val=rep.playbook_sha256,
+        )
+        raise ExecutableSkillSecretBlockedError(str(exc), audit_record=rec) from exc
+    except ExecutableSkillValidationError as exc:
+        rec = _log_denied(
+            actor_label=clean_actor,
+            status_val="denied",
+            denied_reason=f"input_validation_failed:{exc}",
+            sk_sha=rep.sha256,
+            pb_id_val=rep.playbook_id,
+            pb_sha_val=rep.playbook_sha256,
+        )
+        raise ExecutableSkillValidationError(str(exc), audit_record=rec) from exc
+
+    if keep_sandbox_copy_dir is not None:
+        dest_check = os.path.abspath(keep_sandbox_copy_dir)
+        try:
+            if os.path.normcase(os.path.commonpath([dirs["brain_dir"], dest_check])) == os.path.normcase(
+                dirs["brain_dir"]
+            ):
+                raise PermissionError("keep_sandbox_copy_dir cannot reside inside the canonical brain vault.")
+        except ValueError:
+            pass
+        if os.path.lexists(dest_check):
+            _assert_not_reparse(dest_check, "keep_sandbox_copy_dir")
+
+    # Dry-run mode: return verified execution plan, step preview, and rollback checkpoints without subprocesses
+    if dry_run:
+        step_preview: list[dict[str, object]] = []
+        for s in rep.step_actions:
+            atype = str(s["action_type"])
+            preview_item: dict[str, object] = {
+                "step_index": s["step_index"],
+                "playbook_step": s["playbook_step"],
+                "action_type": atype,
+                "status": "dry_run_preview",
+            }
+            if atype == "vault_recall":
+                preview_item["resolved_query"] = _interpolate_template(str(s["query"]), validated_inputs)
+                preview_item["output_file"] = s["output_file"]
+            elif atype == "vault_audit":
+                preview_item["audit_kind"] = s["audit_kind"]
+                preview_item["output_file"] = s["output_file"]
+            elif atype == "workspace_write":
+                preview_item["rel_path"] = s["rel_path"]
+                preview_item["resolved_bytes"] = len(
+                    _interpolate_template(str(s["content"]), validated_inputs).encode("utf-8")
+                )
+            elif atype == "workspace_assert":
+                preview_item["rel_path"] = s["rel_path"]
+                preview_item["op"] = s["op"]
+            elif atype == "sandbox_python":
+                preview_item["script_sha256"] = _sha256_text(str(s["script_body"]))
+                preview_item["output_file"] = s.get("output_file", "")
+            step_preview.append(preview_item)
+
+        dur_ms = round((time.monotonic() - t0) * 1000.0, 3)
+        audit_rec = _append_skill_execution_record(
+            dirs["brain_dir"],
+            {
+                "execution_id": exec_id,
+                "timestamp": now_iso,
+                "skill_id": rep.skill_id,
+                "skill_sha256": rep.sha256,
+                "playbook_id": rep.playbook_id,
+                "playbook_sha256": rep.playbook_sha256,
+                "actor": clean_actor,
+                "status": "dry_run_verified",
+                "dry_run": True,
+                "killed_by_switch": False,
+                "rollback_executed": False,
+                "denied_reason": "",
+                "step_results": step_preview,
+                "artifact_hashes": {},
+                "duration_ms": dur_ms,
+                "experience_id": None,
+            },
+        )
+        return {
+            "execution_id": exec_id,
+            "execution_index": audit_rec["execution_index"],
+            "execution_sha256": audit_rec["execution_sha256"],
+            "skill_id": rep.skill_id,
+            "skill_sha256": rep.sha256,
+            "playbook_id": rep.playbook_id,
+            "playbook_sha256": rep.playbook_sha256,
+            "status": "dry_run_verified",
+            "dry_run": True,
+            "killed_by_switch": False,
+            "rollback_executed": False,
+            "validated_inputs": validated_inputs,
+            "step_preview": step_preview,
+            "step_results": step_preview,
+            "expected_outputs": list(rep.expected_outputs),
+            "rollback_checkpoints": list(rep.failure_recovery),
+            "artifact_hashes": {},
+            "duration_ms": dur_ms,
+        }
+
+    # Snapshot canonical vault hashes before live execution to verify post-run vault immutability
+    skill_file_path = os.path.join(dirs["skills_dir"], rep.filename)
+    playbook_file_path = os.path.join(dirs["playbooks_dir"], f"{rep.playbook_id}.md")
+    pre_vault_hashes: dict[str, str] = {
+        skill_file_path: rep.sha256,
+        playbook_file_path: rep.playbook_sha256,
+    }
+    for atom_name in rep.backing_atoms:
+        apath = safe_file_in_dir(dirs["atoms_dir"], atom_name, allowed_exts={".md"}, must_exist=True)
+        if not apath or not os.path.isfile(apath):
+            raise ExecutableSkillExecutionDeniedError(f"Backing atom disappeared before execution: {atom_name}")
+        pre_vault_hashes[apath] = file_sha256(apath) or ""
+
+    skill_projects = tuple(c for c in rep.contexts if str(c).strip().lower().startswith("project:"))
+
+    plan_outcome = execute_closed_action_plan(
+        step_actions=rep.step_actions,
+        validated_inputs=validated_inputs,
+        input_schema=rep.input_schema,
+        timeout_seconds=float(rep.timeout_seconds),
+        max_output_bytes=int(rep.max_output_bytes),
+        skill_id=rep.skill_id,
+        dirs=dirs,
+        security_dir=security_dir,
+        skill_projects=skill_projects,
+        keep_sandbox_copy_dir=keep_sandbox_copy_dir,
+        mid_run_hook=_mid_run_hook,
+    )
+    step_results = plan_outcome["step_results"]
+    artifact_hashes = plan_outcome["artifact_hashes"]
+    final_status = str(plan_outcome["status"])
+    killed_by_switch = bool(plan_outcome["killed_by_switch"])
+    rollback_executed = bool(plan_outcome["rollback_executed"])
+    copied_sandbox_path = plan_outcome["sandbox_copy_dir"]
 
     # Post-execution canonical vault SHA-256 invariance verification
     for canon_path, expected_hash in pre_vault_hashes.items():
@@ -3687,6 +3790,38 @@ def execute_promoted_skill(
         "sandbox_copy_dir": copied_sandbox_path,
         "duration_ms": duration_ms,
     }
+
+
+
+def execute_agent_skill(
+    skill_id: str,
+    inputs: dict[str, object] | None = None,
+    *,
+    agent_id: str,
+    run_id: str,
+    goal: str,
+    brain_dir: str = BRAIN_DIR,
+    depth: int = 1,
+    max_steps: int = 8,
+    max_seconds: float = 120,
+    project: str = "",
+) -> dict[str, object]:
+    """Execute one agent-store skill. Refuses the owner ``6-skills/`` store."""
+    from skill_runtime import execute_agent_skill as _run_agent_skill
+
+    return _run_agent_skill(
+        skill_id,
+        inputs,
+        agent_id=agent_id,
+        run_id=run_id,
+        goal=goal,
+        brain_dir=brain_dir,
+        depth=depth,
+        max_steps=max_steps,
+        max_seconds=max_seconds,
+        project=project,
+    )
+
 
 
 def main(argv: list[str] | None = None) -> int:
