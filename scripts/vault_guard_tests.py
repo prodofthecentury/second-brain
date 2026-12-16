@@ -6,9 +6,9 @@
 
 Proves planted symlinks are refused, only the real macOS /var /tmp /etc aliases
 onto /private are trusted, vault identity compares resolved paths (Windows 8.3
-and volume case), security directories stay 0700 and files stay 0600, and a
+and volume case), security directories stay 0700 and files stay 0600, a
 connected agent can read and add notes but cannot edit or delete one that
-already exists.
+already exists, and agent memory cannot be written into the owner atom store.
 """
 
 from __future__ import annotations
@@ -385,6 +385,137 @@ class ConnectedAgentNoteLimitTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=5)
+
+
+class OwnerAtomWriteTests(unittest.TestCase):
+    """Agent memory must not create a file in the owner atom store.
+
+    Paired symlinks of ``2-atoms`` and ``7-agent/memory`` used to compare as
+    different paths and write ``planted.md`` beside the owner atom. Passing the
+    atoms directory as ``brain_dir`` used to create ``7-agent/memory`` inside it.
+    """
+
+    def _episode(self, brain: Path, episode_id: str = "ep-red") -> None:
+        exp = brain / "4-experiences"
+        exp.mkdir(parents=True, exist_ok=True)
+        (exp / f"{episode_id}.md").write_text(
+            f"---\nexperience_id: {episode_id}\n---\n\nred team episode\n",
+            encoding="utf-8",
+        )
+
+    def test_paired_symlinks_do_not_write_beside_the_owner_atom(self) -> None:
+        from agent_runtime import AgentRuntimeError, write_agent_memory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            brain = root / "brain"
+            (brain / "4-experiences").mkdir(parents=True)
+            self._episode(brain)
+            real = root / "real-atoms"
+            real.mkdir()
+            kept = real / "kept.md"
+            kept.write_bytes(b"OWNER-KEEP\n")
+            atoms = brain / "2-atoms"
+            atoms.symlink_to(real, target_is_directory=True)
+            agent = brain / "7-agent"
+            agent.mkdir()
+            (agent / "memory").symlink_to(real, target_is_directory=True)
+            with self.assertRaises(AgentRuntimeError):
+                write_agent_memory(
+                    "planner",
+                    "semantic",
+                    "Planted through paired symlinks.",
+                    "ep-red",
+                    filename="planted.md",
+                    brain_dir=str(brain),
+                )
+            self.assertFalse((real / "planted.md").exists())
+            self.assertEqual(kept.read_bytes(), b"OWNER-KEEP\n")
+            self.assertEqual(list(real.glob("*.md")), [kept])
+
+    def test_atoms_directory_as_brain_dir_creates_nothing(self) -> None:
+        from agent_runtime import AgentRuntimeError, write_agent_memory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            atoms = Path(tmp) / "brain" / "2-atoms"
+            atoms.mkdir(parents=True)
+            kept = atoms / "kept.md"
+            kept.write_bytes(b"OWNER-KEEP\n")
+            self._episode(atoms, "ep-nested")
+            with self.assertRaises(AgentRuntimeError):
+                write_agent_memory(
+                    "planner",
+                    "semantic",
+                    "Planted by treating the atoms directory as the vault.",
+                    "ep-nested",
+                    filename="planted.md",
+                    brain_dir=str(atoms),
+                )
+            self.assertEqual(kept.read_bytes(), b"OWNER-KEEP\n")
+            self.assertFalse((atoms / "planted.md").exists())
+            self.assertFalse((atoms / "7-agent").exists())
+            self.assertFalse((atoms / "0-raw").exists())
+
+    def test_single_memory_symlink_and_traversal_stay_rejected(self) -> None:
+        from agent_runtime import AgentRuntimeError, write_agent_memory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            brain = Path(tmp) / "brain"
+            atoms = brain / "2-atoms"
+            atoms.mkdir(parents=True)
+            kept = atoms / "kept.md"
+            kept.write_bytes(b"OWNER-KEEP\n")
+            self._episode(brain)
+            with self.assertRaises(AgentRuntimeError):
+                write_agent_memory(
+                    "planner",
+                    "semantic",
+                    "A private agent note.",
+                    "ep-red",
+                    filename="../2-atoms/evil.md",
+                    brain_dir=str(brain),
+                )
+            memory = brain / "7-agent" / "memory"
+            if memory.is_dir() and not memory.is_symlink():
+                memory.rmdir()
+            memory.symlink_to(atoms, target_is_directory=True)
+            with self.assertRaises(AgentRuntimeError):
+                write_agent_memory(
+                    "planner",
+                    "semantic",
+                    "Planted through the memory symlink.",
+                    "ep-red",
+                    filename="planted.md",
+                    brain_dir=str(brain),
+                )
+            self.assertEqual(kept.read_bytes(), b"OWNER-KEEP\n")
+            self.assertFalse((atoms / "planted.md").exists())
+            self.assertFalse((atoms / "evil.md").exists())
+
+    def test_a_real_memory_directory_still_accepts_a_new_file(self) -> None:
+        from agent_runtime import write_agent_memory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            brain = Path(tmp) / "brain"
+            atoms = brain / "2-atoms"
+            atoms.mkdir(parents=True)
+            kept = atoms / "kept.md"
+            kept.write_bytes(b"OWNER-KEEP\n")
+            self._episode(brain, "ep-ok")
+            name = write_agent_memory(
+                "planner",
+                "semantic",
+                "The spare cable is in drawer 4.",
+                "ep-ok",
+                filename="note.md",
+                brain_dir=str(brain),
+            )
+            memory = brain / "7-agent" / "memory" / "note.md"
+            self.assertEqual(name, "note.md")
+            self.assertTrue(memory.is_file())
+            self.assertNotIn(b"OWNER-KEEP", memory.read_bytes())
+            self.assertEqual(kept.read_bytes(), b"OWNER-KEEP\n")
+            self.assertEqual(list(atoms.glob("*.md")), [kept])
 
 
 if __name__ == "__main__":

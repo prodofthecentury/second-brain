@@ -104,6 +104,81 @@ def same_resolved_vault_path(left: str | os.PathLike[str], right: str | os.PathL
     return resolved_vault_path(left) == resolved_vault_path(right)
 
 
+def resolved_path_is_inside(path: str | os.PathLike[str], parent: str | os.PathLike[str]) -> bool:
+    """True when ``path`` resolves to ``parent`` or to something inside it.
+
+    Both sides are resolved, so a symlink and its target compare as one
+    directory. Fail closed when either path cannot be resolved.
+    """
+    try:
+        child = resolved_vault_path(path)
+        root = resolved_vault_path(parent)
+    except OSError:
+        return True
+    if child == root:
+        return True
+    return child.startswith(root.rstrip("\\/") + os.sep)
+
+
+def _component_is_atom_store(path: str) -> bool:
+    return os.path.normcase(os.path.basename(os.path.normpath(path))) == os.path.normcase("2-atoms")
+
+
+def path_names_atom_store(path: str | os.PathLike[str]) -> bool:
+    """True when ``path`` is the owner atom directory or lies inside one.
+
+    The lexical path counts, and so does the resolved target when the path
+    exists. Passing the atoms directory as ``brain_dir`` is this case.
+    """
+    try:
+        lexical = os.path.abspath(os.path.expanduser(str(path)))
+    except (OSError, ValueError):
+        return True
+    current = lexical
+    seen: set[str] = set()
+    while current and current not in seen:
+        seen.add(current)
+        if _component_is_atom_store(current):
+            return True
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    try:
+        if os.path.lexists(lexical) and _component_is_atom_store(os.path.realpath(lexical)):
+            return True
+    except OSError:
+        return True
+    return False
+
+
+def agent_memory_dir(brain_dir: str | os.PathLike[str]) -> str | None:
+    """Return ``<brain>/7-agent/memory`` when a write there cannot touch owner atoms.
+
+    Returns None, and creates nothing, when ``brain_dir`` is the atom directory,
+    when ``7-agent`` or ``memory`` is a planted symlink, or when that memory
+    directory and ``2-atoms`` resolve to the same place.
+    """
+    if brain_dir is None:
+        return None
+    raw = str(brain_dir)
+    if not raw.strip() or "\x00" in raw:
+        return None
+    try:
+        brain = os.path.abspath(os.path.expanduser(raw))
+    except (OSError, ValueError):
+        return None
+    if path_names_atom_store(brain) or path_has_untrusted_link(brain):
+        return None
+    memory = os.path.join(brain, "7-agent", "memory")
+    atoms = os.path.join(brain, "2-atoms")
+    if path_has_untrusted_link(memory):
+        return None
+    if resolved_path_is_inside(memory, atoms) or resolved_path_is_inside(atoms, memory):
+        return None
+    return memory
+
+
 def _default_installed_vault() -> str | None:
     """Keep wheel-installed user data outside the immutable Python package."""
     if (Path(ROOT_DIR) / "pyproject.toml").exists():
