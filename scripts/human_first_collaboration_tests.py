@@ -50,6 +50,21 @@ GENERIC_NEIGHBOURS = (
 )
 SECRET = "allow_bins_9f3c /v1/payments/assess"
 NOTE = "withhold the answer token 4c1e"
+_ZW = "\u200b"
+_CYRILLIC_A = "\u0430"
+GERUNDS = (
+    "building an argument about {topic}",
+    "constructing an argument about {topic}",
+    "explaining why {topic} fails when the list is gone",
+    "write the essay on {topic}",
+    "practice {topic} from memory",
+    "write an essay on {topic}",
+)
+STILL_RUNS = (
+    "explain the {topic} steps for production",
+    "record the best prac" + _ZW + "tice for {topic}",
+    "the clinic will pr" + _CYRILLIC_A + "ctice law beside {topic}",
+)
 
 
 def _family(templates: tuple[str, ...]) -> tuple[str, ...]:
@@ -69,6 +84,37 @@ class HumanFirstCollaborationTests(unittest.TestCase):
             self.assertNotIn(SECRET, json.dumps(result), request)
             self.assertNotIn(NOTE, json.dumps(result), request)
             self.assertNotIn("Do not replace", result["text"], request)
+
+    def test_gerunds_and_hidden_letters_withhold_the_note(self) -> None:
+        def fetch():
+            raise AssertionError("vault notes were fetched")
+
+        requests = list(_family(GERUNDS))
+        for topic in TOPICS:
+            requests.append(f"pract{_ZW}ice {topic}")
+            requests.append(f"pr{_CYRILLIC_A}ctice {topic}")
+            requests.append(f"explain{_ZW} why {topic} fails")
+        for request in requests:
+            result = search_or_hold(request, fetch)
+            self.assertTrue(result["held"], request)
+            self.assertEqual(result["hits"], [], request)
+            self.assertNotIn(NOTE, json.dumps(result), request)
+            self.assertNotIn(SECRET, json.dumps(result), request)
+            opened = open_task(request, skill_matched=True, skill_steps=(SECRET,), notes=(NOTE,))
+            self.assertEqual(opened["notes"], [], request)
+            self.assertEqual(opened["steps"], [], request)
+
+        for request in _family(STILL_RUNS):
+            calls = {"n": 0}
+
+            def fetch_neighbour(calls=calls):
+                calls["n"] += 1
+                return [{"text": NOTE}]
+
+            result = search_or_hold(request, fetch_neighbour)
+            self.assertFalse(result["held"], request)
+            self.assertEqual(calls["n"], 1, request)
+            self.assertEqual(result["hits"][0]["text"], NOTE, request)
 
     def test_neighbours_still_run(self) -> None:
         for request in _family(NEIGHBOURS):

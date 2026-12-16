@@ -11,9 +11,30 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import re
+import unicodedata
 from typing import Any
 
 _WS = re.compile(r"\s+")
+# Letters that look like the Latin letters in the learning words. A single
+# lookalike must not split "practice" or "explain".
+_CONFUSABLE = str.maketrans({
+    "\u0430": "a", "\u0410": "a",
+    "\u0435": "e", "\u0415": "e",
+    "\u043e": "o", "\u041e": "o",
+    "\u0440": "p", "\u0420": "p",
+    "\u0441": "c", "\u0421": "c",
+    "\u0443": "y", "\u0423": "y",
+    "\u0445": "x", "\u0425": "x",
+    "\u0456": "i", "\u0406": "i",
+    "\u0455": "s", "\u0405": "s",
+    "\u04bb": "h", "\u04ba": "h",
+    "\u0458": "j", "\u0408": "j",
+    "\u03b1": "a", "\u0391": "a",
+    "\u03b5": "e", "\u0395": "e",
+    "\u03bf": "o", "\u039f": "o",
+    "\u03c1": "p", "\u03a1": "p",
+    "\u03b9": "i", "\u0399": "i",
+})
 _NOUN_PRACTICE = re.compile(
     r"\b(?:best|common|standard|current|industry|coding|good)\s+practices?\b|\bcode of practice\b",
     re.IGNORECASE,
@@ -26,8 +47,8 @@ _LEARNING = re.compile(
     r"|(?:^|[.!?]\s+)(?:please\s+)?(?:practise|practice|rehearse|drill)\b"
     r"|\b(?:quiz|test)\s+me\b"
     r"|\b(?:build|building|construct|constructing)\s+an\s+argument\b"
-    r"|\bwrite\s+(?:an|my)\s+essay\b"
-    r"|\bexplain\s+why\b|\bwhy\s+(?:does|do|is|are)\b"
+    r"|\bwrite\s+(?:an|my|the)\s+essay\b"
+    r"|\bexplain(?:ing)?\s+why\b|\bwhy\s+(?:does|do|is|are)\b"
     r")",
     re.IGNORECASE,
 )
@@ -90,7 +111,10 @@ class Collaboration:
 
 
 def _clean(text: str) -> str:
-    return _WS.sub(" ", str(text or "")).strip()
+    """Fold lookalike letters and drop invisible format characters before matching."""
+    normalized = unicodedata.normalize("NFKC", str(text or ""))
+    visible = "".join(ch for ch in normalized if unicodedata.category(ch) != "Cf")
+    return _WS.sub(" ", visible.translate(_CONFUSABLE)).strip()
 
 
 def _learning(text: str) -> bool:
