@@ -110,6 +110,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "creative_media_tests.py")),
     ),
     (
+        "task_surfacing_tests",
+        "Human-visible learning and completion task surfacing contract (scripts/task_surfacing_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "task_surfacing_tests.py")),
+    ),
+    (
         "stage4_executable_skills_tests",
         "Stage 4 owner-promoted Executable Skills, closed-action sandbox, kill-switch, rollback & hash-chained audit suite (scripts/stage4_executable_skills_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "stage4_executable_skills_tests.py")),

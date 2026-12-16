@@ -458,6 +458,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         ("skills", "Stage 4 Executable Skills: candidates, promote, list, verify, execute in sandbox, kill-switch & audit."),
         ("plan", "Assemble a grounded, citation-verified Executive Plan from Playbooks and approved Atoms."),
         ("notes", "Zero-friction notes: add, search, list, tasks, reindex, verify an excerpt."),
+        ("task", "Show a learning or completion task to the human."),
         ("capture", "Quickly capture a working note or quarantined inbox item from the CLI."),
         ("import", "Bulk-import Markdown, Obsidian, PDF, DOCX, EPUB, HTML, or CSV files into notes."),
         ("chat", "Chat with instant, verified, streaming, or research answers over memory and notes."),
@@ -560,7 +561,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
 _PASSTHROUGH_COMMANDS = frozenset({
     "api",
     "inbox", "hosts", "cognitive", "playbooks", "playbook", "skills", "plan",
-    "notes", "capture", "import", "chat", "connect", "benchmark",
+    "notes", "task", "capture", "import", "chat", "connect", "benchmark",
     "sota-benchmark", "ledger", "graph", "snapshot", "sync", "mobile", "media", "release",
     "models", "clipper", "vault",
     "backup", "hook",
@@ -754,6 +755,10 @@ def _dispatch_passthrough(command: str, forwarded: list[str]) -> int:
         from scripts.notes_store import main as notes_main
 
         return notes_main(forwarded)
+    if command == "task":
+        from scripts.task_surfacing import main as task_main
+
+        return task_main(forwarded)
     if command == "capture":
         p = argparse.ArgumentParser(prog="second-brain capture", description="Quickly capture a working note.")
         p.add_argument("text", nargs="*", help="Note body text (or pass --stdin).")
