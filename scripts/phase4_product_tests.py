@@ -543,6 +543,49 @@ class ProductApiTests(IsolatedVaultCase):
         status, atoms = self.req("GET", "/v1/atoms")
         self.assertIn(verified["atom_filename"], [a["filename"] for a in atoms["items"] if a["verified"]])
 
+    def test_generic_note_shapes_return_422_on_notes_and_remember(self) -> None:
+        refused = (
+            "The project uses common sense for every decision.",
+            "Software quality >= 1 before you ship anything.",
+            "Please think --hard before answering a user.",
+            "Remember: 1 thing about being kind to people.",
+            "Version 1.2.3 of etiquette:\n1. Be kind.\n2. Be clear.",
+            "Edit scripts/notes_store.py and scripts/agent_runtime.py before the release.",
+            "Run second-brain doctor and read the printed report.",
+        )
+        for body in refused:
+            with self.subTest(body=body):
+                for route, payload in (
+                    ("/v1/notes", {"title": "Generic", "body": body, "origin": "owner_note"}),
+                    ("/v1/remember", {"title": "Generic", "content": body, "origin": "owner_note"}),
+                ):
+                    status, response = self.req("POST", route, payload)
+                    self.assertEqual(status, 422, response)
+                    self.assertEqual(response.get("reason"), "generic", response)
+        self.assertEqual(list((self.brain / "notes").glob("*.md")), [])
+
+        status, saved = self.req(
+            "POST",
+            "/v1/notes",
+            {"title": "Installer", "body": "This checkout uses uv for every install.", "origin": "owner_note"},
+        )
+        self.assertEqual(status, 201, saved)
+        self.assertEqual(saved["status"], "saved")
+        status, remembered = self.req(
+            "POST",
+            "/v1/remember",
+            {"content": "Project uses pnpm, not npm.", "source": "vscode", "origin": "owner_note"},
+        )
+        self.assertEqual((status, remembered["status"]), (201, "saved"))
+        status, owner = self.req(
+            "POST",
+            "/v1/notes",
+            {"title": "Judgement", "body": "The project uses common sense for every decision."},
+            owner=True,
+        )
+        self.assertEqual(status, 201, owner)
+        self.assertEqual(owner["status"], "saved")
+
     def test_remember_quarantines_risky_and_saves_clean(self) -> None:
         status, res = self.req("POST", "/v1/remember", {"content": "Project uses pnpm, not npm.", "source": "vscode"})
         self.assertEqual((status, res["status"]), (201, "saved"))

@@ -357,30 +357,129 @@ _FILE_ANCHOR_RE = re.compile(
     r"\b[\w.-]+\.(?:css|scss|sass|less|js|mjs|cjs|jsx|ts|tsx|py|pyi|go|rs|java|kt|rb|php|json|ya?ml|toml|ini|cfg|conf|md|html|htm|sql|sh|ps1|xml|lock|txt|vue|svelte)\b",
     re.IGNORECASE,
 )
-_FLAG_ANCHOR_RE = re.compile(r"\b[\w.-]+\s+--[\w-]+")
+_FLAG_PAIR_RE = re.compile(r"\b([A-Za-z][\w.-]*)\s+--([A-Za-z][\w-]*)")
 _UNIT_ANCHOR_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|ms|s|px|mb|gb)\b", re.IGNORECASE)
 _VERSION_ANCHOR_RE = re.compile(r"\bv?\d+\.\d+\.\d+\b")
 _CHOICE_ANCHOR_RE = re.compile(
     r"\b(?:this |our |the )?(?:repo|project|site|vault|app|service|checkout|codebase) uses "
-    r"(?!best\b|proper\b|secure\b|good\b|https\b)[A-Za-z0-9_./+-]{2,}",
+    r"([A-Za-z][A-Za-z0-9_./+-]{1,40})",
     re.IGNORECASE,
 )
-_ASSIGN_ANCHOR_RE = re.compile(r"\b[A-Za-z][\w.-]{1,40}[ \t]*(?:=|:)[ \t]*[^\s,]{1,48}")
+_ASSIGN_ANCHOR_RE = re.compile(r"\b([A-Za-z][\w.-]{1,40})[ \t]*(?:=|:)[ \t]*([^\s,]{1,48})")
 _TICK_ANCHOR_RE = re.compile(r"`([^`\n]{3,80})`")
 _GENERIC_TICK_RE = re.compile(r"^(?:https|http|input|password|user|data|token|secret|true|false|null|none)$", re.IGNORECASE)
 _THRESHOLD_RE = re.compile(
-    r"(?:`[^`\n]{2,40}`|\b[A-Za-z_][\w.-]{2,40})\s*(?:is\s+)?(?:>=|<=|==|>|<)\s*\d+(?:\.\d+)?"
+    r"(?:`([^`\n]{2,40})`|\b([A-Za-z_][\w.-]*))\s*(?:is\s+)?(?:>=|<=|==|>|<)\s*\d+(?:\.\d+)?"
 )
-_PROCEDURE_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+\S", re.MULTILINE)
+_PROCEDURE_LINE_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+(.+)$", re.MULTILINE)
+_GENERIC_TOOL_WORDS = frozenset({
+    "best", "proper", "secure", "good", "https", "http", "common", "sense", "logic",
+    "reason", "judgment", "judgement", "care", "caution", "basic", "standard",
+    "normal", "usual", "general", "simple", "plain", "critical", "hard", "kind",
+    "clear", "people", "everyone", "something", "anything", "everything", "nothing",
+    "well", "better", "more", "less", "fast", "slow", "safe", "careful", "always",
+    "never", "often",
+})
+_GENERIC_COMMAND_WORDS = frozenset({
+    "think", "please", "try", "trying", "be", "being", "do", "doing", "make", "making",
+    "use", "using", "look", "feel", "stay", "keep", "remember", "consider", "always",
+    "just", "really", "very",
+})
+_GENERIC_FLAG_WORDS = frozenset({
+    "hard", "harder", "easy", "easier", "fast", "faster", "slow", "slower", "well",
+    "carefully", "more", "less", "again", "please", "soft", "softer", "kindly", "gently",
+})
+_GENERIC_CONFIG_KEYS = frozenset({
+    "remember", "reminder", "note", "warning", "tip", "todo", "action", "see", "read",
+    "thing", "things", "item", "items", "be", "do",
+})
+_CONFIG_VALUE_SKIP = frozenset({"true", "false", "null", "none", "https"})
 _STRONG_NOTE_SIGNALS = frozenset({"command", "choice", "threshold", "config"})
+
+
+def _choice_signal(text: str) -> bool:
+    match = _CHOICE_ANCHOR_RE.search(text)
+    return bool(match) and match.group(1).casefold() not in _GENERIC_TOOL_WORDS
+
+
+def _threshold_signal(text: str) -> bool:
+    """A named metric, not an English word compared with a number."""
+    for match in _THRESHOLD_RE.finditer(text):
+        if match.group(1):
+            return True
+        name = match.group(2) or ""
+        if re.search(r"[_\d.]", name):
+            return True
+    return False
+
+
+def _command_signal(text: str) -> bool:
+    """A ``--flag`` whose words are a command, not ``think --hard``."""
+    for match in _FLAG_PAIR_RE.finditer(text):
+        word, flag = match.group(1).casefold(), match.group(2).casefold()
+        if word in _GENERIC_COMMAND_WORDS or flag in _GENERIC_FLAG_WORDS:
+            continue
+        return True
+    return False
+
+
+def _config_key_is_identifier(key: str) -> bool:
+    return bool(key.islower() or key.isupper() or re.search(r"[_.\d]", key))
+
+
+def _config_signal(text: str) -> bool:
+    """An identifier assignment. ``Remember: 1`` is a sentence, not a setting."""
+    for match in _ASSIGN_ANCHOR_RE.finditer(text):
+        key, value = match.group(1), match.group(2).strip()
+        folded = value.casefold()
+        if folded in _CONFIG_VALUE_SKIP or not re.search(r"[\d/._]", value):
+            continue
+        if key.casefold() in _GENERIC_CONFIG_KEYS:
+            continue
+        if _config_key_is_identifier(key):
+            return True
+        if re.fullmatch(r"\d", value):
+            continue
+        return True
+    return False
+
+
+def _identifier_signal(text: str) -> bool:
+    for match in _TICK_ANCHOR_RE.finditer(text):
+        inner = match.group(1).strip()
+        if re.search(r"[\d/._:]", inner) and not _GENERIC_TICK_RE.match(inner):
+            return True
+    return False
+
+
+def _concrete_procedure(text: str) -> bool:
+    """Two list items count only when the note also names something local.
+
+    The local detail may sit in the preamble, as in a path followed by the steps
+    that use it. A version number is not that detail, so a version plus a generic
+    list stays one signal.
+    """
+    steps = [step.strip() for step in _PROCEDURE_LINE_RE.findall(text) if step.strip()]
+    if len(steps) < 2:
+        return False
+    return bool(
+        _PATH_ANCHOR_RE.search(text)
+        or _FILE_ANCHOR_RE.search(text)
+        or _command_signal(text)
+        or _UNIT_ANCHOR_RE.search(text)
+        or _identifier_signal(text)
+        or _threshold_signal(text)
+        or _config_signal(text)
+    )
 
 
 def note_spec_signals(title: str, body: str) -> set[str]:
     """Concrete signals that make a note local to this system.
 
     A command, named threshold, config value, or project tool choice is enough on
-    its own. A path, file, version, measurement, identifier, or procedure counts
-    only together with a second concrete detail.
+    its own. A path, file, version, measurement, identifier, or concrete procedure
+    counts only together with a second concrete detail. Generic English that only
+    looks like one of those shapes does not count.
     """
     text = f"{title}\n{body}"
     signals: set[str] = set()
@@ -388,28 +487,22 @@ def note_spec_signals(title: str, body: str) -> set[str]:
         signals.add("path")
     if _FILE_ANCHOR_RE.search(text):
         signals.add("file")
-    if _FLAG_ANCHOR_RE.search(text):
+    if _command_signal(text):
         signals.add("command")
     if _UNIT_ANCHOR_RE.search(text):
         signals.add("measure")
     if _VERSION_ANCHOR_RE.search(text):
         signals.add("version")
-    if _CHOICE_ANCHOR_RE.search(text):
+    if _choice_signal(text):
         signals.add("choice")
-    if _THRESHOLD_RE.search(text):
+    if _threshold_signal(text):
         signals.add("threshold")
-    if len(_PROCEDURE_RE.findall(text)) >= 2:
+    if _concrete_procedure(text):
         signals.add("procedure")
-    for match in _ASSIGN_ANCHOR_RE.finditer(text):
-        value = match.group(0).split("=", 1)[-1].split(":", 1)[-1].strip()
-        if re.search(r"[\d/._]", value) and value.casefold() not in {"true", "false", "null", "none", "https"}:
-            signals.add("config")
-            break
-    for match in _TICK_ANCHOR_RE.finditer(text):
-        inner = match.group(1).strip()
-        if re.search(r"[\d/._:]", inner) and not _GENERIC_TICK_RE.match(inner):
-            signals.add("identifier")
-            break
+    if _config_signal(text):
+        signals.add("config")
+    if _identifier_signal(text):
+        signals.add("identifier")
     return signals
 
 
