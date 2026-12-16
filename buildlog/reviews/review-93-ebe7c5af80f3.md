@@ -1,0 +1,4 @@
+VERDICT: INCONCLUSIVE
+Card committed before the code: yes.
+Two cards were written on separate lines and then merged. `buildlog/cards/H-20261209-reason-bench-crash-hardening.md` is commit `0f98ffa8d934` (9 Dec 2026, 4:44 pm NZDT), and that commit contains only the card. Its child `5ea24aa1dcd7` (9 Dec 2026, 4:46 pm NZDT) is the first program commit on that line and changes `scripts/reason_bench.py`. `buildlog/cards/H-20261209-smoke-resolved-vault-guard.md` is commit `88ed555910d5` (9 Dec 2026, 4:44 pm NZDT), also only the card, and it is an ancestor of the smoke-guard program commit `3738c345ba82` (9 Dec 2026, 4:47 pm NZDT). Neither card is an ancestor of the other card's program. Each card precedes its own program.
+Head reviewed: `ebe7c5af80f3a8999179121f29d6c4421edba215` (PR #93). This pass did not re-run either measure, so both hypothesis gates stay unmeasured.
