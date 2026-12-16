@@ -2495,6 +2495,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
                 "evaluation_dataset",
                 "audit_sources",
                 "system_safety_tests",
+                "retrieval_recall_gap_tests",
                 "phase2_safety_tests",
                 "phase3_cognitive_tests",
                 "chroma_rebuild_canary",

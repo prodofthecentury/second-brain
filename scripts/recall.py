@@ -55,6 +55,7 @@ from lexical_store import (
     porter_stem,
     search_lexical_index,
 )
+from query_planner import plan_subqueries
 from memory_format import evaluate_temporal_validity, normalize_temporal_bound_str, split_frontmatter
 from memory_review import REVIEW_STATUSES, parse_atom_record, parse_atom_record_text, parse_scalar_list, section_text
 from review_atom import approved_revision_is_current
@@ -821,22 +822,15 @@ def candidate_has_semantic_corroboration(
     distance: float | int | str | None = None,
     content_sha256: str | None = None,
 ) -> bool:
-    """Allow calibrated high-confidence dense/RRF synonym matches while blocking adversarial traps."""
-    if candidate_has_query_overlap(query, content, content_sha256=content_sha256):
-        return True
-    vocab = _corroborating_vocab(content, content_sha256=content_sha256)
-    if vocab is None:
-        return False
-    corroborating_terms, corroborating_stems = vocab
-    query_terms = _extract_query_terms(query)
-    if not query_terms or distance is None:
-        return False
-    sim = cosine_distance_to_similarity(distance)
-    literal_hits = len(query_terms.intersection(corroborating_terms))
-    stem_hits = sum(1 for qt in query_terms if len(porter_stem(qt)) >= 4 and porter_stem(qt) in corroborating_stems)
-    if (literal_hits >= 1 or stem_hits >= 1) and sim >= 0.86:
-        return True
-    return sim >= 0.90
+    """Admit a dense candidate only when it shares a word or stem with the query.
+
+    Cosine similarity is a rank signal. It never admits an atom by itself, including
+    a similarity of 0.90 or 1.0 when the claim and evidence share no word or stem.
+    ``distance`` stays in the signature so dense callers can pass Chroma's cosine
+    distance through; the number is not an admission signal.
+    """
+    del distance
+    return candidate_has_query_overlap(query, content, content_sha256=content_sha256)
 
 
 def wikilinks(content: str) -> list[str]:
@@ -1446,7 +1440,21 @@ def search_hybrid_rrf_memory(
     return fused, sorted(neighbors, key=lambda item: item.score, reverse=True)
 
 
-def search_memory(
+def _tag_retrieval_fallback(
+    direct: list[RecallResult],
+    neighbors: list[RecallResult],
+) -> tuple[list[RecallResult], list[RecallResult]]:
+    """Mark atoms that entered through the complete-miss dense fallback."""
+
+    def _tag(item: RecallResult) -> RecallResult:
+        if "retrieval_fallback:dense" in item.match_reasons:
+            return item
+        return replace(item, match_reasons=item.match_reasons + ("retrieval_fallback:dense",))
+
+    return [_tag(item) for item in direct], [_tag(item) for item in neighbors]
+
+
+def _search_memory_once(
     query: str,
     options: RecallOptions | None = None,
     *,
@@ -1454,7 +1462,7 @@ def search_memory(
     index_path: str = LEXICAL_INDEX_PATH,
     chroma_path: str = CHROMA_PATH,
 ) -> tuple[list[RecallResult], list[RecallResult]]:
-    """Retrieve memories using configured mode ('auto', 'rrf', 'lexical', or 'dense')."""
+    """Retrieve one query. Does not split clauses."""
     options = options or RecallOptions()
     if options.retrieval_mode == "rrf":
         return search_hybrid_rrf_memory(
@@ -1474,16 +1482,94 @@ def search_memory(
     if options.retrieval_mode == "lexical":
         return search_lexical_memory(query, options, atoms_dir=atoms_dir, index_path=index_path)
 
-    # auto mode: use lexical candidate retrieval + neural cross-encoder rerank if sidecar exists, else dense
+    # auto: lexical first. A complete miss may ask the dense index once, and every
+    # dense candidate still has to pass candidate_has_semantic_corroboration.
     if os.path.exists(index_path):
-        return search_lexical_memory(
+        direct, neighbors = search_lexical_memory(
             query,
             options,
             atoms_dir=atoms_dir,
             index_path=index_path,
             _allow_neural_rerank=True,
         )
+        if direct or neighbors or not os.path.isdir(chroma_path):
+            return direct, neighbors
+        try:
+            dense_direct, dense_neighbors = search_semantic_memory(
+                query, options, atoms_dir=atoms_dir, chroma_path=chroma_path
+            )
+        except MemoryRecallUnavailable as exc:
+            emit_degradation_warning(str(exc))
+            return direct, neighbors
+        return _tag_retrieval_fallback(dense_direct, dense_neighbors)
     return search_semantic_memory(query, options, atoms_dir=atoms_dir, chroma_path=chroma_path)
+
+
+def _search_planned_memory(
+    subqueries: tuple[str, ...],
+    options: RecallOptions,
+    *,
+    atoms_dir: str,
+    index_path: str,
+    chroma_path: str,
+) -> tuple[list[RecallResult], list[RecallResult]]:
+    """Union one search per planned query. Original hits stay ahead of clause-only hits."""
+    merged: list[RecallResult] = []
+    seen: set[str] = set()
+    neighbors: list[RecallResult] = []
+    neighbor_seen: set[str] = set()
+    for index, subquery in enumerate(subqueries):
+        tag = "clause:original" if index == 0 else f"clause:{index}"
+        direct, found_neighbors = _search_memory_once(
+            subquery,
+            options,
+            atoms_dir=atoms_dir,
+            index_path=index_path,
+            chroma_path=chroma_path,
+        )
+        for item in direct:
+            if item.filename in seen:
+                continue
+            seen.add(item.filename)
+            merged.append(replace(item, match_reasons=item.match_reasons + (tag,)))
+        for item in found_neighbors:
+            if item.filename in seen or item.filename in neighbor_seen:
+                continue
+            neighbor_seen.add(item.filename)
+            neighbors.append(replace(item, match_reasons=item.match_reasons + (tag,)))
+    return merged[: options.n_results], neighbors
+
+
+def search_memory(
+    query: str,
+    options: RecallOptions | None = None,
+    *,
+    atoms_dir: str = ATOMS_DIR,
+    index_path: str = LEXICAL_INDEX_PATH,
+    chroma_path: str = CHROMA_PATH,
+) -> tuple[list[RecallResult], list[RecallResult]]:
+    """Retrieve memories using configured mode ('auto', 'rrf', 'lexical', or 'dense').
+
+    A query that splits is searched as the original text plus at most three clauses.
+    Each clause uses the same mode. The planner does not call a model.
+    """
+    options = options or RecallOptions()
+    subqueries = plan_subqueries(query)
+    if len(subqueries) > 1:
+        return _search_planned_memory(
+            subqueries,
+            options,
+            atoms_dir=atoms_dir,
+            index_path=index_path,
+            chroma_path=chroma_path,
+        )
+    return _search_memory_once(
+        query,
+        options,
+        atoms_dir=atoms_dir,
+        index_path=index_path,
+        chroma_path=chroma_path,
+    )
 
 
 def suggest_duplicate_atoms(
