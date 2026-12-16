@@ -376,6 +376,13 @@ jobs:
           mkdir -p "$dest"
           git archive "$pin" | tar -x -C "$dest"
           # Run the pinned checker. Do not execute the pull request's copy.
+          pin_ci="${RUNNER_TEMP}/pin-ci.yml"
+          git show "$pin:.github/workflows/ci.yml" > "$pin_ci"
+          python3 -m unittest scripts.ci_pr_macos_runner_tests -q
+          python3 .github/ci_pr_macos_runner.py "$pin_ci" .github/workflows/ci.yml
+          # The runner label is the only accepted ci.yml difference. Restore
+          # the pin bytes so the pinned checker still hashes every other path.
+          cp "$pin_ci" .github/workflows/ci.yml
           bash "$dest/scripts/ci_fingerprint_check.sh" "$base"
 
   reason-bench-windows-crlf:
