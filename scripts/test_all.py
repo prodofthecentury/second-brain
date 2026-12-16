@@ -288,6 +288,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
+    (
+        "note_origin_harness_tests",
+        "Note-origin measurement harness freeze: file pins, corpus dump & outside-shape hashes (scripts/note_origin_harness_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "note_origin_harness_tests.py")),
+    ),
 )
 
 
