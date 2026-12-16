@@ -790,6 +790,58 @@ class AgentRuntimeTests(unittest.TestCase):
             text = (repo / relative).read_text(encoding="utf-8")
             self.assertIn("write your own answer first", text.lower(), relative)
 
+    def test_generic_note_false_allows_are_refused(self) -> None:
+        """Shapes that look like a rule but name nothing local stay unsaved.
+
+        Two filenames, and a command with no flag, stay refused as well.
+        A real tool choice, named threshold, path plus file, and flagged command still save.
+        """
+        from notes_store import NotePaths, create_note
+
+        paths = NotePaths.for_brain(self._brain())
+
+        def agent(title: str, body: str) -> dict:
+            return create_note(title, body, origin="agent_capture", paths=paths)
+
+        refused = (
+            ("Judgement", "The project uses common sense for every decision."),
+            ("Quality", "Software quality >= 1 before you ship anything."),
+            ("Effort", "Please think --hard before answering a user."),
+            ("Reminder", "Remember: 1 thing about being kind to people."),
+            ("Etiquette", "Version 1.2.3 of etiquette:\n1. Be kind.\n2. Be clear."),
+            ("Release files", "Edit scripts/notes_store.py and scripts/agent_runtime.py before the release."),
+            ("Doctor", "Run second-brain doctor and read the printed report."),
+        )
+        for title, body in refused:
+            with self.subTest(body=body):
+                result = agent(title, body)
+                self.assertEqual(result["status"], "not_saved", result)
+                self.assertEqual(result["reason"], "generic")
+        self.assertEqual(list((self.brain / "notes").glob("*.md")), [])
+
+        saved = (
+            ("Installer", "This checkout uses uv for every install."),
+            ("Packages", "Project uses pnpm, not npm."),
+            ("Checkout gate", "This checkout rejects when `risk_score` from `/v1/payments/assess` is >= 0.82."),
+            ("CSS Rule", "Frontend styles live in styles.css and are served from /static/styles.css."),
+            ("Build tip", "Run uv sync --locked before tests."),
+            ("Note writer", "The note writer is ./scripts/notes_store.py."),
+            (
+                "Learning hold",
+                "Check the hold with second-brain agent run --goal before treating the task as finished.",
+            ),
+            (
+                "Versioned gate",
+                "Version 1.2.3 of the checkout gate:\n"
+                "1. Call `/v1/payments/assess`.\n"
+                "2. Read `risk_score`.",
+            ),
+        )
+        for title, body in saved:
+            with self.subTest(body=body):
+                result = agent(title, body)
+                self.assertEqual(result["status"], "saved", result)
+
 
 if __name__ == "__main__":
     unittest.main()
