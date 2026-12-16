@@ -67,6 +67,8 @@
           "!smoke_test.py",
           "!run_desktop_tests.py",
           "!run_vscode_tests.py",
+          "!smoke_vault_guard.py",
+          "!smoke_vault_guard_mutants.py",
           "!**/*_canary.py"
         ]
       },
