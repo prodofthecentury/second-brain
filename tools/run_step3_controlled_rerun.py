@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import io
 import json
 import math
 import os
@@ -19,6 +20,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
 
@@ -97,6 +99,8 @@ def gate_failures(reports: list[dict], expected_sha: str, before_hex, after_hex,
         fails.append("three-passes")
     if not (hex64(before_hex) and before_hex == after_hex):
         fails.append("original-vault-hash")
+    if not (hex64(before_hex) and hex64(copy_hex) and before_hex == copy_hex):
+        fails.append("original-copy-digest")
     per: list[dict] = []
     vault_hashes = []
     for index, report in enumerate(reports):
@@ -106,8 +110,15 @@ def gate_failures(reports: list[dict], expected_sha: str, before_hex, after_hex,
             vault_hashes.append(None)
             continue
         inv = report.get("invocation") if isinstance(report.get("invocation"), dict) else {}
-        if inv.get("git_sha") != expected_sha or "git_dirty" not in inv or inv.get("git_dirty") is not None:
+        # read_git_state writes git_dirty null whenever it can read a sha, including
+        # when an untracked file is present. Null is not a clean-tree proof. The proof
+        # is the detached origin/master HEAD checked before the passes, plus git_sha
+        # in each file equaling that HEAD. A non-null git_dirty still fails: this
+        # writer never emits one.
+        if inv.get("git_sha") != expected_sha:
             fails.append(f"git-sha-pass-{index}")
+        if "git_dirty" not in inv or inv.get("git_dirty") is not None:
+            fails.append(f"git-dirty-pass-{index}")
         dataset = report.get("vault_copy_dataset") if isinstance(report.get("vault_copy_dataset"), dict) else {}
         vault_hashes.append(dataset.get("vault_copy_lf_sha256"))
         got_by_name = {}
@@ -247,13 +258,38 @@ def read_detached_master(repo: Path):
     return head_text
 
 
+def accepted_head(result) -> str | None:
+    """Success is the 40-hex HEAD. Refusal strings are not success."""
+    if sha40(result):
+        return result
+    return None
+
+
 def snapshot(meas: Path) -> set[str]:
     if not meas.is_dir() or meas.is_symlink():
         return set()
     return {p.name for p in meas.glob("laptop-*.txt") if p.is_file() and not p.is_symlink()}
 
 
+def tree_has_symlink(root: Path) -> bool:
+    """True when root or anything under it is a symlink. Does not follow links."""
+    if root.is_symlink():
+        return True
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        current = Path(dirpath)
+        for name in [*dirnames, *filenames]:
+            if (current / name).is_symlink():
+                return True
+    return False
+
+
 def copy_regular_tree(src: Path, dst: Path) -> None:
+    """Copy regular files only. Caller must already have refused a tree with a symlink.
+
+    Skipping a link here stops the copy from following it into the original vault.
+    The markdown digest does not see those links, so the caller also requires the
+    original digest to equal the copy digest.
+    """
     dst.mkdir()
     for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
         current = Path(dirpath)
@@ -356,8 +392,11 @@ def self_check() -> int:
     if "original-vault-hash" not in gate_failures(clean, sha, vault, "e" * 64, vault):
         failed.append("original-mismatch")
     dirty = [make_report(ten, sha, vault, dirty=False) for _ in range(3)]
-    if not any(item.startswith("git-sha-pass-") for item in gate_failures(dirty, sha, vault, vault, vault)):
+    if not any(item.startswith("git-dirty-pass-") for item in gate_failures(dirty, sha, vault, vault, vault)):
         failed.append("dirty-not-null")
+    same_copy = [make_report(ten, sha, "d" * 64) for _ in range(3)]
+    if "original-copy-digest" not in gate_failures(same_copy, sha, vault, vault, "d" * 64):
+        failed.append("original-copy-digest")
     if not any(item.startswith("git-sha-pass-") for item in gate_failures(clean, "f" * 40, vault, vault, vault)):
         failed.append("sha-mismatch")
     text = (SCRIPT_REPO / "tools" / "measure_laptop.py").read_text(encoding="utf-8")
@@ -372,14 +411,28 @@ def self_check() -> int:
         (vault_dir / "sub").mkdir(parents=True)
         (vault_dir / "a.md").write_bytes(b"hello\r\n")
         (vault_dir / "sub" / "b.md").write_text("x", encoding="utf-8")
+        link_ok = False
         try:
             (vault_dir / "skip.md").symlink_to(vault_dir / "a.md")
+            link_ok = True
         except OSError:
-            pass
+            link_ok = False
         measure = load_module(SCRIPT_REPO / "tools" / "measure_laptop.py", "measure_laptop_self_check")
         got = measure.load_vault_copy_corpus(vault_dir)[0]["vault_copy_lf_sha256"]
         if got != digest_lines(vault_dir):
             failed.append("digest")
+        plain = root / "plain"
+        (plain / "notes").mkdir(parents=True)
+        (plain / "notes" / "n.md").write_bytes(b"note\r\n")
+        (plain / "2-atoms").mkdir()
+        (plain / "2-atoms" / "a.md").write_text("atom\n", encoding="utf-8")
+        copied = root / "plain-copy"
+        copy_regular_tree(plain, copied)
+        symlink_bad = tree_has_symlink(plain) or digest_lines(plain) != digest_lines(copied)
+        if link_ok and not tree_has_symlink(vault_dir):
+            symlink_bad = True
+        if symlink_bad:
+            failed.append("symlink-refuse")
         git_ok = root / "ok"
         git_ok.mkdir()
         (git_ok / ".git").mkdir()
@@ -387,8 +440,47 @@ def self_check() -> int:
         origin_ref = git_ok / ".git" / "refs" / "remotes" / "origin"
         origin_ref.mkdir(parents=True)
         (origin_ref / "master").write_text(sha + "\n", encoding="utf-8")
-        if read_detached_master(git_ok) != sha:
+        if read_detached_master(git_ok) != sha or accepted_head(read_detached_master(git_ok)) != sha:
             failed.append("detached-match")
+        if accepted_head("REFUSED not-detached") is not None:
+            failed.append("detached-match")
+        writer = measure.read_git_state(git_ok)
+        (git_ok / "extra.txt").write_text("x\n", encoding="utf-8")
+        writer_after = measure.read_git_state(git_ok)
+        if (
+            writer.get("git_sha") != sha or writer.get("git_dirty") is not None
+            or writer_after.get("git_sha") != sha or writer_after.get("git_dirty") is not None
+        ):
+            failed.append("writer-null-untracked")
+        wt = root / "wt"
+        common = root / "wt-common"
+        gitdir = root / "wt-git"
+        wt.mkdir()
+        common.mkdir()
+        gitdir.mkdir()
+        (wt / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+        (gitdir / "commondir").write_text("../wt-common\n", encoding="utf-8")
+        (gitdir / "HEAD").write_text(sha + "\n", encoding="utf-8")
+        (common / "refs" / "remotes" / "origin").mkdir(parents=True)
+        (common / "refs" / "remotes" / "origin" / "master").write_text(sha + "\n", encoding="utf-8")
+        orig = root / "orig"
+        orig.mkdir()
+        dest_parent = root / "destparent"
+        dest_parent.mkdir()
+        dest = dest_parent / "copy"
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            detached_rc = run(orig, dest, wt)
+        detached_out = buf.getvalue().strip()
+        if detached_rc != 2 or detached_out != "REFUSED measure-script-unreadable" or dest.exists() or sha in detached_out:
+            failed.append("detached-run")
+        (gitdir / "HEAD").write_text("ref: refs/heads/master\n", encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            branch_rc = run(orig, dest, wt)
+        branch_out = buf.getvalue().strip()
+        if branch_rc != 2 or branch_out != "REFUSED not-detached" or dest.exists():
+            failed.append("branch-run")
         (git_ok / ".git" / "HEAD").write_text("ref: refs/heads/master\n", encoding="utf-8")
         if read_detached_master(git_ok) != "REFUSED not-detached":
             failed.append("branch-head")
@@ -411,7 +503,9 @@ def self_check() -> int:
         (common / "refs" / "remotes" / "origin" / "master").write_text("ab" * 20 + "\n", encoding="utf-8")
         if read_detached_master(work) != "REFUSED head-not-origin-master":
             failed.append("worktree-mismatch")
-    cases = 21
+        if accepted_head(read_detached_master(work)) is not None:
+            failed.append("worktree-mismatch")
+    cases = 26
     if failed:
         print(f"SELF_CHECK cases={cases} failed={len(failed)}")
         for item in failed:
@@ -429,8 +523,9 @@ def run(original_raw: Path, dest_raw: Path, worktree_raw: Path) -> int:
         print("REFUSED halt")
         return 2
     detached = read_detached_master(worktree)
-    if isinstance(detached, str):
-        print(detached)
+    head = accepted_head(detached)
+    if head is None:
+        print(detached if isinstance(detached, str) else "REFUSED not-detached")
         return 2
     script = worktree / "tools" / "measure_laptop.py"
     try:
@@ -470,6 +565,9 @@ def run(original_raw: Path, dest_raw: Path, worktree_raw: Path) -> int:
     except SystemExit as exc:
         print(f"REFUSED {exc}")
         return 2
+    if tree_has_symlink(original):
+        print("REFUSED symlink-in-original")
+        return 2
     try:
         before_hex = measure.load_vault_copy_corpus(original)[0]["vault_copy_lf_sha256"]
     except OSError:
@@ -478,11 +576,15 @@ def run(original_raw: Path, dest_raw: Path, worktree_raw: Path) -> int:
     try:
         copy_regular_tree(original, dest)
         measure.resolve_vault_copy(str(dest), lives)
+        copied_hex = measure.load_vault_copy_corpus(dest)[0]["vault_copy_lf_sha256"]
     except SystemExit as exc:
         print(f"REFUSED {exc}")
         return 2
     except OSError:
         print("REFUSED copy-failed")
+        return 2
+    if copied_hex != before_hex:
+        print("REFUSED original-copy-digest")
         return 2
     argv = measure_argv(sys.executable, script, dest)
     if original in [Path(part) for part in argv] or "--original-vault" in argv:
@@ -513,7 +615,7 @@ def run(original_raw: Path, dest_raw: Path, worktree_raw: Path) -> int:
             reports.append(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, json.JSONDecodeError):
             reports.append({})
-    fails = gate_failures(reports, detached, before_hex, after_hex, copy_hex)
+    fails = gate_failures(reports, head, before_hex, after_hex, copy_hex)
     if child_fail:
         fails.append("child-pass")
     if len(new_files) != 3:
