@@ -1,0 +1,16 @@
+{
+  "chunks": {
+    "ai-memory-failure-index.md": "6c8b93245087d0f17bf6bf692ccc2044722728d0ec709415fcae526a6b40f326",
+    "memory-deterministic-date-filters.md": "204bdd594a8a1f6f0d6b9c890989dce66882d82f8f18708f5bf9d4a695722dcc",
+    "memory-filters-that-do-not-work-alone.md": "440e26de8941f804b66a853b0c2b28a71dce2a8068d90b07f1869327d371e528",
+    "memory-keep-verbatim-notes.md": "8974c136f6802425060203e92c564f1887e00af095a2f0d9c1e400ee7a4f4e38",
+    "memory-per-source-caps.md": "4f275500816a71a73d67b75b04298b249e9dd05e09267ca5c7b9cacbd1cd94a9",
+    "memory-provenance-and-scope-metadata.md": "1bdbc58446696c0db37d031206b0101d2cd7647a9aa58aae833662b29fd0df36",
+    "memory-quarantine-unreviewed-inputs.md": "b529f478bb683825b3d9012969ebe722129a17d29bce0f5e758c80d8778da8ec",
+    "memory-read-time-screening-and-lessons.md": "72112df5c109893512597507f7c404eaf38676b3b7bb23a86a76baf5e65fed11",
+    "memory-small-retrieval-budget.md": "bc84215d485d05f0149d8254b124cbd02ca09f7a0971d50dcf74bb06d3c94e3a",
+    "memory-staleness-and-conflicts.md": "c8445da75d46ccc1f0d6d3fda6c10dfda54b2a279758154dc1bd213573469419",
+    "memory-tool-action-guards.md": "7cf25cf30f30ebc16bca1a103bb11c7fd7f0e0140f38191d70cadc6913f818a2"
+  },
+  "pack": "ai-memory-failure-and-poisoning-2026-12"
+}

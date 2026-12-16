@@ -1,0 +1,15 @@
+{
+  "chunks": {
+    "cognitive-efficiency-index.md": "8c11313032a07184c8b37290a5661d5a51098b60615b83cade1d812d78eadbdb",
+    "cognitive-efficiency-measurement.md": "05dfc65d8750c1ca29a38f47d62c91bb07ddcb509c0c0897bf91dd6117293a7d",
+    "cognitive-load-design-principles.md": "070bf86e883505c1ed1efdda59dd19ad74cda4d7f665d29cfdd2bcc062653b72",
+    "cognitive-offloading-and-skill.md": "c0839acc140448520dde3a35fa96f20fb5e3ca29b112ac69654b74f3810259a0",
+    "emotional-interference-and-fatigue.md": "47fb6b62142aeaec4a313291dd163c5d952f1b3f9159f247edd949429ee3e4f6",
+    "extraneous-load-clutter-and-switching.md": "3d512d3d97e58e899bafe29e82762b687779f3824ddfad94ee11e68f2318481f",
+    "gerlich-2025-evidence-warning.md": "b75351939035bfb3d0f9cf5368be9d60251029e9c9e4ce6535ecb096eb560d3f",
+    "human-ai-collaboration-readiness.md": "6de598fd327dd8a071cf49f437cac5e81609ac6414e3c94913e6cb7ad1ebb928",
+    "memory-hygiene-vendor-guide.md": "1fddec08eb3a85233a8b08f26e19c124e833aec2be84be2a64c5c74cb49eb895",
+    "working-memory-capacity-and-overload.md": "8cdd85de494102f9023b51c9844b742fcfbe61141e9077738cb46f61e8b29022"
+  },
+  "pack": "cognitive-efficiency-models-2026-12"
+}
