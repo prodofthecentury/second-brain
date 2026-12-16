@@ -28,7 +28,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from cognitive_core import save_experience_record
-from config import BRAIN_DIR, _is_reparse_or_link, resolve_under, safe_file_in_dir
+from config import _is_reparse_or_link, get_active_brain_dir, resolve_under, safe_file_in_dir
 from executable_skills import (
     ALLOWED_ACTION_TYPES,
     ALLOWED_ASSERT_OPS,
@@ -85,8 +85,15 @@ class AgentRuntimeError(ValueError):
     """Raised when an agent write or run violates the runtime contract."""
 
 
-def agent_root(brain_dir: str = BRAIN_DIR) -> str:
-    return os.path.join(os.path.abspath(brain_dir), "7-agent")
+def _active_brain(brain_dir: str | None) -> str:
+    """Resolve the vault at call time so a default is not frozen to import-time BRAIN_DIR."""
+    if brain_dir is not None and str(brain_dir).strip():
+        return os.path.abspath(str(brain_dir))
+    return get_active_brain_dir()
+
+
+def agent_root(brain_dir: str | None = None) -> str:
+    return os.path.join(_active_brain(brain_dir), "7-agent")
 
 
 def _dirs(brain_dir: str) -> dict[str, str]:
@@ -245,9 +252,10 @@ def write_agent_memory(
     *,
     project: str = "",
     filename: str | None = None,
-    brain_dir: str = BRAIN_DIR,
+    brain_dir: str | None = None,
 ) -> str:
     """Write one agent-tier memory. Returns the filename inside ``7-agent/memory``."""
+    brain_dir = _active_brain(brain_dir)
     dirs = _dirs(brain_dir)
     author = _agent_id(agent_id)
     kind = str(memory_type or "").strip()
@@ -329,8 +337,9 @@ def _write_ledger(path: str, payload: dict[str, str]) -> None:
     os.replace(temporary, path)
 
 
-def search_agent_memory(query: str, *, brain_dir: str = BRAIN_DIR, project: str = "", limit: int = 6) -> list[dict[str, str]]:
+def search_agent_memory(query: str, *, brain_dir: str | None = None, project: str = "", limit: int = 6) -> list[dict[str, str]]:
     """Return agent_active memories whose claim shares a query term."""
+    brain_dir = _active_brain(brain_dir)
     memory_dir = os.path.join(agent_root(brain_dir), "memory")
     if not os.path.isdir(memory_dir):
         return []
@@ -448,10 +457,11 @@ def draft_agent_skill(
     steps: list[dict[str, Any]],
     *,
     trigger: str,
-    brain_dir: str = BRAIN_DIR,
+    brain_dir: str | None = None,
     project: str = "",
     procedure: str = "",
 ) -> str:
+    brain_dir = _active_brain(brain_dir)
     dirs = _dirs(brain_dir)
     author = _agent_id(agent_id)
     norm_id = _normalize_skill_id(skill_id)
@@ -749,10 +759,11 @@ def execute_agent_skill(
     *,
     agent_id: str,
     run_id: str,
-    brain_dir: str = BRAIN_DIR,
+    brain_dir: str | None = None,
     security_dir: str | None = None,
     timeout: float = 15.0,
 ) -> dict[str, Any]:
+    brain_dir = _active_brain(brain_dir)
     dirs = _dirs(brain_dir)
     author = _agent_id(agent_id)
     norm_id = _normalize_skill_id(skill_id)
@@ -856,8 +867,9 @@ def _mark_run(dirs: dict[str, str], run_id: str, status: str, *, detail: str = "
     return name
 
 
-def list_agent_skills(*, brain_dir: str = BRAIN_DIR, project: str = "") -> list[dict[str, str]]:
+def list_agent_skills(*, brain_dir: str | None = None, project: str = "") -> list[dict[str, str]]:
     _ = project
+    brain_dir = _active_brain(brain_dir)
     skills_dir = os.path.join(agent_root(brain_dir), "skills")
     if not os.path.isdir(skills_dir):
         return []
@@ -1065,10 +1077,11 @@ def run_agent(
     max_steps: int = DEFAULT_MAX_STEPS,
     depth: int = 1,
     agent_id: str = "planner",
-    brain_dir: str = BRAIN_DIR,
+    brain_dir: str | None = None,
     security_dir: str | None = None,
 ) -> dict[str, Any]:
     """Run one goal. A goal containing `` and `` spawns one child for the second clause."""
+    brain_dir = _active_brain(brain_dir)
     if depth < 1 or depth > MAX_AGENT_DEPTH:
         raise AgentRuntimeError(f"Agent depth must be 1..{MAX_AGENT_DEPTH}.")
     steps = max(1, min(MAX_AGENT_STEPS, int(max_steps)))
@@ -1194,7 +1207,8 @@ def run_agent(
     }
 
 
-def agent_status(brain_dir: str = BRAIN_DIR) -> dict[str, Any]:
+def agent_status(brain_dir: str | None = None) -> dict[str, Any]:
+    brain_dir = _active_brain(brain_dir)
     root = agent_root(brain_dir)
     schedule_path = os.path.join(root, "schedule.json")
     enabled = False
@@ -1224,13 +1238,14 @@ def set_agent_schedule(
     enabled: bool,
     *,
     actor: str,
-    brain_dir: str = BRAIN_DIR,
+    brain_dir: str | None = None,
     interval_seconds: int = DEFAULT_SCHEDULE_SECONDS,
 ) -> dict[str, Any]:
     try:
         clean_actor = _validate_human_actor(actor)
     except ExecutableSkillValidationError as exc:
         raise AgentRuntimeError(str(exc)) from exc
+    brain_dir = _active_brain(brain_dir)
     dirs = _dirs(brain_dir)
     payload = {
         "enabled": bool(enabled),
@@ -1244,12 +1259,13 @@ def set_agent_schedule(
     return payload
 
 
-def learn_from_notes(*, brain_dir: str = BRAIN_DIR) -> dict[str, int]:
+def learn_from_notes(*, brain_dir: str | None = None) -> dict[str, int]:
     """Turn new and edited notes into memories the next agent can use.
 
     Existing notes are not edited or deleted. A later edit adds another memory.
     Risky text is left in the note and is not copied into agent memory.
     """
+    brain_dir = _active_brain(brain_dir)
     from notes_store import parse_note
 
     dirs = _dirs(brain_dir)
@@ -1398,7 +1414,7 @@ def _skill_note_brief(steps: list[Any], brain_dir: str, project: str) -> str:
 def search_connected_knowledge(
     query: str,
     *,
-    brain_dir: str = BRAIN_DIR,
+    brain_dir: str | None = None,
     limit: int = 8,
     project: str = "",
     learn: bool = True,
@@ -1410,6 +1426,7 @@ def search_connected_knowledge(
     vault is found without anyone naming that vault. Approved-atom federation
     stays opt-in and is not used here.
     """
+    brain_dir = _active_brain(brain_dir)
     if learn:
         try:
             learn_from_notes(brain_dir=brain_dir)
@@ -1550,8 +1567,9 @@ def search_connected_knowledge(
     return (skills + rest)[:cap]
 
 
-def run_scheduled_goals(*, brain_dir: str = BRAIN_DIR, force: bool = False) -> list[dict[str, Any]]:
+def run_scheduled_goals(*, brain_dir: str | None = None, force: bool = False) -> list[dict[str, Any]]:
     """Run the oldest open goal when the agent schedule is enabled."""
+    brain_dir = _active_brain(brain_dir)
     schedule_path = os.path.join(agent_root(brain_dir), "schedule.json")
     if not os.path.isfile(schedule_path):
         return []
@@ -1606,7 +1624,8 @@ def run_scheduled_goals(*, brain_dir: str = BRAIN_DIR, force: bool = False) -> l
     return [result]
 
 
-def stop_agent_runs(*, actor: str, reason: str, brain_dir: str = BRAIN_DIR, security_dir: str | None = None) -> dict[str, Any]:
+def stop_agent_runs(*, actor: str, reason: str, brain_dir: str | None = None, security_dir: str | None = None) -> dict[str, Any]:
+    brain_dir = _active_brain(brain_dir)
     set_agent_schedule(False, actor=actor, brain_dir=brain_dir)
     return set_skill_kill_switch(
         engaged=True,
