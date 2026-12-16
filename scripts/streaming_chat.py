@@ -6,9 +6,12 @@
 # ///
 """Interactive-speed chat over verified memory and owner notes.
 
-Four modes, all yielding structured events so any UI (desktop app, VS Code webview,
+Five modes, all yielding structured events so any UI (desktop app, VS Code webview,
 CLI) can render progressively:
 
+* ``direct``: one owner-verified claim is returned with no model call. Zero
+  owner-verified claims abstain. Two or more use the verified claim-id selector.
+  Notes and unsigned frontmatter stay out of that count.
 * ``instant``: retrieval only. Verified claim cards and note cards arrive in tens of
   milliseconds with no model call.
 * ``verified``: fast grounded answer. The model sees only short claim strings tagged
@@ -97,7 +100,7 @@ from recall import (  # noqa: E402
     search_memory,
 )
 
-CHAT_MODES = ("instant", "verified", "stream", "research")
+CHAT_MODES = ("instant", "verified", "stream", "research", "direct")
 RETRIEVAL_MODES = ("lexical", "dense", "rrf", "auto")
 ANSWER_VIEWS = ("standard", "preference", "research")
 MAX_VERIFIED = 6
@@ -144,7 +147,7 @@ class ChatStreamRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     query: str = Field(..., min_length=1, max_length=2000)
-    mode: str = "verified"
+    mode: str = "direct"
     retrieval_mode: str = "lexical"
     host_id: str = "ollama_local"
     project_scope: str | None = None
@@ -194,7 +197,7 @@ class ChatStreamRequest(BaseModel):
     @classmethod
     def _coerce_mode(cls, v: object) -> str:
         if v is None or (isinstance(v, str) and not v.strip()):
-            return "verified"
+            return "direct"
         if not isinstance(v, str):
             raise ValueError(f"mode must be one of {CHAT_MODES}")
         cleaned = v.strip()
@@ -1117,7 +1120,7 @@ def chat_events(
         try:
             src_by_id = {str(s["citation_id"]): s for s in list(ctx.get("sources") or []) if isinstance(s, dict) and s.get("citation_id")}
             cited_cards = [src_by_id[cid] for cid in cited_ids if cid in src_by_id]
-            if not cited_cards and mode in {"verified", "research"}:
+            if not cited_cards and mode in {"verified", "research", "direct"}:
                 cited_cards = [s for s in list(ctx.get("sources") or []) if isinstance(s, dict) and s.get("tier") == "verified"][:5]
             append_chat_turn(
                 active_thread_id,
@@ -1172,6 +1175,103 @@ def chat_events(
         yield _done_event(elapsed)
         return
 
+    factual_records = list(ctx.get("_factual_records") or [])
+    raw_claims_by_vid = dict(ctx.get("_raw_claims_by_vid") or {})
+    model_verified = list(verified)
+    verified_atom_ids = [str(v["atom_id"]) for v in model_verified]
+
+    # One owner-verified claim is already approved. Return it without a model.
+    # Zero claims abstain. Do not treat notes or unsigned frontmatter as approval.
+    if mode == "direct" and answer_view != "preference" and len(model_verified) < 2:
+        if not model_verified:
+            msg = NO_APPROVED_MEMORY_RESPONSE if want_research else "No owner-verified claim matches this question."
+            if leads_block:
+                msg = f"{msg}\n\n{leads_block}"
+            evt: dict[str, object] = {
+                "type": "verified_answer",
+                "answerable": False,
+                "text": msg,
+                "answer": msg,
+                "claims": [],
+                "host_id": active_host_id,
+            }
+            if want_research:
+                evt["unverified_leads"] = leads_payload
+                evt["leads"] = leads_payload
+            yield evt
+            if leads_block:
+                yield {"type": "research_leads", "text": leads_block, "unverified_leads": leads_payload, "leads": leads_payload}
+            _persist_completed_exchange(msg, grounding_meta={"answerable": False})
+        else:
+            only = model_verified[0]
+            canonical_claim = raw_claims_by_vid.get(str(only["id"]), str(only["claim"]))
+            result = validate_standard_answer(
+                json.dumps({"claims": [canonical_claim]}),
+                factual_records,
+                atoms_dir=paths.atoms_dir,
+                mode="research" if want_research else "standard",
+                unverified_leads=research_leads if want_research else (),
+            )
+            if result.answerable:
+                ans_evt: dict[str, object] = {
+                    "type": "verified_answer",
+                    "answerable": True,
+                    "text": result.text,
+                    "answer": result.text,
+                    "model_ms": 0.0,
+                    "host_id": active_host_id,
+                    "claims": [
+                        {
+                            "text": c.text,
+                            "evidence": [
+                                {
+                                    "atom_id": e.atom_id,
+                                    "quote": e.evidence_quote,
+                                    "source": e.evidence_source,
+                                    "source_sha256": e.evidence_sha256,
+                                    "bytes": [e.evidence_start, e.evidence_end],
+                                }
+                                for e in c.evidence
+                            ],
+                        }
+                        for c in result.claims
+                    ],
+                }
+                if want_research:
+                    ans_evt["unverified_leads"] = leads_payload
+                    ans_evt["leads"] = leads_payload
+                yield ans_evt
+                if leads_block:
+                    yield {"type": "research_leads", "text": leads_block, "unverified_leads": leads_payload, "leads": leads_payload}
+                _persist_completed_exchange(
+                    result.text,
+                    cited_ids=[str(only["id"])],
+                    grounding_meta={"answerable": True, "model_ms": 0.0},
+                )
+            else:
+                text_val = result.text
+                if want_research and leads_block and "[UNVERIFIED LEADS]" not in text_val:
+                    text_val = f"{text_val}\n\n{leads_block}"
+                abstain_evt: dict[str, object] = {
+                    "type": "verified_answer",
+                    "answerable": False,
+                    "model_ms": 0.0,
+                    "text": text_val,
+                    "answer": text_val,
+                    "claims": [],
+                    "host_id": active_host_id,
+                }
+                if want_research:
+                    abstain_evt["unverified_leads"] = leads_payload
+                    abstain_evt["leads"] = leads_payload
+                yield abstain_evt
+                if leads_block:
+                    yield {"type": "research_leads", "text": leads_block, "unverified_leads": leads_payload, "leads": leads_payload}
+                _persist_completed_exchange(text_val, grounding_meta={"answerable": False, "model_ms": 0.0})
+        elapsed = round((time.perf_counter() - started) * 1000, 1)
+        yield _done_event(elapsed)
+        return
+
     try:
         rule, pinned_target = _resolve_chat_host_rule(
             active_host_id,
@@ -1188,12 +1288,7 @@ def chat_events(
         yield _done_event(elapsed)
         return
 
-    factual_records = list(ctx.get("_factual_records") or [])
-    raw_claims_by_vid = dict(ctx.get("_raw_claims_by_vid") or {})
-    model_verified = list(verified)
-    verified_atom_ids = [str(v["atom_id"]) for v in model_verified]
-
-    if mode == "verified" and answer_view == "preference":
+    if mode in {"verified", "direct"} and answer_view == "preference":
         if not preferences:
             msg = "No owner preference memory matches this question."
             yield {"type": "verified_answer", "answerable": False, "text": msg, "answer": msg, "claims": [], "host_id": active_host_id}
@@ -1217,7 +1312,7 @@ def chat_events(
         yield _done_event(elapsed)
         return
 
-    if mode in {"verified", "research"}:
+    if mode in {"verified", "research", "direct"}:
         if not model_verified:
             msg = NO_APPROVED_MEMORY_RESPONSE if want_research else "No owner-verified claim matches this question."
             if leads_block:
