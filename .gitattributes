@@ -6,3 +6,5 @@ bench/reasoning/** text eol=lf
 **/gradlew text eol=lf
 .github/workflows/*.yml text eol=lf
 plugins/** text eol=lf
+buildlog/measurements/note-origin-*.py text eol=lf
+scripts/note_origin_harness_tests.py text eol=lf

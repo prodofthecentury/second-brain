@@ -3,7 +3,7 @@ Usage from the root of the tree under test: PYTHONPATH=<tree root> python buildl
 Exit 0 only if 1,136 rows are counted, 0 ERR values, 0 edit errors, both edits present, 0 label mismatches, the mode proof holds
 and, with --expect, rows_sha256 and counts_sha256 equal KNOWN[mode]."""
 import sys
-if len(sys.argv) < 3 or sys.argv[1] not in ("sympy", "off") or set(sys.argv[3:]) - {"--expect"}:
+if len(sys.argv) < 3 or sys.argv[1] not in ("sympy", "off") or set(sys.argv[3:]) - {"--expect"} or sys.argv[2].startswith("-"):
     raise SystemExit("usage: note-origin-outcomes.py <sympy|off> <out.json> [--expect]")
 MODE, OUT, EXPECT = sys.argv[1], sys.argv[2], "--expect" in sys.argv[3:]
 if MODE == "off":
