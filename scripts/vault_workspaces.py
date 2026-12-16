@@ -41,6 +41,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from atom_mutator import review_lock  # noqa: E402
 from config import (  # noqa: E402
     _is_reparse_or_link,
+    is_untrusted_reparse_or_link,
+    resolved_vault_path,
     ensure_dirs,
     is_content_markdown,
     resolve_active_brain_dir,
@@ -113,7 +115,7 @@ def _assert_no_symlink_ancestors(target: str) -> None:
     visited: set[str] = set()
     while cur and cur not in visited:
         visited.add(cur)
-        if os.path.lexists(cur) and _is_reparse_or_link(cur):
+        if is_untrusted_reparse_or_link(cur):
             raise VaultWorkspaceSecurityError(f"Refusing to use vault path with symlinked or junctioned component: {cur}")
         parent = os.path.dirname(cur)
         if not parent or parent == cur:
@@ -131,8 +133,8 @@ def _norm_abs_path(path: str | Path) -> str:
 
 
 def _paths_overlap(path_a: str, path_b: str) -> bool:
-    a = os.path.normcase(os.path.realpath(os.path.abspath(path_a)))
-    b = os.path.normcase(os.path.realpath(os.path.abspath(path_b)))
+    a = resolved_vault_path(path_a)
+    b = resolved_vault_path(path_b)
     try:
         common = os.path.commonpath([a, b])
     except ValueError:
@@ -274,9 +276,9 @@ def list_vaults(
         raw_vaults = [v for v in data.get("vaults", []) if isinstance(v, dict)]
         # If current_brain_dir matches another registered vault, reflect live active truth.
         if current_brain_dir:
-            norm_cur = os.path.normcase(os.path.abspath(current_brain_dir))
+            norm_cur = resolved_vault_path(current_brain_dir)
             for item in raw_vaults:
-                if os.path.normcase(os.path.abspath(str(item.get("path") or ""))) == norm_cur:
+                if resolved_vault_path(str(item.get("path") or "")) == norm_cur:
                     active_id = str(item.get("vault_id") or active_id)
                     break
         views = [_public_vault_view(v, active_id) for v in raw_vaults]
@@ -487,7 +489,7 @@ def verify_per_vault_token(
         return True, None, "403 Forbidden: malformed vault-scoped bearer token."
 
     supplied_sha = _sha256_str(supplied)
-    norm_active = os.path.normcase(os.path.abspath(active_vault_path))
+    norm_active = resolved_vault_path(active_vault_path)
     try:
         with _VAULTS_LOCK:
             data = _load_registry_unlocked(security_dir=security_dir, default_active_path=active_vault_path)
@@ -502,7 +504,7 @@ def verify_per_vault_token(
             owner_entry = item
     if owner_entry is None:
         return True, None, "Unauthorized: unrecognized vault-scoped bearer token."
-    entry_path = os.path.normcase(os.path.abspath(str(owner_entry.get("path") or "")))
+    entry_path = resolved_vault_path(str(owner_entry.get("path") or ""))
     if entry_path != norm_active:
         return (
             True,
@@ -536,7 +538,7 @@ def get_registered_vault_host_policy(
     reg_path = vaults_registry_path(candidate_sec)
     if not os.path.lexists(str(reg_path)):
         return None, None
-    norm_brain = os.path.normcase(os.path.realpath(os.path.abspath(os.path.expanduser(str(brain_dir)))))
+    norm_brain = resolved_vault_path(brain_dir)
     try:
         with _VAULTS_LOCK:
             data = _load_registry_unlocked(security_dir=candidate_sec, default_active_path=str(brain_dir))
@@ -547,7 +549,7 @@ def get_registered_vault_host_policy(
         raw_p = str(item.get("path") or "")
         if not raw_p:
             continue
-        if os.path.normcase(os.path.realpath(os.path.abspath(raw_p))) == norm_brain:
+        if resolved_vault_path(raw_p) == norm_brain:
             vid = str(item.get("vault_id") or "default")
             pol = str(item.get("default_host_policy") or "local_only").strip().lower()
             return vid, pol

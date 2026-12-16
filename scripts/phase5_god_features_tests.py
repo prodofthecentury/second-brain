@@ -1278,12 +1278,13 @@ class Goal1CoreRuntimeDurabilityAndScaleTests(Phase5IsolatedTestCase):
                 os.environ.pop("BRAIN_VAULT_DIR", None)
                 os.environ.pop("SECOND_BRAIN_PORT", None)
 
-                # 1. Unified vault-path.txt resolution across config, cli, mcp_server, ide_connector
-                self.assertEqual(Path(config.resolve_active_brain_dir()), switched_vault.resolve())
+                # 1. Unified vault-path.txt resolution across config, cli, mcp_server, ide_connector.
+                # Compare resolved paths so a Windows 8.3 short name and the long path match.
+                self.assertTrue(config.same_resolved_vault_path(config.resolve_active_brain_dir(), switched_vault))
                 vdir, _, _ = cli._resolve_active_vault_paths()
-                self.assertEqual(Path(vdir), switched_vault.resolve())
+                self.assertTrue(config.same_resolved_vault_path(vdir, switched_vault))
                 mcp_brain, _, _, _ = mcp_server._effective_mcp_paths()
-                self.assertEqual(Path(mcp_brain), switched_vault.resolve())
+                self.assertTrue(config.same_resolved_vault_path(mcp_brain, switched_vault))
                 entry = ide_connector.server_entry("test-token-1234567890")
                 self.assertNotIn("BRAIN_VAULT_DIR", entry["env"])
 

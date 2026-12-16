@@ -50,6 +50,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "system_safety_tests.py")),
     ),
     (
+        "vault_guard_tests",
+        "Vault path guards: planted symlinks, macOS /private aliases, Windows resolved paths, 0700/0600, and agent note limits (scripts/vault_guard_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "vault_guard_tests.py")),
+    ),
+    (
         "phase2_safety_tests",
         "Phase 2 hardware tiers, inbox promotion, online consent/redaction, cognitive core & loopback API suite (scripts/phase2_safety_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "phase2_safety_tests.py")),
