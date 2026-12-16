@@ -96,6 +96,7 @@
 | L-0092 | 2026-12-10 | laptop | FAILED | If buildlog/loop-allowlist.txt line 53 (`python scripts/smoke_test.py`) is removed in place and scripts/smoke_test.py refuses a plain-default run and a temp dir that realpaths onto the pointer vault before any vault write, then a laptop runner has no allowlisted smoke command and a fake-world run with an unset, blank or temp-overlapping vault exits 2 with the pointer vault listing unchanged (card H-20261209-smoke-vault-guard-v2, which replaces #118 and #105). |
 | L-0093 | 2026-12-10 | harness | FAILED | If scripts/smoke_test.py refuses before any vault write when a pointer file at any candidate location exists but is bad, or when TMPDIR/TEMP/TMP realpaths onto the pointer vault, and the guard tests plus scripts/test_all.py put scratch outside that vault by the same realpath rule, then faked-HOME, XDG-elsewhere, redirected-custom-dir and TMPDIR=<vault>/notes each leave 0 new or changed paths in the fake vault (card H-20261210-smoke-vault-guard-v3, which replaces #121; one gate chosen before code under DE-20). |
 | L-0094 | 2026-12-17 | memory | INCONCLUSIVE | If a read-only scan of a marked vault copy lists at most 5 explicit ISO dates on or after one as-of date, soonest then path, each as a byte-equal span of its source note, then a generated family can record that baseline. |
+| L-0095 | 2026-12-17 | process | INCONCLUSIVE | If the test_all suite id surface_dates_family is added to the orchestrator contract set, the system_safety suite-id mismatch from CI run 49888262254 goes away and the date family still passes. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -1191,3 +1192,16 @@ rm -rf "$D"; citation_check_expected: Exit 0 only if: the review, ruling, split 
 - Why: The seeded family passed on this Linux box: five spans, the sixth qualifying date hidden, four must-not-fire neighbours absent, four refusals, no byte changes, and the same stdout with SymPy blocked. That does not measure the frozen reasoning suites or whether the owner would want the nudge.
 - Do not retry unless: Retry this date-baseline idea only if a later card keeps the scan read-only on a marked vault copy, keeps this card's cap of 5 for one as-of date, cites a source note on every nudge, writes no shown-nudge log while OQ-6 is OFF, and does not use the 3B model as a judge. Do not retry it as a contradiction judge or as an automatic edit.
 - Evidence: buildlog/measurements/surfacing-date-baseline-family.txt; https://github.com/prodofthecentury/second-brain/pull/162
+
+## L-0095 [INCONCLUSIVE] process: If the test_all suite id surface_dates_family is added to the orchestrator contract set, the system_safety suite-id mismatch from CI run 49888262254 goes away and the date family still passes.
+
+- Date: 2026-12-17T09:08+13:00. Author: Builder (gork's Builder). Claim status: UNVERIFIED.
+- Tried: pr: #162; sha: a23c34d58667c8732ec62018e95933da17ed5453; summary: One-line add of surface_dates_family to expected_suites in scripts/system_safety_tests.py. evaluation_dataset passed on that run; this was not the missing-vault failure.
+- Measured: command: python3 -c "import scripts.test_all as t, ast, pathlib; ids={s for s,_,_ in t.SUITES}; src=pathlib.Path('scripts/system_safety_tests.py').read_text(); exp=None
+import ast as A
+mod=A.parse(src)
+exp=next(A.literal_eval(n.value) for n in A.walk(mod) if isinstance(n, A.Assign) and any(isinstance(x, A.Name) and x.id=='expected_suites' for x in n.targets)); print(sorted(ids-exp), sorted(exp-ids), len(ids))" && python3 scripts/surface_dates_family.py; dataset_hash: 1d38fd557c21940911ee838ab5c539f8c7bfb0f7105c43cb46da6878b8d48403; machine: box
+- Result: ci_job: 153742004820 evaluation_dataset PASS; system_safety_tests FAIL on surface_dates_family before this commit; family: FAMILY_OK; full_system_safety_on_this_box: NOT MEASURED (uv is not on PATH, so doctor reports FAIL uv); suite_id_diff: empty both ways, 46 ids
+- Why: The contract set now names the new suite. The full system_safety file was not re-run here because uv is absent, which fails doctor before the suite-id assertion. CI is the run that can execute that test.
+- Do not retry unless: A later suite id is added to test_all.py without the same expected_suites line.
+- Evidence: https://github.com/prodofthecentury/second-brain/actions/runs/49888262254/job/153742004820; https://github.com/prodofthecentury/second-brain/pull/162
