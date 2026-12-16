@@ -133,9 +133,12 @@ def sympy_names(source: str) -> list[str]:
 def main() -> None:
     if not SCRIPT.is_file():
         fail("scanner missing")
-    home = Path(tempfile.mkdtemp(prefix="sb-date-home-"))
+    with tempfile.TemporaryDirectory(prefix="sb-date-home-") as home_s, tempfile.TemporaryDirectory(prefix="sb-date-copy-") as work_s:
+        _run_family(Path(home_s), Path(work_s))
+
+
+def _run_family(home: Path, work: Path) -> None:
     env = child_env(home)
-    work = Path(tempfile.mkdtemp(prefix="sb-date-copy-"))
     vault = work / "copy"
     shown, hidden, banned = plant(vault)
     before = snapshot(vault)
