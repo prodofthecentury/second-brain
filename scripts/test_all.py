@@ -50,6 +50,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "system_safety_tests.py")),
     ),
     (
+        "retrieval_recall_gap_tests",
+        "Retrieval recall gaps: shared-word dense gate, cosine-only rejection, clause budget, complete-miss dense fallback, and FTS5 without Ollama (scripts/retrieval_recall_gap_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "retrieval_recall_gap_tests.py")),
+    ),
+    (
         "phase2_safety_tests",
         "Phase 2 hardware tiers, inbox promotion, online consent/redaction, cognitive core & loopback API suite (scripts/phase2_safety_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "phase2_safety_tests.py")),
