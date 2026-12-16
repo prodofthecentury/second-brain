@@ -40,6 +40,70 @@ def _is_reparse_or_link(path: str) -> bool:
     return False
 
 
+# Real macOS directories. Anything else that is a symlink is planted.
+_PLATFORM_PATH_ALIASES = {
+    "/var": "/private/var",
+    "/tmp": "/private/tmp",
+    "/etc": "/private/etc",
+}
+
+
+def _is_platform_path_alias(path: str) -> bool:
+    """True only for the real macOS /var, /tmp, and /etc symlinks onto /private.
+
+    The path must be that directory itself, and its resolved target must be the
+    matching /private directory. A planted symlink, a different target, or a
+    link underneath the alias stays untrusted.
+    """
+    if sys.platform != "darwin":
+        return False
+    norm = os.path.normpath(os.path.abspath(path))
+    expected = _PLATFORM_PATH_ALIASES.get(norm)
+    if expected is None:
+        return False
+    try:
+        return os.path.realpath(norm) == expected
+    except OSError:
+        return False
+
+
+def is_untrusted_reparse_or_link(path: str) -> bool:
+    """True when path is a symlink or reparse point that is not a real macOS alias."""
+    if not _is_reparse_or_link(path):
+        return False
+    return not _is_platform_path_alias(path)
+
+
+def path_has_untrusted_link(path: str) -> bool:
+    """True when path or any ancestor is a planted symlink or reparse point."""
+    current = os.path.abspath(path)
+    seen: set[str] = set()
+    while current and current not in seen:
+        seen.add(current)
+        if is_untrusted_reparse_or_link(current):
+            return True
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        current = parent
+    return False
+
+
+def resolved_vault_path(path: str | os.PathLike[str]) -> str:
+    """Vault identity after macOS alias resolution and Windows 8.3 expansion.
+
+    realpath folds /var, /tmp, and /etc onto /private on macOS and expands 8.3
+    short names on Windows. normcase folds volume-letter case so the two
+    spellings compare as one path.
+    """
+    return os.path.normcase(os.path.realpath(os.path.abspath(os.path.expanduser(str(path)))))
+
+
+def same_resolved_vault_path(left: str | os.PathLike[str], right: str | os.PathLike[str]) -> bool:
+    """True when two vault paths name the same directory after resolution."""
+    return resolved_vault_path(left) == resolved_vault_path(right)
+
+
 def _default_installed_vault() -> str | None:
     """Keep wheel-installed user data outside the immutable Python package."""
     if (Path(ROOT_DIR) / "pyproject.toml").exists():
@@ -90,7 +154,7 @@ def read_persisted_vault_dir(path: str | Path | None = None) -> str | None:
     try:
         if not os.path.lexists(target_str) or not os.path.lexists(parent_str):
             return None
-        if _is_reparse_or_link(target_str) or _is_reparse_or_link(parent_str):
+        if _is_reparse_or_link(target_str) or path_has_untrusted_link(parent_str):
             return None
         parent_st = os.lstat(parent_str)
         if not stat.S_ISDIR(parent_st.st_mode):
@@ -121,9 +185,10 @@ def read_persisted_vault_dir(path: str | Path | None = None) -> str | None:
     if not cleaned or "\r" in cleaned or "\n" in cleaned:
         return None
     resolved = os.path.abspath(os.path.expanduser(cleaned))
-    if os.path.lexists(resolved):
-        if _is_reparse_or_link(resolved) or not os.path.isdir(resolved):
-            return None
+    if path_has_untrusted_link(resolved):
+        return None
+    if os.path.lexists(resolved) and not os.path.isdir(resolved):
+        return None
     return resolved
 
 
@@ -342,28 +407,20 @@ def resolve_under(base_dir: str, relative_path: str, must_exist: bool = True) ->
         base = os.path.realpath(base_dir)
         lexical = os.path.abspath(os.path.join(base, rel_path))
         candidate = os.path.realpath(lexical)
-        if os.path.normcase(os.path.commonpath([base, lexical])) != os.path.normcase(base):
+        resolved_base = os.path.normcase(base)
+        if os.path.normcase(os.path.commonpath([resolved_base, os.path.normcase(lexical)])) != resolved_base:
             return None
-        if os.path.normcase(os.path.commonpath([base, candidate])) != os.path.normcase(base):
+        if os.path.normcase(os.path.commonpath([resolved_base, os.path.normcase(candidate)])) != resolved_base:
+            return None
+        # Refuse a planted symlink on the vault or on the way to this file.
+        # The real macOS /var, /tmp, and /etc aliases are not planted.
+        if path_has_untrusted_link(base_dir) or path_has_untrusted_link(lexical):
             return None
     except (OSError, ValueError):
         return None
 
-    if must_exist:
-        if not os.path.exists(candidate):
-            return None
-    else:
-        if os.path.lexists(lexical) and _is_reparse_or_link(lexical):
-            return None
-        current = lexical
-        while os.path.normcase(current) != os.path.normcase(base):
-            if os.path.lexists(current) and _is_reparse_or_link(current):
-                return None
-            parent = os.path.dirname(current)
-            if parent == current:
-                break
-            current = parent
-
+    if must_exist and not os.path.exists(candidate):
+        return None
     return candidate
 
 def safe_file_in_dir(

@@ -76,6 +76,7 @@ from config import (
     RAW_DIR,
     THREADS_DIR,
     _is_reparse_or_link,
+    is_untrusted_reparse_or_link,
     is_content_markdown,
     normalize_markdown_filename,
     now_slug,
@@ -244,7 +245,7 @@ def _effective_mcp_paths() -> tuple[str, str, str, str]:
 def _assert_no_symlink_ancestors(target: Path) -> None:
     cur = Path(os.path.abspath(str(target)))
     while True:
-        if os.path.lexists(str(cur)) and _is_reparse_or_link(str(cur)):
+        if is_untrusted_reparse_or_link(str(cur)):
             raise PermissionError(f"Refusing to access MCP security path through a symlink or reparse point: {cur}")
         parent = cur.parent
         if parent == cur:
@@ -719,7 +720,10 @@ ALL_TOOLS = (
     ),
     types.Tool(
         name="get_note",
-        description="Read a full note by filename (from search_notes results).",
+        description=(
+            "Read a full note by filename (from search_notes results). "
+            "Connected agents can read notes and add new notes, and they cannot edit or delete a note that already exists."
+        ),
         inputSchema={
             "type": "object",
             "properties": {"filename": {"type": "string"}},
@@ -730,7 +734,8 @@ ALL_TOOLS = (
         name="remember",
         description=(
             "Save a durable fact, decision, or preference the user wants remembered (e.g. 'this repo uses pnpm'). "
-            "Becomes searchable immediately as an agent-captured note; suspicious content is quarantined for owner review."
+            "Becomes searchable immediately as an agent-captured note; suspicious content is quarantined for owner review. "
+            "Connected agents can read notes and add new notes, and they cannot edit or delete a note that already exists."
         ),
         inputSchema={
             "type": "object",
