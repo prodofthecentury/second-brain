@@ -2575,6 +2575,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "mobile_vault_client_tests",
             "bugfix_1a_regression_tests",
             "honesty_regression_tests",
+            "knowledge_pack_manifest_tests",
             "advanced_module_behavior_tests",
             "real_runtime_tests",
             "speed_restore_tests",
