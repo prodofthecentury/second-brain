@@ -115,13 +115,19 @@ def note_is_admissible(text: str) -> bool:
     return has_operational_rule(body) or len(concrete_details(body)) >= 2
 
 
+_ATTEMPT_LOG_RE = re.compile(
+    r"^Worked on .+\. Skill [a-z0-9][a-z0-9_-]* finished (?:ok|failed|stopped)\.$",
+    re.DOTALL,
+)
+
+
 def evaluate_skill_standing(skill_text: str, outcomes: list | tuple | None) -> dict[str, object]:
     """Pure standing: reusable after three productive successes; auto-run is stricter."""
     productive = 0
     for outcome in outcomes or ():
         if not isinstance(outcome, dict):
             raise SkillImprovementError("Each skill outcome must be an object.")
-        if _is_success(outcome) and _recall_count(outcome) > 0:
+        if _is_success(outcome) and _productive_recall(outcome):
             productive += 1
     status = "reusable" if productive >= PRODUCTIVE_SUCCESSES_FOR_REUSE else "agent_trial"
     generic = is_generic_howto(skill_text)
@@ -262,6 +268,62 @@ def _is_success(outcome: dict) -> bool:
     if isinstance(raw, str):
         return raw.strip().lower() in {"true", "yes", "1"}
     return False
+
+
+def _blank_query(outcome: dict) -> bool:
+    if "query" not in outcome:
+        return False
+    return not str(outcome.get("query") or "").strip()
+
+
+def _memory_write_blocked(outcome: dict) -> bool:
+    raw = outcome.get("memory_error", outcome.get("memory_write"))
+    return "already exists" in str(raw or "").lower()
+
+
+def _recalled_texts(outcome: dict) -> list[str]:
+    raw: object = None
+    for key in ("recalled", "recalled_ids", "hits"):
+        if key not in outcome:
+            continue
+        value = outcome.get(key)
+        if isinstance(value, int) or isinstance(value, bool):
+            continue
+        raw = value
+        break
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        text = raw.strip()
+        return [text] if text else []
+    if isinstance(raw, (list, tuple, set)):
+        return [str(item).strip() for item in raw if str(item).strip()]
+    return []
+
+
+def _only_attempt_logs(outcome: dict) -> bool:
+    texts = _recalled_texts(outcome)
+    return bool(texts) and all(_ATTEMPT_LOG_RE.match(item) for item in texts)
+
+
+def _empty_exists_assert(outcome: dict) -> bool:
+    action = str(outcome.get("action") or outcome.get("action_type") or "")
+    if action != "workspace_assert" or str(outcome.get("op") or "") != "exists":
+        return False
+    return _recall_count(outcome) == 0
+
+
+def _productive_recall(outcome: dict) -> bool:
+    """A hit counts only when a real query recalled something other than an attempt log.
+
+    A blank query, an existence check of an empty recall record, and a memory write
+    that then reports the claim already exists do not move the success counter.
+    """
+    if _blank_query(outcome) or _memory_write_blocked(outcome) or _empty_exists_assert(outcome):
+        return False
+    if _only_attempt_logs(outcome):
+        return False
+    return _recall_count(outcome) > 0
 
 
 def _recall_count(outcome: dict) -> int:

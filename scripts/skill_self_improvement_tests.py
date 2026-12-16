@@ -7,7 +7,7 @@
 Generated families, with neighbours that must not fire:
 
 - three productive successes can mark a skill reusable
-- an empty recall stays agent_trial
+- an empty recall stays agent_trial, including a blank query, an exists check of the empty recall record, and the agent's own attempt log
 - a generic how-to never becomes an auto-run skill
 - an agent note needs an operational rule or two concrete details
 - an owner-signed atom stays human-only
@@ -463,6 +463,222 @@ class OwnerSignedTests(unittest.TestCase):
                     playbook_actor(actor)
         self.assertEqual(skill_actor("stage4-owner"), "stage4-owner")
         self.assertEqual(playbook_actor("phase3-owner"), "phase3-owner")
+
+
+class EmptyRecallStandingTests(unittest.TestCase):
+    """Recorded outcomes that look successful and still are not a recall."""
+
+    def test_blank_query_with_a_note_stays_trial(self) -> None:
+        text = _operational(HOSTS[0], CODES[0], SCRIPTS[0])
+        blanks = ("", "   ", "\n\t")
+        notes = ("spool.md", "gauge.md", "latch.md")
+        for query, note in zip(blanks, notes):
+            with self.subTest(query=query, note=note):
+                outcome = {"success": True, "query": query, "recalled": [note]}
+                standing = evaluate_skill_standing(text, [outcome, outcome, outcome])
+                self.assertEqual(standing["productive_successes"], 0)
+                self.assertEqual(standing["status"], "agent_trial")
+
+    def test_nonblank_query_with_a_note_still_counts(self) -> None:
+        text = _operational(HOSTS[1], CODES[1], SCRIPTS[1])
+        outcome = {"success": True, "query": "cobalt gauge", "recalled": ["gauge.md"]}
+        standing = evaluate_skill_standing(text, [outcome, outcome, outcome])
+        self.assertEqual(standing["productive_successes"], 3)
+        self.assertEqual(standing["status"], "reusable")
+
+    def test_exists_check_of_an_empty_recall_stays_trial(self) -> None:
+        text = _operational(HOSTS[2], CODES[2], SCRIPTS[2])
+        outcome = {
+            "success": True,
+            "action": "workspace_assert",
+            "op": "exists",
+            "rel_path": "recall.json",
+            "detail": "exists_ok",
+        }
+        standing = evaluate_skill_standing(text, [dict(outcome) for _ in range(3)])
+        self.assertEqual(standing["productive_successes"], 0)
+        self.assertEqual(standing["status"], "agent_trial")
+
+    def test_attempt_log_hit_does_not_count_and_a_real_hit_beside_it_does(self) -> None:
+        text = _operational(HOSTS[0], CODES[2], SCRIPTS[1])
+        goals = (
+            "locate the crimson ribbon spool",
+            "find the cobalt gauge housing",
+            "recover the amber latch key",
+        )
+        skills = (
+            "recall-locate-the-crimson-ribbo",
+            "recall-find-the-cobalt-gauge",
+            "recall-recover-the-amber-latc",
+        )
+        for goal, skill_id in zip(goals, skills):
+            claim = f"Worked on {goal}. Skill {skill_id} finished ok."
+            with self.subTest(goal=goal):
+                empty = {"success": True, "query": goal, "recalled": [claim]}
+                standing = evaluate_skill_standing(text, [empty, empty, empty, empty])
+                self.assertEqual(standing["status"], "agent_trial")
+                mixed = {"success": True, "query": goal, "recalled": [claim, "spool.md"]}
+                promoted = evaluate_skill_standing(text, [mixed, mixed, mixed])
+                self.assertEqual(promoted["productive_successes"], 3)
+                self.assertEqual(promoted["status"], "reusable")
+
+    def test_memory_already_exists_does_not_move_the_counter(self) -> None:
+        text = _operational(HOSTS[1], CODES[0], SCRIPTS[2])
+        blocked = {
+            "success": True,
+            "query": "locate the crimson ribbon spool",
+            "recalled": ["spool.md"],
+            "memory_error": "Agent memory already exists: worked-on-locate-the-crimson-ribbon-spoo-39a63e93.md",
+        }
+        standing = evaluate_skill_standing(text, [dict(blocked) for _ in range(4)])
+        self.assertEqual(standing["productive_successes"], 0)
+        self.assertEqual(standing["status"], "agent_trial")
+        clear = {"success": True, "query": "locate the crimson ribbon spool", "recalled": ["spool.md"]}
+        promoted = evaluate_skill_standing(text, [clear, clear, clear])
+        self.assertEqual(promoted["status"], "reusable")
+
+
+class ProductEmptyRecallTests(unittest.TestCase):
+    """The product runtime must keep these empty recalls at agent_trial."""
+
+    def setUp(self) -> None:
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.brain = self.root / "brain"
+        self.security = self.root / "security"
+        for relative in ("0-raw/archive", "0-raw/inbox", "2-atoms", "notes", ".sidecar", "4-experiences"):
+            (self.brain / relative).mkdir(parents=True)
+        self.security.mkdir()
+
+    def _brain(self) -> str:
+        return str(self.brain)
+
+    def _status(self, skill_id: str) -> str:
+        from agent_runtime import list_agent_skills
+
+        found = {item["skill_id"]: item["status"] for item in list_agent_skills(brain_dir=self._brain())}
+        self.assertIn(skill_id, found, found)
+        return found[skill_id]
+
+    def test_asserting_the_empty_recall_file_does_not_promote(self) -> None:
+        from agent_runtime import draft_agent_skill, execute_agent_skill
+
+        draft_agent_skill(
+            "planner",
+            "empty-assert",
+            [
+                {"action_type": "vault_recall", "query": "missing crimson spool", "output_file": "recall.json"},
+                {"action_type": "workspace_assert", "rel_path": "recall.json", "op": "exists"},
+            ],
+            trigger="missing crimson spool",
+            brain_dir=self._brain(),
+        )
+        details: list[str] = []
+        for _ in range(3):
+            result = execute_agent_skill(
+                "empty-assert",
+                {"query": "missing crimson spool"},
+                agent_id="planner",
+                run_id="run-empty-assert",
+                brain_dir=self._brain(),
+                security_dir=str(self.security),
+            )
+            details.append(f"{result['status']} {result['detail']} {result.get('skill_status')}")
+        self.assertEqual(self._status("empty-assert"), "agent_trial", "\n".join(details))
+        skill = (self.brain / "7-agent" / "skills" / "empty-assert.md").read_text(encoding="utf-8")
+        self.assertIn("successes: 0\n", skill)
+
+    def test_blank_query_recall_stays_trial_when_a_note_exists(self) -> None:
+        from agent_runtime import draft_agent_skill, execute_agent_skill
+        from notes_store import NotePaths, create_note
+
+        create_note(
+            "Crimson spool",
+            "The crimson spool lives in /warehouse/bin/a and is recorded in spool.md.",
+            paths=NotePaths.for_brain(self._brain()),
+        )
+        draft_agent_skill(
+            "planner",
+            "blank-recall",
+            [{"action_type": "vault_recall", "query": "", "output_file": "recall.json"}],
+            trigger="blank query",
+            brain_dir=self._brain(),
+        )
+        details: list[str] = []
+        for _ in range(3):
+            result = execute_agent_skill(
+                "blank-recall",
+                {"query": ""},
+                agent_id="planner",
+                run_id="run-blank",
+                brain_dir=self._brain(),
+                security_dir=str(self.security),
+            )
+            details.append(f"{result['status']} {result['detail']} {result.get('skill_status')}")
+        self.assertEqual(self._status("blank-recall"), "agent_trial", "\n".join(details))
+        skill = (self.brain / "7-agent" / "skills" / "blank-recall.md").read_text(encoding="utf-8")
+        self.assertIn("successes: 0\n", skill)
+
+    def test_repeated_empty_run_does_not_raise_and_stays_trial(self) -> None:
+        from agent_runtime import AgentRuntimeError, run_agent
+
+        goals = (
+            "locate the crimson ribbon spool",
+            "find the cobalt gauge housing",
+        )
+        skill_ids = (
+            "recall-locate-the-crimson-ribbo",
+            "recall-find-the-cobalt-gauge-ho",
+        )
+        for goal, skill_id in zip(goals, skill_ids):
+            with self.subTest(goal=goal):
+                first = run_agent(goal, brain_dir=self._brain(), security_dir=str(self.security))
+                self.assertEqual(first["status"], "done")
+                second = run_agent(goal, brain_dir=self._brain(), security_dir=str(self.security))
+                self.assertEqual(second["status"], "done")
+                errors: list[str] = []
+                for _ in range(2):
+                    try:
+                        run_agent(goal, brain_dir=self._brain(), security_dir=str(self.security))
+                    except AgentRuntimeError as exc:
+                        errors.append(str(exc))
+                self.assertEqual(self._status(skill_id), "agent_trial", "\n".join(errors))
+                self.assertFalse(any("already exists" in item for item in errors), errors)
+                skill = (self.brain / "7-agent" / "skills" / f"{skill_id}.md").read_text(encoding="utf-8")
+                self.assertIn("successes: 0\n", skill)
+
+    def test_a_real_recall_can_still_become_active(self) -> None:
+        from agent_runtime import draft_agent_skill, execute_agent_skill
+        from notes_store import NotePaths, create_note
+
+        create_note(
+            "Cobalt gauge",
+            "The cobalt gauge housing is stored in /warehouse/bin/b and listed in gauge.md.",
+            paths=NotePaths.for_brain(self._brain()),
+        )
+        draft_agent_skill(
+            "planner",
+            "real-recall",
+            [{"action_type": "vault_recall", "query": "cobalt gauge housing", "output_file": "recall.json"}],
+            trigger="cobalt gauge housing",
+            brain_dir=self._brain(),
+        )
+        details: list[str] = []
+        for _ in range(3):
+            result = execute_agent_skill(
+                "real-recall",
+                {"query": "cobalt gauge housing"},
+                agent_id="planner",
+                run_id="run-real",
+                brain_dir=self._brain(),
+                security_dir=str(self.security),
+            )
+            details.append(f"{result['status']} {result['detail']} {result.get('skill_status')}")
+        self.assertEqual(self._status("real-recall"), "agent_active", "\n".join(details))
 
 
 if __name__ == "__main__":
