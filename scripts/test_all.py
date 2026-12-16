@@ -65,6 +65,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "phase4_product_tests.py")),
     ),
     (
+        "direct_answer_tests",
+        "Direct answers: one owner-verified claim with no model call, zero claims abstain, two or more use claim-id selection, and omitted thread/stream mode defaults to direct (scripts/direct_answer_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "direct_answer_tests.py")),
+    ),
+    (
         "phase5_god_features_tests",
         "Desktop installers/tray, comparative SOTA benchmark, Merkle vault ledger, contradiction radar & time-travel snapshots (scripts/phase5_god_features_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "phase5_god_features_tests.py")),
