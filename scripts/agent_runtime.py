@@ -655,7 +655,7 @@ def _recall_packets(
             learn=False,
             security_dir=security_dir,
         ):
-            if hit.get("source") == "agent_skill":
+            if hit.get("source") in {"agent_skill", "collaboration"}:
                 continue
             label = hit["filename"]
             if label in names:
@@ -889,6 +889,57 @@ def _term_overlap(query: str, text: str) -> int:
     return len(wanted & _content_terms(text))
 
 
+_LEARNING_RE = re.compile(
+    r"(?:"
+    r"\bfrom memory\b|"
+    r"\bunaided\b|"
+    r"\bwithout looking\b|"
+    r"\bwithout the (?:tool|answer|notes)\b|"
+    r"\bwithout notes\b|"
+    r"\b(?:practise|practice|rehearse)\b|"
+    r"\bquiz me\b|"
+    r"\btest me\b|"
+    r"\bbuild an argument\b|"
+    r"\bconstruct an argument\b|"
+    r"\bwrite (?:an|my) essay\b|"
+    r"\bmy own (?:answer|words)\b|"
+    r"\bexplain why\b"
+    r")",
+    re.IGNORECASE,
+)
+_BEST_PRACTICE_RE = re.compile(r"\bbest practice\b", re.IGNORECASE)
+_OWN_ANSWER_RE = re.compile(r"\bmy answer\s*:", re.IGNORECASE)
+
+
+def _learning_goal(goal: str) -> bool:
+    """Practice, unaided recall, and argument-building stay with the human.
+
+    A routine completion, a matched vault procedure, and the phrase "best practice"
+    are not learning holds. Offloading is refused when the human would be giving
+    up the skill the request is trying to build.
+    """
+    text = _BEST_PRACTICE_RE.sub(" ", str(goal or ""))
+    return bool(_LEARNING_RE.search(text))
+
+
+def _collaboration_hold(goal: str) -> dict[str, str]:
+    phase = "critique" if _OWN_ANSWER_RE.search(goal or "") else "generate"
+    if phase == "critique":
+        text = (
+            "Your answer is already in the request. Critique the gaps in it. "
+            "Do not replace it with a finished answer. "
+            "A finished answer on this task is a failed collaboration."
+        )
+    else:
+        text = (
+            "This task stays with you. Write your own answer first. "
+            "Then ask one pointed question, without pasting the whole project. "
+            "Bring that question and your answer back for critique. "
+            "A finished answer on this task is a failed collaboration."
+        )
+    return {"mode": "human_first", "phase": phase, "text": text}
+
+
 def _matching_skill(goal: str, brain_dir: str, security_dir: str | None = None) -> tuple[str, str] | None:
     """Pick the skill whose trigger shares the most distinctive words with the goal."""
     best: tuple[int, str, str] | None = None
@@ -935,6 +986,18 @@ def run_agent(
     if " and " in clean_goal and depth < MAX_AGENT_DEPTH:
         own_goal, child_goal = clean_goal.split(" and ", 1)
         own_goal, child_goal = own_goal.strip(), child_goal.strip()
+    if _learning_goal(clean_goal):
+        _mark_run(dirs, run_id, "human_first", depth=depth, goal=clean_goal, detail="learning task stays with the human")
+        return {
+            "run_id": run_id,
+            "status": "human_first",
+            "depth": depth,
+            "skill_id": None,
+            "memory_ids": [],
+            "child_run_id": None,
+            "collaboration": _collaboration_hold(clean_goal),
+            "materials": [],
+        }
     _mark_run(dirs, run_id, "running", depth=depth, goal=own_goal)
     matched = _matching_skill(own_goal, brain_dir, security_dir)
     if matched is None:
@@ -1247,6 +1310,18 @@ def search_connected_knowledge(
             learn_from_notes(brain_dir=brain_dir)
         except Exception:
             pass
+    if _learning_goal(query):
+        hold = _collaboration_hold(query)
+        return [
+            {
+                "source": "collaboration",
+                "filename": "human-first",
+                "title": "Write your own answer first",
+                "text": hold["text"],
+                "vault": "active",
+                "score": "1",
+            }
+        ]
     cap = max(1, min(int(limit), 20))
     hits: list[dict[str, str]] = []
     seen: set[tuple[str, str, str]] = set()
@@ -1419,7 +1494,8 @@ def run_scheduled_goals(*, brain_dir: str = BRAIN_DIR, force: bool = False) -> l
         return []
     result = run_agent(goal_text, brain_dir=brain_dir)
     goal_path = os.path.join(dirs["goals"], goal_name)
-    done = _read_text(goal_path).replace("status: open", "status: done", 1)
+    replacement = "status: human_first" if result.get("status") == "human_first" else "status: done"
+    done = _read_text(goal_path).replace("status: open", replacement, 1)
     with open(goal_path, "w", encoding="utf-8") as handle:
         handle.write(done)
     return [result]
@@ -1454,7 +1530,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "run":
         result = run_agent(args.goal, project=args.project)
-        print(json.dumps(result, sort_keys=True) if args.json else f"run {result['run_id']} {result['status']}")
+        if args.json:
+            print(json.dumps(result, sort_keys=True))
+        elif result.get("status") == "human_first":
+            print(str((result.get("collaboration") or {}).get("text") or "human_first"))
+        else:
+            print(f"run {result['run_id']} {result['status']}")
         return 0
     if args.command == "start":
         payload = set_agent_schedule(True, actor=args.actor)

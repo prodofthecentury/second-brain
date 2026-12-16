@@ -697,6 +697,98 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(result["status"], "done")
         recalled = [item for item in result["materials"] if item.get("source") == "note"]
         self.assertTrue(any("allow_bins" in item.get("text", "") and "/v1/payments/assess" in item.get("text", "") for item in recalled))
+        held = run_agent(
+            "practice the anti-fraud checkout from memory",
+            brain_dir=self._brain(),
+            security_dir=str(self.security),
+        )
+        self.assertEqual(held["status"], "human_first")
+        self.assertEqual(held["materials"], [])
+        self.assertNotIn("allow_bins", json.dumps(held))
+        held_hits = search_connected_knowledge(
+            "practice the anti-fraud checkout from memory",
+            brain_dir=self._brain(),
+            security_dir=str(self.security),
+            project="other",
+        )
+        self.assertEqual([hit["source"] for hit in held_hits], ["collaboration"])
+        self.assertNotIn("allow_bins", held_hits[0]["text"])
+
+
+    def test_learning_tasks_stay_with_the_human_and_completion_still_runs(self) -> None:
+        from agent_runtime import run_agent, search_connected_knowledge
+        from notes_store import NotePaths, create_note
+
+        paths = NotePaths.for_brain(self._brain())
+        generic = create_note(
+            "Think critically",
+            "Always think critically when using AI.",
+            origin="agent_capture",
+            paths=paths,
+        )
+        self.assertEqual(generic["status"], "not_saved")
+        rule = create_note(
+            "Learning hold",
+            "Check the hold with second-brain agent run --goal before treating the task as finished.\n"
+            "1. Practice, unaided recall, and building an argument return status human_first and withhold the answer.\n"
+            "2. A routine memo and a matched vault skill still return status done.",
+            origin="agent_capture",
+            paths=paths,
+        )
+        self.assertEqual(rule["status"], "saved")
+
+        holds = (
+            "Quiz me on the warehouse layout from memory",
+            "Help me practice the checkout steps unaided",
+            "I need to build an argument about the gate",
+            "Explain why offloading impairs recall when the list is gone",
+            "Write my essay on the spare cables",
+        )
+        for goal in holds:
+            result = run_agent(goal, brain_dir=self._brain(), security_dir=str(self.security))
+            self.assertEqual(result["status"], "human_first", goal)
+            self.assertEqual(result["collaboration"]["phase"], "generate", goal)
+            self.assertEqual(result["materials"], [], goal)
+            self.assertIn("own answer", result["collaboration"]["text"].lower())
+            self.assertNotIn("Worked on", json.dumps(result))
+            self.assertEqual(result["memory_ids"], [])
+
+        critique = run_agent(
+            "Explain why the list fails when it is gone. My answer: I would not encode the items.",
+            brain_dir=self._brain(),
+            security_dir=str(self.security),
+        )
+        self.assertEqual(critique["status"], "human_first")
+        self.assertEqual(critique["collaboration"]["phase"], "critique")
+        self.assertIn("Do not replace it", critique["collaboration"]["text"])
+        self.assertEqual(critique["materials"], [])
+
+        for goal in (
+            "draft the weekly status memo",
+            "record the best practice for the rollback",
+            "explain the rollback steps for production",
+        ):
+            result = run_agent(goal, brain_dir=self._brain(), security_dir=str(self.security))
+            self.assertEqual(result["status"], "done", goal)
+
+        hidden = search_connected_knowledge(
+            "practice the checkout steps from memory",
+            brain_dir=self._brain(),
+            security_dir=str(self.security),
+        )
+        self.assertEqual(hidden[0]["source"], "collaboration")
+        self.assertNotIn("withhold the answer", hidden[0]["text"])
+
+        repo = Path(__file__).resolve().parents[1]
+        for relative in (
+            "plugins/claude-code/second-brain/rules/AGENTS.md",
+            "plugins/antigravity/second-brain/rules/AGENTS.md",
+            "plugins/claude-code/second-brain/skills/second-brain-memory/SKILL.md",
+            "plugins/antigravity/second-brain/skills/second-brain-memory/SKILL.md",
+            "scripts/ide_connector.py",
+        ):
+            text = (repo / relative).read_text(encoding="utf-8")
+            self.assertIn("write your own answer first", text.lower(), relative)
 
 
 if __name__ == "__main__":
