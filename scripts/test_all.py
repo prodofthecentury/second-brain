@@ -288,6 +288,21 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Laptop measurement guards, vault-copy refusals, and import-closure hashes (scripts/measure_laptop_guard_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
+    (
+        "smoke_vault_guard",
+        "A1a-1 name-based import ban and wheel/desktop exclusion for the smoke vault guard (scripts/smoke_vault_guard_tests.py)",
+        ("-m", "scripts.smoke_vault_guard_tests"),
+    ),
+    (
+        "note_origin_harness_tests",
+        "Note-origin measurement harness freeze: file pins, corpus dump & outside-shape hashes (scripts/note_origin_harness_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "note_origin_harness_tests.py")),
+    ),
+    (
+        "ledger_integrity_tests",
+        "Ledger integrity: buildlog check, LEDGER.md render match, append-only vs base, 18 mutants (scripts/ledger_integrity_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "ledger_integrity_tests.py")),
+    ),
 )
 
 
