@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest import mock
 TABLE = Path(__file__).resolve().parents[1] / "buildlog" / "measurements" / "note-origin-family-table.py"
 TABLE_SHA256 = "f587bff71791562da9ed254dd5ac0192af2c9b39e8ddb1862a8c9a498ecd6d16"
-SELF_SHA256 = "5f2f809e2e39b03cd479b94865b93f5b478b44ea34d92fb93e6d291c6d8042df"; SRC = TABLE.read_text(encoding="utf-8")
+SELF_SHA256 = "739deb5868908af5e11a8e6a26692b749aa4d75a8bda756725fe700b768f0e96"; SRC = TABLE.read_text(encoding="utf-8")
 N = {"cases": 0, "wrong": 0, "wrong_survived": 0, "guard": 0, "guard_survived": 0}
 def sha(b): return hashlib.sha256(b).hexdigest()
 def module(src):
@@ -104,9 +104,9 @@ def guard_cases():
     with mock.patch.dict(os.environ, {}, clear=False):
         for k in ("TMPDIR", "TEMP", "TMP"): os.environ.pop(k, None)
         tempfile.tempdir = None; GT = tempfile.gettempdir(); tempfile.tempdir = None
-    cs.update({"V4-PTR": {"TMPDIR": os.path.join(P_, "in"), "XDG_STATE_HOME": os.path.join(d, "state")},
-               "V4-PTRLINK": {"TMPDIR": PL, "XDG_STATE_HOME": os.path.join(d, "state")},
-               "V4-PTR-CLEAN": {**unset, "XDG_STATE_HOME": os.path.join(d, "state")},
+    cs.update({"V4-PTR": {"TMPDIR": os.path.join(P_, "in"), "XDG_STATE_HOME": os.path.join(d, "state"), "LOCALAPPDATA": os.path.join(d, "state")},
+               "V4-PTRLINK": {"TMPDIR": PL, "XDG_STATE_HOME": os.path.join(d, "state"), "LOCALAPPDATA": os.path.join(d, "state")},
+               "V4-PTR-CLEAN": {**unset, "XDG_STATE_HOME": os.path.join(d, "state"), "LOCALAPPDATA": os.path.join(d, "state")},
                "V4-BV0": {"TMPDIR": ST, "TEMP": ST, "TMP": ST, "BRAIN_VAULT_DIR": os.path.join(ST, "absent-vault")},
                "V4-M08": {"BRAIN_VAULT_DIR": GT}})
     right = lambda name, r: (r is None) if name not in ("K4-clean", "V4-PTR-CLEAN") else (r not in (None, "None", V, P_) and not os.path.exists(r))
