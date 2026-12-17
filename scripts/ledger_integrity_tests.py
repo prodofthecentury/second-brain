@@ -77,6 +77,13 @@ class LedgerIntegrityTests(unittest.TestCase):
         self.assertEqual((off[0].returncode, off[0].stdout, off[1]), (on[0].returncode, on[0].stdout, on[1]))
         print("SymPy on: imported; off: blocked; identical results")
 
+    def test_branch_validator_rejects_invalid_names(self):
+        for bad in ("", "..", "master..x", "/master", "refs/heads/master"):
+            with self.subTest(branch=bad):
+                ok, msg = check_append_only(branch=bad)
+                self.assertFalse(ok, msg)
+                self.assertTrue(msg.startswith("append-only: rejected base branch name"), msg)
+
     def test_mutants_all_killed(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         import ledger_mutants

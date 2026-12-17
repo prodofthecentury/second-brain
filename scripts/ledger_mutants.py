@@ -80,7 +80,9 @@ MUTANTS = [
     ("M14", "base ref missing and unfetchable", base_missing),
     ("M15", "git replace of the base commit", replace_commit),
     ("M16", "git replace of the base entries blob", replace_blob),
-    ("M17", "committed tip rewrite, BUILDLOG_BASE_REF=HEAD, no CI env", tip_commit, NOENV),
+    ("M17", "committed tip rewrite, refs/remotes/origin/evil = tamper, BUILDLOG_BASE_REF=evil, no CI env",
+     lambda w: (tip_commit(w), g(w, "update-ref", "refs/remotes/origin/evil", "HEAD")),
+     dict(NOENV, BUILDLOG_BASE_REF="evil")),
     ("M18", "committed tip rewrite, local branch refs/heads/origin/master = tamper",
      lambda w: (tip_commit(w), g(w, "branch", "origin/master", "HEAD"))),
 ]
