@@ -5,7 +5,7 @@ try: import _winapi
 except ImportError: _winapi = None
 TABLE = Path(__file__).resolve().parents[1] / "buildlog" / "measurements" / "note-origin-family-table.py"
 TABLE_SHA256 = "f587bff71791562da9ed254dd5ac0192af2c9b39e8ddb1862a8c9a498ecd6d16"
-SELF_SHA256 = "403d8651565cca53f9727e4c37205e84ba960e54b3ac05c61ac2e879a1349a50"; SRC = TABLE.read_text(encoding="utf-8")
+SELF_SHA256 = "4ea2c803aecb8f375592fd006477335f0a39c659ddfa161c37af3b4dafd7fa14"; SRC = TABLE.read_text(encoding="utf-8")
 N = {"cases": 0, "wrong": 0, "wrong_survived": 0, "guard": 0, "guard_survived": 0}
 def sha(b): return hashlib.sha256(b).hexdigest()
 def module(src):
@@ -159,8 +159,9 @@ def guard_cases():
                "V4-PTR-CLEAN": {**unset, "XDG_STATE_HOME": os.path.join(d, "state"), "LOCALAPPDATA": os.path.join(d, "state")},
                "V4-BV0": {"TMPDIR": ST, "TEMP": ST, "TMP": ST, "BRAIN_VAULT_DIR": os.path.join(ST, "absent-vault")},
                "V4-M08": {"BRAIN_VAULT_DIR": GT}})
-    nm = lambda p, f=(lambda q: q): "REFUSED refused: temp dir " + f(os.path.abspath(p))
-    ov = lambda t, v, f=(lambda q: q): nm(t, f) + " overlaps vault " + f(os.path.abspath(v))
+    A = lambda p: os.path.normcase(os.path.abspath(p))  # the guard prints normcase paths (lower-cased on Windows)
+    nm = lambda p, f=(lambda q: q): "REFUSED refused: temp dir " + f(A(p))
+    ov = lambda t, v, f=(lambda q: q): nm(t, f) + " overlaps vault " + f(A(v))
     WHY = {**{f"{k}-{r}": ov(x, V) for k in ("TMPDIR", "TEMP", "TMP") for r, x in (("equal", V), ("inside", I), ("ancestor", d))},
            "K2": ov(I, V), "K3a": ov(I, V), "K3b": ov(I, V), "V4-PTR": ov(os.path.join(P_, "in"), P_), "V4-PTRLINK": ov(os.path.join(P_, "in"), P_),
            "V4-BV0": ov(ST, os.path.join(ST, "absent-vault")), "V4-M08": ov(GT, GT), "V5-X1": "REFUSED refused: cannot resolve the active vault (OSError)",
@@ -183,7 +184,7 @@ def junction_check(T):
     with mock.patch.object(T, "_winapi", fake), mock.patch.object(T, "os", nt), mock.patch.object(nt, "symlink", denied):
         for k in LINKNAMES:
             if not right(k, T.guard_env(T.FT, cs[k])): return False
-        j = os.path.join(T.TMP, "jcheck"); T.link(T.TMP, j)
+        j = os.path.join(T.TMP, "jcheck-" + os.urandom(4).hex()); T.link(T.TMP, j)
         if not (made and os.path.islink(j) and os.path.realpath(j) == os.path.realpath(T.TMP)): return False
         for err in (OSError(None, "other", None, 5), OSError(13, "denied")):
             n0 = len(made)
@@ -235,6 +236,11 @@ class NoteOrigin0bTableTests(unittest.TestCase):
     def test_9_guard_mutants_G1_G4(self):
         cs, right = guard_cases()
         self.assertTrue(junction_check(sys.modules[__name__]))
+        with mock.patch.object(os.path, "normcase", lambda p: os.path.abspath(p).upper()):  # case-folding normcase, as on Windows (upper so all-lowercase POSIX paths still change)
+            cs2, right2 = guard_cases()
+            for name, env in cs2.items():
+                with self.subTest(win_case=name): self.assertTrue(right2(name, guard_env(FT, env)), name)
+            self.assertTrue(junction_check(sys.modules[__name__]))
         for hid, kills in (("P1", ("V5-PROFILE",)),):
             L = HSRC.split("\n"); LS = [x.strip() for x in L]
             self.assertEqual(LS.count(CLEARED_NEW), 1, hid); self.assertEqual(LS.count(FAKE_NEW), 1, hid)
