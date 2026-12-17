@@ -5,7 +5,7 @@ try: import _winapi
 except ImportError: _winapi = None
 TABLE = Path(__file__).resolve().parents[1] / "buildlog" / "measurements" / "note-origin-family-table.py"
 TABLE_SHA256 = "f587bff71791562da9ed254dd5ac0192af2c9b39e8ddb1862a8c9a498ecd6d16"
-SELF_SHA256 = "4ea2c803aecb8f375592fd006477335f0a39c659ddfa161c37af3b4dafd7fa14"; SRC = TABLE.read_text(encoding="utf-8")
+SELF_SHA256 = "33d3cb9e1437d0bb7ecb6cad4619c0a16a4ce8d57bc1023e0a14b070de193e80"; SRC = TABLE.read_text(encoding="utf-8")
 N = {"cases": 0, "wrong": 0, "wrong_survived": 0, "guard": 0, "guard_survived": 0}
 def sha(b): return hashlib.sha256(b).hexdigest()
 def module(src):
@@ -129,6 +129,8 @@ def guard_env2(mod, env):
         except mod.Fail as e: return "REFUSED " + str(e)
         finally: tempfile.tempdir = None
         return subprocess.run([sys.executable, "-c", "import os; print(os.environ.get('BRAIN_VAULT_DIR'))"], capture_output=True, text=True).stdout.strip()
+class Seen(Exception): pass
+def seen_tmp(): raise Seen(tempfile.gettempdir())
 def guard_cases():
     d = tempfile.mkdtemp(dir=TMP); V, S, L = (os.path.join(d, x) for x in ("vault", "safe", "link")); I = os.path.join(V, "in")
     for x in (I, S): os.makedirs(x)
@@ -140,9 +142,7 @@ def guard_cases():
     PL = os.path.join(d, "ptr-link");     link(os.path.join(P_, "in"), PL)
     unset = {"TMPDIR": S, "TEMP": S, "TMP": S}
     ST = os.path.join(d, "safe-tmp"); os.makedirs(ST)
-    with mock.patch.dict(os.environ, {}, clear=False):
-        for k in ("TMPDIR", "TEMP", "TMP"): os.environ.pop(k, None)
-        tempfile.tempdir = None; GT = tempfile.gettempdir(); tempfile.tempdir = None
+    GT = guard_env2(types.SimpleNamespace(Fail=Seen, guard=seen_tmp), {})[len("REFUSED "):]  # the temp dir the guard itself sees, profile vars faked (SYSTEMROOT Temp on Windows)
     RP = os.path.join(d, "rp"); os.makedirs(os.path.join(RP, "pv", "in")); RA, RB = os.path.join(d, "alias-a"), os.path.join(d, "alias-b"); link(RP, RA); link(V, RB)
     P2 = os.path.join(d, "state2", "SecondBrain", "security"); os.makedirs(P2); Path(P2, "vault-path.txt").write_text(os.path.join(RA, "pv") + "\n", encoding="utf-8")
     FH = os.path.join(d, "fh")
@@ -160,13 +160,14 @@ def guard_cases():
                "V4-BV0": {"TMPDIR": ST, "TEMP": ST, "TMP": ST, "BRAIN_VAULT_DIR": os.path.join(ST, "absent-vault")},
                "V4-M08": {"BRAIN_VAULT_DIR": GT}})
     A = lambda p: os.path.normcase(os.path.abspath(p))  # the guard prints normcase paths (lower-cased on Windows)
+    RR = os.path.realpath  # link cases match on the guard's realpath leg, which expands 8.3 names (RUNNER~1) and /var -> /private/var
     nm = lambda p, f=(lambda q: q): "REFUSED refused: temp dir " + f(A(p))
     ov = lambda t, v, f=(lambda q: q): nm(t, f) + " overlaps vault " + f(A(v))
     WHY = {**{f"{k}-{r}": ov(x, V) for k in ("TMPDIR", "TEMP", "TMP") for r, x in (("equal", V), ("inside", I), ("ancestor", d))},
-           "K2": ov(I, V), "K3a": ov(I, V), "K3b": ov(I, V), "V4-PTR": ov(os.path.join(P_, "in"), P_), "V4-PTRLINK": ov(os.path.join(P_, "in"), P_),
+           "K2": ov(RR(I), RR(V)), "K3a": ov(I, V), "K3b": ov(I, V), "V4-PTR": ov(os.path.join(P_, "in"), P_), "V4-PTRLINK": ov(RR(os.path.join(P_, "in")), RR(P_)),
            "V4-BV0": ov(ST, os.path.join(ST, "absent-vault")), "V4-M08": ov(GT, GT), "V5-X1": "REFUSED refused: cannot resolve the active vault (OSError)",
-           "V5-X2": ov(os.path.join(RP, "pv", "in"), os.path.join(RP, "pv")), "V5-X3": ov(FT.ROOT / "brain" / "x3-probe", FT.ROOT / "brain"),
-           "V5-X5": ov(I, V), "V5-X6": ov(V, V, lambda q: q.lower())}
+           "V5-X2": ov(RR(os.path.join(RP, "pv", "in")), RR(os.path.join(RP, "pv"))), "V5-X3": ov(FT.ROOT / "brain" / "x3-probe", FT.ROOT / "brain"),
+           "V5-X5": ov(RR(I), RR(V)), "V5-X6": ov(V, V, lambda q: q.lower())}
     def right(name, r):
         if name == "V4-M08": return r in (ov(GT, GT), ov(GT, FT.ROOT / "brain"))
         if name not in ALLOW: return r == WHY[name]
@@ -236,7 +237,10 @@ class NoteOrigin0bTableTests(unittest.TestCase):
     def test_9_guard_mutants_G1_G4(self):
         cs, right = guard_cases()
         self.assertTrue(junction_check(sys.modules[__name__]))
-        with mock.patch.object(os.path, "normcase", lambda p: os.path.abspath(p).upper()):  # case-folding normcase, as on Windows (upper so all-lowercase POSIX paths still change)
+        rp, RT = os.path.realpath, os.path.realpath(TMP)  # as on Windows: case-folding normcase (upper so lowercase POSIX paths change), 8.3 long names, profile-dependent temp dir
+        lng = lambda p, **k: (lambda q: q.replace(RT, RT + "-LONGNAME", 1) if q.startswith(RT) else q)(rp(p, **k))
+        ptmp = lambda: os.path.join(TMP, "profile-temp-" + sha(os.environ.get("USERPROFILE", "").encode())[:8])
+        with mock.patch.object(os.path, "normcase", lambda p: os.path.abspath(p).upper()), mock.patch.object(os.path, "realpath", lng), mock.patch.object(tempfile, "gettempdir", ptmp):
             cs2, right2 = guard_cases()
             for name, env in cs2.items():
                 with self.subTest(win_case=name): self.assertTrue(right2(name, guard_env(FT, env)), name)
