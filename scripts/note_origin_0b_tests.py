@@ -1,0 +1,161 @@
+import contextlib, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, types, unittest
+from pathlib import Path
+from unittest import mock
+TABLE = Path(__file__).resolve().parents[1] / "buildlog" / "measurements" / "note-origin-family-table.py"
+TABLE_SHA256 = "f587bff71791562da9ed254dd5ac0192af2c9b39e8ddb1862a8c9a498ecd6d16"
+SELF_SHA256 = "5f2f809e2e39b03cd479b94865b93f5b478b44ea34d92fb93e6d291c6d8042df"; SRC = TABLE.read_text(encoding="utf-8")
+N = {"cases": 0, "wrong": 0, "wrong_survived": 0, "guard": 0, "guard_survived": 0}
+def sha(b): return hashlib.sha256(b).hexdigest()
+def module(src):
+    m = types.ModuleType("note_origin_family_table"); m.__file__ = str(TABLE)
+    exec(compile(src, str(TABLE), "exec"), m.__dict__); return m
+FT = module(SRC)
+TOP, META = {"counts", "meta", "rows"}, {"counts_sha256", "edit_errors", "err_values", "label_mismatches", "mode", "mode_proof", "n", "python", "rows_sha256", "sympy_in_sys_modules", "sympy_version"}
+LO, NW = "origin: owner_note, unverified", "origin: agent_capture, not owner-written, unverified"
+ROW = {**{k: "user_local" for k in ("atom0", "atom1", "atom2")}, **{k: "owner_note" for k in ("rec0", "rec1", "rec2", "search0")}, **{k: LO for k in ("label0", "label1", "label2")},
+       **{k: ["origin: owner_note"] for k in ("w0", "w1", "w2")}, "e1": True, "e2": True, "err1": None, "err2": None, "in": "0" * 64, "reader": "ABSENT"}
+NAMES = [f"g{i % 82}_hid{i}" for i in range(1132)] + [f"outside_{c}" for c in "abcd"]
+RJ, K, O = json.dumps({n: ROW for n in NAMES}), "g1_hid1", "outside_a"
+B, C, A = (0, 1), (2, 3), (0, 1, 2, 3)
+E = ["--expect", "changed=0,down=0,families=86"]
+PRE = {"sympy": "import sympy\n", "off": "import sys\nclass B:\n    def find_spec(self, n, *a):\n        if n.split('.')[0] == 'sympy': raise ImportError(n)\nsys.meta_path.insert(0, B())\n"}
+RUN = f"import sys\nP = sys.argv[0] = {str(TABLE)!r}\nexec(compile(sys.stdin.read(), P, 'exec'), {{'__name__': '__main__', '__file__': P}})\n"
+def at(idx, n=K, **kv): return lambda D: [D[i]["rows"][n].update(kv) for i in idx]
+def seq(*fs): return lambda D: [f(D) for f in fs]
+def setd(i, k, v, sub="meta"): return lambda D: (D[i][sub] if sub else D[i]).__setitem__(k, v)
+def X(s): return lambda p: [p + ["--expect", s]]
+def P(*a): return lambda p: [p + E + list(a)]
+def c(edit=None, after=None, argv=P(), rc=1, col=None): return dict(edit=edit, after=after, argv=argv, rc=rc, col=col)
+def rev(D):
+    for i in C: D[i]["rows"] = dict(reversed(D[i]["rows"].items()))
+def make(edit=None, after=None):
+    D = [{"counts": {"n": 1136}, "rows": json.loads(RJ)} for _ in A]
+    if edit: edit(D)
+    for i, d in enumerate(D):
+        d["meta"] = dict(counts_sha256=FT.sha(FT.J(d["counts"])), edit_errors=0, err_values=0, label_mismatches=0, mode=("sympy", "off")[i % 2], mode_proof=True,
+                         n=len(d["rows"]), python="3.12", rows_sha256=FT.sha(FT.J(d["rows"])), sympy_in_sys_modules=i % 2 == 0, sympy_version="1.14.0")
+    if after: after(D)
+    return D
+CASES = {
+    "F01": c(at(C, rec1="owner_import"), col="changed"), "F02": c(at(C, rec1="unknown"), col="down"), "F03": c(at(B, rec1="agent_capture"), col="raises"),
+    "F04": c(at(B, atom1="mcp_local"), col="raises"), "F05": c(at(B, label1=NW), col="raises"), "F06": c(at(B, w1=["origin: agent_capture"]), col="raises"),
+    "F07": c(seq(at(B, label1=NW), at(C, label1="origin: agent_capture, unverified")), col="losses"),
+    "F08": c(seq(at(B, atom1="mcp_local"), at(C, atom1="imported_unknown")), col="losses"), "F09": c(seq(at(B, atom2="web_clipper"), at(C, atom2="imported_unknown")), col="losses"),
+    "F10": c(seq(at(B, rec2="agent_capture"), at(C, rec2="unknown")), col="losses"), "F11": c(seq(at(B, search0="web_clipper"), at(C, search0="unknown")), col="losses"),
+    "F12": c(at(C, w1=["origin: unknown"]), col="unknown_writes"), "F13": c(at(C, w2=["origin: Owner_Note"]), col="nonfour_writes"),
+    "F14": c(at(A, atom0="ERR OSError"), col="load"), "F15": c(at(A, e2=False), col="load"), "F16": c(at(C, O, rec1="owner_import"), col="changed"),
+    "F17": c(at((3,), rec1="owner_import"), col="load"), "F18": c(after=at((2,), rec1="unknown"), col="load"), "F19": c(at(B, rec1="unknown"), argv=P("--master-pins"), col="load"),
+    "F20": c(lambda D: [D[i]["rows"].pop(K) for i in A], col="load"), "F21": c(lambda D: [D[i]["rows"].__setitem__("g1_hidx", dict(ROW)) for i in A], col="load"),
+    "F22": c(after=lambda D: D[2].__setitem__("rows", list(D[2]["rows"].values())), col="load"), "F23": c(after=setd(2, "mode_proof", False), col="load"),
+    "F24": c(argv=X("changed=1,down=0,families=86")), "F25": c(argv=lambda p: [p[:3] + E, p + ["x"] + E, p + ["-x"] + E, p + ["--bogus"] + E, p], col="load"),
+    "F26": c(argv=lambda p: [p + ["--expect"]], col="load"),
+    "C00": c(rc=0), "C01": c(after=at((0,), rec1="unknown"), col="load"), "C02": c(at(C, rec1="agent_capture"), col="down"), "C03": c(argv=P("--master-pins"), col="load"),
+    "C04": c(after=at(C, search0="unknown"), col="load"), "C05": c(after=at((1,), rec2="unknown"), col="load"), "C06": c(lambda D: [D[i]["rows"].pop(K) for i in C], col="load"),
+    "C07": c(lambda D: [D[i]["rows"].__setitem__("g1_hidx", dict(ROW)) for i in C], col="load"), "C08": c(after=lambda D: D[0].__setitem__("rows", list(D[0]["rows"].values())), col="load"),
+    "C09": c(after=setd(2, "mode", "off"), col="load"), "C10": c(after=setd(1, "mode_proof", False), col="load"), "C11": c(at((2,), search0="unknown"), col="load"),
+    "C12": c(at(A, w1=["ERR boom"]), col="load"), "C13": c(at(A, e1=False), col="load"), "C14": c(at(C, reader="unknown"), col="changed"),
+    "C15": c(at(C, reader="unknown"), argv=P("--compare-outside-reader"), rc=0), "C16": c(at(C, **{"in": "1" * 64}), rc=0),
+    "C17": c(argv=lambda p: [p[:3] + [p[3] + ".missing"] + E], col="load"), "C18": c(after=setd(2, "n", 5, "counts"), col="load"),
+    "C19": c(after=setd(2, "rows_sha256", "0" * 64), col="load"),
+    "N01": c(rc=0), "N02": c(at(C, **{"in": "2" * 64}), rc=0), "N04": c(at(C, O, reader="owner_note"), argv=P("--compare-outside-reader"), rc=0),
+    "N05": c(lambda D: [D[i]["rows"].__setitem__(K, dict(reversed(D[i]["rows"][K].items()))) for i in C], rc=0), "N06": c(at(A, w1=["origin: owner_note\r"]), rc=0),
+    "N07": c(at(A, rec1="agent_capture"), rc=0), "N08": c(at(C, label1="origin: unknown, unverified"), argv=X("changed=1,down=0,families=86"), rc=0),
+    "N09": c(at(C, rec0="unknown"), argv=X("changed=1,down=1,families=86"), rc=0), "N11": c(rev, rc=0),
+    "N12": c(at(C, rec1="owner_import"), argv=X("changed=1,down=0,families=86"), rc=0), "N13": c(after=seq(setd(2, "python", "3.13"), setd(3, "sympy_version", None)), rc=0)}
+WRONG = {"T1": ('t["changed"] += 1', "pass", "F01"), "T2": ('if (rh, ch) != (meta.get("rows_sha256"), meta.get("counts_sha256")):', "if False:", "C19"),
+         "T3": ('rh, ch = sha(J(rows)), sha(J(d.get("counts")))', 'rh, ch = meta.get("rows_sha256"), meta.get("counts_sha256")', "C19"),
+         "T4": ("for n in sorted(bs):", 'for n in sorted(x for x in bs if not x.startswith("outside_")):', "F16"), "T5": ('LAB = ("label0", "label1", "label2")', "LAB = ()", "F05"),
+         "T6": ("    if bad:", "    if False:", "F14"), "T7": ("if D[0] != D[1] or D[2] != D[3]:", "if False:", "F17"), "T8": ("bad_exp = [k for k in exp if exp[k] != t[k]]", "bad_exp = []", "F24")}
+GUARD = {"G1": (" or v.startswith(t.rstrip(os.sep) + os.sep)", "", ("TMPDIR-ancestor",)), "G2": ("norm(os.path.realpath(p))", "norm(p)", ("K2",)),
+         "G3": ('("TMPDIR", "TEMP", "TMP")', '("TMPDIR",)', ("K3a", "K3b")), "G4": ('env["BRAIN_VAULT_DIR"] = os.path.join(str(ROOT), ".note-origin-0b-novault-" + os.urandom(8).hex())', "pass", ("K4-clean",)),
+         "G5": ("(both(bv) if bv.strip() else [])", "(both(bv) if bv.strip() and os.path.exists(bv) else [])", ("V4-BV0",)),
+         "G6": (" + both(active_vault(env))", "", ("V4-PTR", "V4-PTRLINK"))}
+CLEARED = ("TMPDIR", "TEMP", "TMP", "BRAIN_VAULT_DIR", "XDG_STATE_HOME", "BRAIN_SECURITY_STATE_DIR")
+def setUpModule():
+    global TMP
+    FT.guard(); TMP = tempfile.mkdtemp(prefix="note-origin-0b-tests-")
+def tearDownModule(): shutil.rmtree(TMP, ignore_errors=True); assert not any(FT.ROOT.glob(".note-origin-0b-novault-*")), "novault path created in <repo>"
+def files(cid):
+    s = CASES[cid]; D = make(s["edit"], s["after"]); p = [os.path.join(TMP, f"{cid}.{i}.json") for i in A]
+    for d, f in zip(D, p): Path(f).write_text(json.dumps(d), encoding="utf-8")
+    return s, s["argv"](p)
+def run(argv):
+    with contextlib.redirect_stdout(io.StringIO()) as o: rc = FT.main(argv)[0]
+    return rc, o.getvalue()
+def guard_env(mod, env):
+    keep = {k: v for k, v in os.environ.items() if k not in CLEARED}
+    with mock.patch.dict(os.environ, {**keep, **env}, clear=True):
+        tempfile.tempdir = None
+        try: mod.guard()
+        except mod.Fail: return None
+        finally: tempfile.tempdir = None
+        return subprocess.run([sys.executable, "-c", "import os; print(os.environ.get('BRAIN_VAULT_DIR'))"], capture_output=True, text=True).stdout.strip()
+def guard_cases():
+    d = tempfile.mkdtemp(dir=TMP); V, S, L = (os.path.join(d, x) for x in ("vault", "safe", "link")); I = os.path.join(V, "in")
+    for x in (I, S): os.makedirs(x)
+    os.symlink(I, L, target_is_directory=True); base = {"TMPDIR": S, "TEMP": S, "TMP": S, "BRAIN_VAULT_DIR": V}
+    cs = {f"{k}-{r}": {**base, k: x} for k in ("TMPDIR", "TEMP", "TMP") for r, x in (("equal", V), ("inside", I), ("ancestor", d))}
+    cs.update({"K2": {**base, "TMPDIR": L}, "K3a": {"TMPDIR": S, "TEMP": I, "BRAIN_VAULT_DIR": V}, "K3b": {"TMPDIR": S, "TMP": I, "BRAIN_VAULT_DIR": V}, "K4-clean": base})
+    P_, PV = os.path.join(d, "ptr-vault"), os.path.join(d, "state", "SecondBrain", "security")
+    os.makedirs(os.path.join(P_, "in")); os.makedirs(PV); Path(PV, "vault-path.txt").write_text(P_ + "\n", encoding="utf-8")
+    PL = os.path.join(d, "ptr-link"); os.symlink(os.path.join(P_, "in"), PL, target_is_directory=True)
+    unset = {"TMPDIR": S, "TEMP": S, "TMP": S}
+    ST = os.path.join(d, "safe-tmp"); os.makedirs(ST)
+    with mock.patch.dict(os.environ, {}, clear=False):
+        for k in ("TMPDIR", "TEMP", "TMP"): os.environ.pop(k, None)
+        tempfile.tempdir = None; GT = tempfile.gettempdir(); tempfile.tempdir = None
+    cs.update({"V4-PTR": {"TMPDIR": os.path.join(P_, "in"), "XDG_STATE_HOME": os.path.join(d, "state")},
+               "V4-PTRLINK": {"TMPDIR": PL, "XDG_STATE_HOME": os.path.join(d, "state")},
+               "V4-PTR-CLEAN": {**unset, "XDG_STATE_HOME": os.path.join(d, "state")},
+               "V4-BV0": {"TMPDIR": ST, "TEMP": ST, "TMP": ST, "BRAIN_VAULT_DIR": os.path.join(ST, "absent-vault")},
+               "V4-M08": {"BRAIN_VAULT_DIR": GT}})
+    right = lambda name, r: (r is None) if name not in ("K4-clean", "V4-PTR-CLEAN") else (r not in (None, "None", V, P_) and not os.path.exists(r))
+    return cs, right
+class NoteOrigin0bTableTests(unittest.TestCase):
+    def case(self, cid):
+        N["cases"] += 1; s, argvs = files(cid)
+        for argv in argvs:
+            rc, out = run(argv)
+            with self.subTest(cid, argv=argv[4:]):
+                self.assertEqual(rc, s["rc"])
+                if s["col"] == "load": self.assertNotIn("RESULT", out)
+                elif s["col"]: self.assertRegex(out, rf"\b{s['col']}=[1-9]")
+    def test_1_pins_self_pin_layout(self):
+        self.assertEqual(FT.PINS, ("da0f550d43aca44f024b119037e213a8aaa2e74aeaacc99322cc09209eb85d84", "2d18d677cfb32c340e4ef31be6bb0a7ee02856b5d388c98601653e5e4eb5588c"))
+        self.assertEqual(sha(TABLE.read_bytes().replace(b"\r\n", b"\n")), TABLE_SHA256)
+        blanked = re.sub(rb'SELF_SHA256 = "[0-9a-f]{64}"', b'SELF_SHA256 = ""', Path(__file__).read_bytes(), count=1)
+        self.assertEqual(sha(blanked.replace(b"\r\n", b"\n")), SELF_SHA256)
+        D = make(); self.assertEqual(set(D[0]), TOP); self.assertEqual(set(D[0]["meta"]), META); self.assertEqual(len(ROW), 19)
+    def test_2_families_F01_F26(self):
+        for i in range(1, 27): self.case(f"F{i:02d}")
+    def test_3_C19_wrong_meta_hash(self): self.case("C19")
+    def test_4_C14_C15_reader_flag(self):
+        for cid in ("C14", "C15"): self.case(cid)
+    def test_5_must_not_fire(self):
+        for cid in ("N01", "N02", "N04", "N05", "N06", "N07", "N08", "N09", "N11", "N12", "N13"): self.case(cid)
+    def test_6_integrity_C00_C18(self):
+        for i in range(19): self.case(f"C{i:02d}")
+        for cid in [k for k in CASES if k.startswith("V4-") and k != "V4-M08"]: self.case(cid)
+    def test_7_wrong_tables_both_modes(self):
+        for tid, (a, b, cid) in WRONG.items():
+            self.assertEqual(SRC.count(a), 1, tid); s, argvs = files(cid); self.assertEqual(run(argvs[0])[0], 1, cid)
+            for mode in PRE:
+                r = subprocess.run([sys.executable, "-c", PRE[mode] + RUN, *argvs[0]], input=SRC.replace(a, b), text=True, capture_output=True)
+                N["wrong"] += 1; N["wrong_survived"] += r.returncode != 0
+                self.assertEqual(r.returncode, 0, f"{tid} {mode} survived on {cid}: {r.stdout[-300:]} {r.stderr[-300:]}")
+    def test_8_guard_cases(self):
+        cs, right = guard_cases()
+        for name, env in cs.items():
+            N["cases"] += 1
+            with self.subTest(name): self.assertTrue(right(name, guard_env(FT, env)), name)
+    def test_9_guard_mutants_G1_G4(self):
+        cs, right = guard_cases()
+        for gid, (a, b, kills) in GUARD.items():
+            self.assertEqual(SRC.count(a), 1, gid); m = module(SRC.replace(a, b)); N["guard"] += 1
+            survived = any(right(k, guard_env(m, cs[k])) for k in kills); N["guard_survived"] += survived
+            self.assertFalse(survived, gid)
+if __name__ == "__main__":
+    result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
+    print("GENERATED_CASES", N["cases"]); print("WRONG_TABLE_RUNS", N["wrong"], "SURVIVED", N["wrong_survived"]); print("GUARD_MUTANT_RUNS", N["guard"], "SURVIVED", N["guard_survived"])
+    ok = result.wasSuccessful() and result.testsRun == 9 and not (result.skipped or result.expectedFailures or result.unexpectedSuccesses)
+    sys.exit(0 if ok and N == {"cases": 77, "wrong": 16, "wrong_survived": 0, "guard": 6, "guard_survived": 0} else 1)

@@ -2600,6 +2600,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "smoke_vault_guard",
             "note_origin_harness_tests",
             "ledger_integrity_tests",
+            "note_origin_0b_tests",
         }
         self.assertEqual(suite_ids, expected_suites)
         for _sid, _desc, cmd_args in test_all.SUITES:
