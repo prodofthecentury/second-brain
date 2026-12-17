@@ -1,35 +1,31 @@
-# Known dead ends (distilled from the ledger; read before starting)
+# Known dead ends
 
-Each entry is a closed door. Reopen it only if the "unless" condition is met, and say so in your hypothesis card.
-
-| id | Dead end | Evidence | Unless |
-|---|---|---|---|
-| DE-01 | **Keyword blocklists / word templates** to stop wrong tool answers ("half", "eats", "boxes of N") | L-0001: 14/26 rewordings still wrong and verified | Never |
-| DE-02 | **Substring / intent-word routing** to tools (an intent word plus a digit fires the calculator) | L-0002: 29/30 ordinary prose questions hijacked | Never; use whole-parse routing (PP-02) |
-| DE-03 | **Word overlap as evidence** (shared words, any number token) for memory "verified" or for the scorer | L-0003: 7/7 wrong answers verified | Never as verification |
-| DE-04 | **Narrow edge-case patches without family tests** | L-0006: 4 rounds on PR #9, each one reopened a neighbouring hijack class | Only with a generated family test + must-not-fire neighbours |
-| DE-05 | **Same-OS-user isolation** (chmod, hash-after-the-fact) for the harness | L-0012: 5 exit-0 bypasses incl. git replace, .pth, /tmp cache | Only with a separate user/container and a pre-made pinned clone |
-| DE-06 | **Test-passing code = verified** | L-0009: wrong is_prime with a weak assert came back verified, confidence 1.0 | Never (R1) |
-| DE-07 | **The 3B model as a judge** (contradiction/NLI, self-critique without an outside signal) | L-0020: hermes3 9/20, 9/11 false contradictions | Never as judge; it can propose, rank and format |
-| DE-08 | **Cosine similarity to dedupe or drop facts** | L-0021: contradictions score MORE similar than paraphrases | Never for dedupe; fine for finding candidates |
-| DE-09 | **Lexical checks on paraphrased claims** | L-0014: unsafe and brittle at the same time | Only with a checker that rejects every perturbation class |
-| DE-10 | **Agent-written, agent-visible held-out sets** | L-0010; L-0022 (sufficiency tuned on dev) | Never for gates; owner-sealed only. 2 Dec 2026: owner delegated these to bots (L-0029); holdout results now labelled bot-controlled holdout |
-| DE-11 | **Projections as progress** (hand-written IR, "should reach 156") | L-0019 | Never; count real parse runs |
-| DE-12 | **Growing one giant spec per round** | L-0017: distiller spec 48 KB -> 246 KB, 6 rejects | Only as one-page cards and split PRs |
-| DE-13 | **Many parallel builders** | L-0023: 22 review rounds, 0 merges, credits burned | After 3 gated merges with the one-worker loop, and with the owner's OK |
-| DE-14 | **Bars that are reported but not enforced** | L-0016: BAR_MET false but the tests exit OK | Never; a failed bar must fail the run |
-| DE-15 | **A public, unprotected git queue that a laptop agent pulls and executes** (no owner-approved items, allowlist or HALT file) | L-0026; L-0027: a command channel anyone landing on master can drive | Only with signed/owner-approved items, a fixed allowlist, a HALT check, a private bus and no laptop pushes to master. 2 Dec 2026: owner delegated these to bots (L-0029); holdout results now labelled bot-controlled holdout |
-| DE-16 | **Cross-encoder rerank concurrent with hermes3:3b generation on the laptop** | PR #14 laptop measurements at git sha d3fec62 (d3fec62b0f76869bec094c0c26e95c848b2643ac), n=30, raw trial arrays not saved. While generating, ONNX cross-encoder 12-doc p95 was 785.585 ms (run 1) and 469.462 ms (run 2), both over the 400 ms budget. Idle p95 was 228.926 ms and 204.841 ms. Claim status UNVERIFIED (author) / REPRODUCED (Overseer recomputed what the committed files allowed; the laptop was not re-run; these p95 figures come from stats_summary). Source: Overseer review of PR #14, Step 6 ≤400 ms paragraph | Only if a later measurement on the owner's laptop, 3 runs, n ≥ 20 trials per metric, raw arrays saved, run-to-run drift ≤ 20%, shows concurrent 12-doc p95 ≤ 400 ms. Until then, rerank stays strictly before generation (PLAN.md Step 6) |
-| DE-17 | **Opening a queue task that would run against the default (live) vault** (e.g. `evaluate_retrieval.py` with no args, so `BRAIN_DIR` resolves via vault-path.txt) | L-0031: FAILED at f2019827 (Q-003 was OPEN); L-0032: WORKED at 9714560b after Q-003 was marked BLOCKED, with no allowlist widening | Only after a reviewed, merged allowlist change gives the task a vault-copy `BRAIN_DIR`; keep the item BLOCKED until then |
-| DE-18 | **A live-vault guard that compares unresolved paths** (`path_key` / normpath + casefold, no symlink or junction resolution) against a resolved `--vault-copy` | L-0034: FAILED at 1f10220f (code unchanged from 66cada27). A live vault behind a symlinked or junctioned ancestor was not refused when it carried a marker. | Only when both sides are resolved through symlinks and junctions before comparing, and a symlinked-ancestor test exists |
-| DE-19 | **Moving `PINNED_HARNESS_SHA` to a harness sha whose `reason_bench._sealed_clone` reads the base through `origin/<base>`** (the pin move to 4cee1449, tag harness-pin-4cee1449) | L-0048: FAILED / UNVERIFIED. The pinned fingerprint job failed in run 46863766394 attempt 2 (API-verified); the pin change, the cause and the revert to ea4f2628 at 00:15 NZDT on 3 Dec 2026 are reported by gork. The fix is PR #26 at 08badffc (fix commit 665229f), WORKED in L-0051 and merged into reason-core as 22b5fac | Only with a pin that contains the base-sha resolve fix (665229f, ancestor of 22b5fac), and CI green on reason-core under that pin (see L-0049, INCONCLUSIVE: CI green, pin value not API-verified) |
-| DE-20 | **A smoke/speed vault guard that tries to satisfy both DE-18 (realpath both sides) and zero filesystem touches of the live vault in one card**, then edits the fixed gate after code starts (PRs #66/#67) | L-0072, L-0073: FAILED after 2 fix rounds. Round 1 STOP: realpath of the vault root and parent listing (non-zero lstats vs master), swap races still wrote the vault, meta_path bypass, TMPDIR=vault-parent accepted, mutants survived. Round 2: card gate narrowed to a lexical check after code started. Zero-touch strace matched a decoy directory name and is skipped in CI. | Only with a new card committed before code that picks one gate up front: either DE-18 realpath (and says zero-touch is not a gate), or zero-touch with a CI strace proof covering the vault realpath, its parent and the platform defaults. Also: threat model, known-limits card for race and meta_path, ≤300 lines, 0 surviving mutants by a command the Overseer can re-run, no force-push |
-
-## Card and record-command defects (from the FAILED rows; a card is never amended, so each one cost a new card and PR)
+Closed doors. Reopen one only when its unless holds, and say so on the card. Check: `93 entries, 0 problems` (L-0001–L-0093).
 
 | id | Dead end | Evidence | Unless |
 |---|---|---|---|
-| DE-21 | **Pinning a gate's expected exit to a non-zero rc, or to an rc derived from code instead of observed** | L-0079: #115 FAILED, the card pins Line B to 'Expect rc 1' against the Overseer's ruling that each step exits 0 only on the exact result. L-0077 (round 1 at 077fd74d): the expected rc was inferred from test_all.py, and the observed Run A exited 0 | Never. Record a wrapper that exits 0 only on the exact expected result, and label observed counts and rc as OBSERVED (L-0077 round 2, L-0086) |
-| DE-22 | **Host-specific PATH strings or placeholders in a recorded command** | L-0079: #115 FAILED, three card lines hard-code the author's PATH; its evidence pr109-e42ae42-review.md records #109 FAILED (round 2) for the placeholder `PATH=<venv-bin-only>`, which bash cannot run | Never. Build PATH inside the command from paths it creates, and run the exact string in a fresh shell before recording it |
-| DE-23 | **Recording a test or mutant command that was never run against the code it names** | L-0081 (#114: gate command needs pytest, which the pinned env lacks); L-0082 (#116: mutant command runs 0 tests, rc 5); L-0083 (#120: M17/M18 target lines that do not exist); L-0080 (#122: new tests wired into neither test_all nor CI) | Only after the command has been run at the card's sha in the pinned env, its test count is asserted, and the card says where it runs in CI |
-| DE-24 | **Calling a finding closed, a rule proven or a ruling verbatim without a test or a written source** | L-0083 (#120: finding 3 declared closed with no test; a line-54 'interim ruling, verbatim' that no Overseer file contains); L-0080 (#122: line-54 rule called proven though no run path calls the guard); L-0081 (#114: marker (a) called forge-proof while an empty marker file passes) | Only with a named test that fails first, or a cited ruling file with its sha256 |
+| DE-01 | Keyword blocklists | L-0001: 14/26 still wrong | Never |
+| DE-02 | Intent-word routing | L-0002: 29/30 hijacked | Never. See PP-02 |
+| DE-03 | Word overlap called verified | L-0003: 7/7 wrong | Never |
+| DE-04 | A patch with no family test | L-0006: 4 rounds | Only with a family test and neighbours that must not fire |
+| DE-05 | Same-user isolation | L-0012: 5 exit-0 bypasses | Only a separate user or container, and a pinned clone |
+| DE-06 | A passing test called verified | L-0009 | Never (R1) |
+| DE-07 | The 3B model as a judge | L-0020: 9/20, and 9/11 false | Never as judge |
+| DE-08 | Cosine dedupe | L-0021 | Never for dedupe |
+| DE-09 | A lexical check of a paraphrase | L-0014 | Only if every perturbation class is rejected |
+| DE-10 | An agent-visible held-out set | L-0010; L-0022; L-0029 | Never for a gate. Label it bot-controlled |
+| DE-11 | A forecast counted as progress | L-0019 | Never. Count real parses |
+| DE-12 | One growing spec | L-0017: 48 KB to 246 KB, 6 rejects | One-page cards only |
+| DE-13 | Many builders at once | L-0023 (UNVERIFIED): 7, 9 and 6 reviews; 0 of #8, #9, #10 merged | After 3 one-worker merges, with the owner's OK |
+| DE-14 | A bar the run does not enforce | L-0016 | A missed bar must fail the run |
+| DE-15 | A public queue the laptop runs | L-0026; L-0027; L-0029 | Allowlist, HALT, no secrets, no laptop push to master |
+| DE-16 | Rerank while the 3B generates | L-0028; L-0037 (UNVERIFIED): p95 785.585 and 469.462 ms, both over 400 | A later laptop run: 3 runs, n≥20, arrays saved, drift ≤20%, p95 ≤400 ms |
+| DE-17 | A task whose default path is the live vault | L-0031; L-0032 | A merged allowlist must set a vault copy |
+| DE-18 | An unresolved live path vs a resolved copy | L-0034 | Resolve both sides, and test a symlinked ancestor |
+| DE-19 | A pin that reads `origin/<base>` | L-0048; L-0051 at 665229f; L-0049 unverified | The pin contains 665229f and CI is green |
+| DE-20 | Realpath and zero-touch demanded in one card | L-0072; L-0073 | A new card, one gate, ≤300 lines, 0 surviving mutants |
+| DE-21 | An expected rc copied from the code | L-0077; L-0079; L-0086 | Never. The wrapper exits 0 only on the exact result |
+| DE-22 | A host PATH in the recorded command | L-0079 | Never. Build PATH inside the command |
+| DE-23 | A command never run on that code | L-0080; L-0081; L-0082; L-0083 | Run it at the card sha, in the pinned env, and name its CI path |
+| DE-24 | "Closed" with no test and no source | L-0080; L-0081; L-0083 | A test that fails first, or the ruling file and its sha256 |
+| DE-25 | A smoke-vault guard that still writes, or passes 300 lines | L-0091 (UNVERIFIED); L-0092; L-0093 | Only the later cards in L-0093: realpath, zero-touch is not a gate, no shell exemption, ≤300 lines |
