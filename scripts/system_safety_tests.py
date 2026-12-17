@@ -2572,6 +2572,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "v100_final_completion_tests",
             "creative_media_tests",
             "stage4_executable_skills_tests",
+            "skill_self_improvement_tests",
             "mobile_vault_client_tests",
             "bugfix_1a_regression_tests",
             "honesty_regression_tests",
