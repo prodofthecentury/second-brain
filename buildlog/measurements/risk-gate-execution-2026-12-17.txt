@@ -1,0 +1,21 @@
+# UNVERIFIED author measurement for H-20261217-risk-gate-execution
+# No vault paths, secrets, or owner data.
+# This note was written after the run below. The run sha is the code commit, not this note's commit.
+command: python3 buildlog/tools/risk_gate_execution_tests.py
+dataset_hash: NONE (generated tokens only)
+machine: box (cloud agent VM)
+sha: b126e24cc9c7e676ae95f59e60e63c05b5c067c4
+family_size: 208
+outcome_tally: EXECUTE 12, REFUSE 88, WAIT 96, HALT 8, OUT_OF_SCOPE 4
+sympy_modes: available and blocked, outcome lists equal
+test_both_sympy_modes_match (__main__.RiskGateExecutionFamily.test_both_sympy_modes_match) ... ok
+test_family_matches_the_fixed_gates (__main__.RiskGateExecutionFamily.test_family_matches_the_fixed_gates) ... ok
+test_malformed_flags_refuse (__main__.RiskGateExecutionFamily.test_malformed_flags_refuse) ... ok
+test_module_names_no_repo_items_and_no_sympy (__main__.RiskGateExecutionFamily.test_module_names_no_repo_items_and_no_sympy) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.003s
+
+OK
+family_size=208
+exit=0
