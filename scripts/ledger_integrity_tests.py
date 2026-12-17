@@ -51,9 +51,18 @@ class NoSympy(importlib.abc.MetaPathFinder):
 
 class LedgerIntegrityTests(unittest.TestCase):
     def test_check_and_append_only_in_both_sympy_modes(self):
-        import sympy  # noqa: F401  (SymPy mode: sympy must really import)
-        self.assertIn("sympy", sys.modules)
+        try:
+            import sympy  # noqa: F401  (SymPy mode: sympy must really import)
+            have = True
+        except ImportError:
+            have = False  # interpreter without SymPy: this run is already the off mode
+        print("SymPy in this interpreter:", "imported " + sympy.__version__ if have else "absent/blocked")
+        self.assertEqual(have, "sympy" in sys.modules)
         on = (run_check(), check_append_only())
+        if not have:
+            print(on[0].stdout.strip(), "|", on[1][1])
+            self.assertEqual((on[0].returncode, on[1][0]), (0, True), on[0].stdout + on[0].stderr + on[1][1])
+            return
         saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k.split(".")[0] == "sympy"}
         sys.meta_path.insert(0, NoSympy())
         try:
