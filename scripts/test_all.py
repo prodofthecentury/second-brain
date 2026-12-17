@@ -293,6 +293,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "A1a-1 name-based import ban and wheel/desktop exclusion for the smoke vault guard (scripts/smoke_vault_guard_tests.py)",
         ("-m", "scripts.smoke_vault_guard_tests"),
     ),
+    (
+        "ledger_integrity_tests",
+        "Ledger integrity: buildlog check, LEDGER.md render match, append-only vs base, 18 mutants (scripts/ledger_integrity_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "ledger_integrity_tests.py")),
+    ),
 )
 
 
