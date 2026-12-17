@@ -10,6 +10,12 @@ import ledger_integrity_tests as L  # noqa: E402
 E, M = "buildlog/ledger/entries.jsonl", "buildlog/LEDGER.md"
 
 
+def rmtree(p):  # git marks .git objects read-only; Windows cannot delete those (WinError 5)
+    def fix(fn, path, _exc):
+        for q in (os.path.dirname(path), path):
+            os.chmod(q, 0o700)
+        fn(path)
+    shutil.rmtree(p, **({"onexc": fix} if sys.version_info >= (3, 12) else {"onerror": fix}))
 def g(repo, *args):
     env = dict(os.environ, GIT_NO_REPLACE_OBJECTS="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
@@ -109,7 +115,7 @@ def case(origin, tmp, name, fn, env):
     g(tmp, "clone", "-q", str(origin), str(w))
     fn(w)
     got = outcome(w, env)
-    shutil.rmtree(w)
+    rmtree(w)
     return got
 def family(origin, tmp, seed=20261217, n=12):
     rng, bad = random.Random(seed), 0
@@ -156,7 +162,7 @@ def main():
                 print(f"{it[0]} {it[1]}: {'pass' if got else 'fail'} -> {'OK' if got == want else 'BAD'}")
         fam_n, fam_bad = family(origin, tmp)
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        rmtree(tmp)
     muts, neigh = [r for r in res if r[0] == "mutant"], [r for r in res if r[0] == "neighbour"]
     surv, fired = sum(not r[2] for r in muts), sum(not r[2] for r in neigh)
     print(f"clean baseline: {'pass' if base_ok else 'FAIL'}")
