@@ -298,6 +298,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin measurement harness freeze: file pins, corpus dump & outside-shape hashes (scripts/note_origin_harness_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "note_origin_harness_tests.py")),
     ),
+    (
+        "ledger_integrity_tests",
+        "Ledger integrity: buildlog check, LEDGER.md render match, append-only vs base, 18 mutants (scripts/ledger_integrity_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "ledger_integrity_tests.py")),
+    ),
 )
 
 
