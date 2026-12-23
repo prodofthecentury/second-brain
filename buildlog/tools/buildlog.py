@@ -91,6 +91,13 @@ def check(entries=None):
             print(f"{e.get('id', '?')}: {err}")
             bad += 1
         prev = e.get("hash", "")
+    try:
+        same = OUT.read_bytes() == render_bytes(entries)
+    except OSError:
+        same = False
+    if not same:
+        print("LEDGER.md: missing or differs from the render of ledger/entries.jsonl")
+        bad += 1
     print(f"{len(entries)} entries, {bad} problems")
     return bad == 0
 
@@ -122,8 +129,7 @@ def fmt(v):
     return str(v)
 
 
-def render():
-    entries = load()
+def render_bytes(entries):
     lines = ["# Ledger (generated from ledger/entries.jsonl; do not edit by hand)", "",
              "| id | date | area | verdict | hypothesis |", "|---|---|---|---|---|"]
     for e in entries:
@@ -140,7 +146,12 @@ def render():
                   f"- Evidence: {fmt(e['evidence'])}"]
         if e.get("supersedes"):
             lines.append(f"- Supersedes: {e['supersedes']}")
-    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def render():
+    entries = load()
+    OUT.write_bytes(render_bytes(entries))
     print(f"wrote {OUT.name} ({len(entries)} entries)")
 
 
