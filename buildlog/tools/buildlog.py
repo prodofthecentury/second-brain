@@ -16,6 +16,9 @@ import hashlib, json, sys, pathlib, datetime
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "ledger" / "entries.jsonl"
 OUT = ROOT / "LEDGER.md"
+PACKS = ROOT.parent / "knowledge-packs"
+PACK_SUFFIXES = (".md", ".json")
+PACK_LABEL = "[PACK REFERENCE \u2014 NOT A LEDGER VERDICT]"
 
 VERDICTS = {"WORKED", "FAILED", "INCONCLUSIVE"}
 CLAIM = {"REPRODUCED", "UNVERIFIED"}
@@ -164,6 +167,42 @@ def search(words):
             print(f"    do not retry unless: {e['do_not_retry_unless']}")
 
 
+def _pack_claim_status(text):
+    """Return the YAML-frontmatter claim_status value, or '' when absent. No deps."""
+    if not text.startswith("---"):
+        return ""
+    end = text.find("\n---", 3)
+    if end < 0:
+        return ""
+    for line in text[3:end].splitlines():
+        s = line.strip()
+        if s.lower().startswith("claim_status:"):
+            return s.split(":", 1)[1].strip().strip('"').strip("'")
+    return ""
+
+
+def search_packs(words):
+    """Opt-in: scan committed knowledge-packs chunks. Hits are reference material,
+    never ledger verdicts: every printed line carries PACK_LABEL and the raw
+    claim_status (when the chunk declares one) so nothing can be mistaken for
+    a WORKED/FAILED/INCONCLUSIVE verdict."""
+    words_l = [w.lower() for w in words]
+    if not PACKS.is_dir():
+        return
+    for path in sorted(PACKS.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in PACK_SUFFIXES:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if all(w in text.lower() for w in words_l):
+            rel = path.relative_to(ROOT.parent).as_posix()
+            status = _pack_claim_status(text)
+            tag = PACK_LABEL + (f" claim_status={status}" if status else "")
+            print(f"{rel}  {tag}")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] == "check":
@@ -173,7 +212,14 @@ if __name__ == "__main__":
     elif a[0] == "render":
         render()
     elif a[0] == "search" and len(a) > 1:
-        search(a[1:])
+        packs = "--packs" in a[1:]
+        words = [w for w in a[1:] if w != "--packs"]
+        if not words:
+            print(__doc__)
+            sys.exit(2)
+        search(words)
+        if packs:
+            search_packs(words)
     else:
         print(__doc__)
         sys.exit(2)
