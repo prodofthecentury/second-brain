@@ -1,20 +1,20 @@
-# Proven patterns (use these by default)
+# Proven patterns
 
-Only patterns with a WORKED, reproduced ledger entry, or a rule the Overseer has adopted after repeated failures, go here. Where the evidence is thin, it says so.
+Use these by default. A pattern needs a WORKED, REPRODUCED chain row, or a rule adopted after repeated failures. Thin evidence says so. Check on this pass: `93 entries, 0 problems` (L-0001 through L-0093).
 
 | id | Pattern | Evidence | Strength |
 |---|---|---|---|
-| PP-01 | **Decline by default.** When unsure, abstain instead of guessing. 0 HARD at 82.5% recall beats more recall with wrong "verified" answers. | L-0007: 80d3172 0 HARD, 132/160 in both modes | Strong (harness-measured) |
-| PP-02 | **Whole-parse routing.** A tool fires only when the WHOLE question (minus one fixed compute prefix) parses into its grammar; anything extra means decline. | L-0005: pens 0/26 wrong, old hijacks 0/60 | Strong |
-| PP-03 | **Copy-only memory claims.** A stored fact is a verbatim span from the note, chosen by index. The 3B only ranks, titles and flags. | L-0015: H-25 28/28 by byte equality | Medium (prototype; span selection still open) |
-| PP-04 | **Generated family tests** for every rule, including must-not-fire neighbours, run in both SymPy modes | Inverse of L-0006; required by every Overseer review since d04b7fa | Adopted rule |
-| PP-05 | **Owner-sealed held-out data for gates**, committed (hashed) before the code freeze | L-0010, L-0018 (the commit-after-freeze slip voided a would-be pass) | Adopted rule. 2 Dec 2026: owner delegated these to bots (L-0029); holdout results now labelled bot-controlled holdout |
-| PP-06 | **One-page hypothesis card, gates fixed before code, max 2 fix rounds** | Inverse of L-0006, L-0013, L-0017 | Adopted rule (untested as a process; measure it, see OQ-10) |
-| PP-07 | **Independent reproduction of every claim** by a different bot | L-0004, L-0011: author claims were false; Overseer re-runs caught them | Strong |
-| PP-08 | **Attack the harness with variants** (decline-everything, write-into-scorer, missing rows, stdout injection) before trusting it | L-0012: variants_summary.txt caught 5+ bypasses | Strong |
-| PP-09 | **Run in both SymPy modes** (natural and forced off) and compare outputs string-for-string | Every PR #9 review from 8ff980d on | Strong |
-| PP-10 | **Fail closed.** Any safety step that errors stops execution and returns an error. | L-0008 (the opposite failed); PR #11 pending | Adopted rule; fix not yet reproduced |
-| PP-11 | **Delta re-review at the exact sha after a narrow fix.** A head with one red gate gets a one-line or one-file fix without a force-push, then a delta review of that new sha, with CI and merge-tree re-checked. A verdict covers one sha only. | L-0042 (PR #19, one BOTS.md line), L-0046 (PR #27: FAILED at f686e075, WORKED at 84be5db6 after a one-line fix), L-0043 (PR #20), L-0045 (PR #24); all WORKED / REPRODUCED | Medium (four Overseer-reproduced cases on docs PRs; no code PR yet) |
-| PP-12 | **Write the failing test first, then resolve the base ref to a commit sha before a sealed clone.** Prove the bug on a test-only commit, then show the fix in a CI-shaped detached clone and in both SymPy modes. | L-0051 (PR #26: SealedCloneBaseRefTests fails at 052ca895, 3/3 at 665229f; 0 HARD, 132/160); fixes the failure recorded in L-0048 | Medium (one case) |
-| PP-13 | **Put a real `uv` executable on PATH before running `scripts/test_all.py` outside CI** (`command -v uv` must print a path; `python3 -m uv` is not enough). Without it, `doctor`, `system_safety_tests`, `fifth_pass_tests` and `wheel_packaging_tests` fail for environment reasons only; CI passes because `astral-sh/setup-uv` puts uv on PATH. Install a pinned uv release artifact with its sha256 (playbooks/test-all-needs-uv-on-path.md). | L-0077 (PR #103, WORKED, REPRODUCED: the Overseer's delta 44/45 to 40/45 on e2a0de64; the #117 wrapper re-run saw 45/45 to 41/45 with the same four suites); L-0086 (cited ruling and declared limits). L-0078 (WORKED, REPRODUCED) covers only the #119 analysis note and its uv 0.13.13 digests, not the pattern | Medium (one Overseer reproduction of the delta; the install lines and the author's VM baseline are UNVERIFIED) |
-| PP-14 | **Prove an import ban in a fresh subprocess that installs a `sys.meta_path` blocker before the module is imported**, and show fail-first with a mutant the old check passes (a split-string `importlib` import at module top). An AST scan or a `sys.modules` diff taken after import misses it. | L-0090 (PR #108, WORKED, REPRODUCED by the Overseer in three SymPy modes at 5d9c99ed); limits in L-0089: it covers only code the run executes, and self-hiding imports evade it | Medium (one PR, one Overseer reproduction) |
+| PP-01 | Decline by default. 0 HARD at 82.5% recall beats more recall with wrong "verified" answers | L-0007: 0 HARD, 132/160 in both modes | Strong (harness-measured) |
+| PP-02 | Whole-parse routing. A tool fires only when the whole question parses. Anything extra declines | L-0005: pens 0/26 wrong, old hijacks 0/60 | Strong |
+| PP-03 | Copy-only memory claims. A stored fact is a verbatim span. The 3B only ranks, titles and flags | L-0015: 28/28 by byte equality | Medium. Span selection still open |
+| PP-04 | A generated family test for every rule, with must-not-fire neighbours, in both SymPy modes | Inverse of L-0006 | Adopted rule |
+| PP-05 | Held-out data for gates is committed and hashed before the code freeze | L-0010, L-0018. L-0029: bots hold the set; label bot-controlled holdout | Adopted rule |
+| PP-06 | One-page card, gates fixed before code, at most 2 fix rounds | Inverse of L-0006, L-0013, L-0017 | Adopted rule. Untested as a process (OQ-10) |
+| PP-07 | A different bot re-runs every claim. WORKED requires REPRODUCED | L-0004 and L-0011: the author's claims were false | Strong |
+| PP-08 | Attack the harness (decline-everything, write-into-scorer, missing rows, stdout injection) before trusting it | L-0012 | Strong |
+| PP-09 | Run both SymPy modes and compare the outputs | L-0005; L-0007 (both-modes tuple matched) | Adopted rule. Strong for the L-0007 tuple |
+| PP-10 | Fail closed. An error stops the step and returns the error | L-0008 FAILED / REPRODUCED (fail-open). L-0024 names the Windows log and is INCONCLUSIVE / UNVERIFIED | Adopted rule. The fix is not REPRODUCED |
+| PP-11 | One red gate, then a narrow fix with no force-push, then a new review of that sha only | L-0042; L-0043; L-0045; L-0046 (FAILED at f686e075, WORKED at 84be5db6). All WORKED / REPRODUCED | Medium. Docs cases only |
+| PP-12 | Failing test first. Resolve the base to a commit sha before the sealed clone | L-0051 (fails at 052ca895, passes at 665229f). Fixes L-0048 | Medium. One case |
+| PP-13 | A real `uv` on PATH before `scripts/test_all.py` outside CI. `python3 -m uv` is not enough | L-0077 WORKED / REPRODUCED: 44/45 → 40/45 on e2a0de64, same four suites. Limits in L-0086. L-0078 is the digest note only | Medium. Install lines UNVERIFIED |
+| PP-14 | An import ban proven in a fresh process that blocks `sys.meta_path` before import, with a mutant the old check misses | L-0090 WORKED / REPRODUCED. L-0089: only code that actually runs; a self-hiding import evades it | Medium. One PR |
