@@ -2601,6 +2601,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "note_origin_harness_tests",
             "ledger_integrity_tests",
             "note_origin_0b_tests",
+            "surface_dates_family",
         }
         self.assertEqual(suite_ids, expected_suites)
         for _sid, _desc, cmd_args in test_all.SUITES:

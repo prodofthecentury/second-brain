@@ -1,0 +1,17 @@
+command: python3 scripts/surface_dates_family.py
+sha: cd8612b1e276703933edbcb5872c6db1fed2204d
+seed: 20261216
+family_sha256: 1d38fd557c21940911ee838ab5c539f8c7bfb0f7105c43cb46da6878b8d48403
+scanner_sha256: 48779de6b7910b9d6283f7ab8ea94c574898bf95a7b05d92e8defb5739034a8e
+machine: box
+runs: 2
+identical: yes
+stdout:
+OBSERVED shown 5
+OBSERVED hidden_absent 1
+OBSERVED must_not_fire 4
+OBSERVED refusals 4
+OBSERVED byte_changes 0
+OBSERVED modes identical
+SEED 20261216
+FAMILY_OK
