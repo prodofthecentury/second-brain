@@ -183,9 +183,21 @@ def _normalize_playbook_id(raw_id: str) -> str:
     return cleaned
 
 
+def _actor_is_automated(actor: str) -> bool:
+    """True for exact automation names and for any agent* token, including agent_runtime:planner."""
+    lowered = str(actor or "").strip().lower()
+    if not lowered or lowered in DISALLOWED_AUTOMATED_ACTORS:
+        return True
+    prefix = lowered.split(":", 1)[0].strip()
+    if prefix in DISALLOWED_AUTOMATED_ACTORS:
+        return True
+    tokens = [tok for tok in re.split(r"[^a-z0-9]+", lowered) if tok]
+    return any(tok in DISALLOWED_AUTOMATED_ACTORS or tok.startswith("agent") for tok in tokens)
+
+
 def _validate_human_actor(actor: str) -> str:
     cleaned = _sanitize_line(actor, max_len=120)
-    if not cleaned or cleaned.lower() in DISALLOWED_AUTOMATED_ACTORS:
+    if _actor_is_automated(cleaned):
         raise PlaybookValidationError(
             f"Playbook mutation requires an explicit human owner actor (got {actor!r})."
         )
