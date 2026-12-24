@@ -563,6 +563,11 @@ def retrieve_context(
 ) -> dict[str, object]:
     if retrieval_mode not in RETRIEVAL_MODES:
         raise ValueError(f"retrieval_mode must be one of {RETRIEVAL_MODES}")
+    from scripts.human_first_collaboration import empty_retrieval
+
+    _held_context = empty_retrieval(query, retrieval_mode=retrieval_mode)
+    if _held_context is not None:
+        return _held_context
     t0 = time.perf_counter()
     verified: list[dict[str, object]] = []
     preferences: list[dict[str, object]] = []
@@ -1327,6 +1332,12 @@ def chat_events(
         raise ValueError(f"retrieval_mode must be one of {RETRIEVAL_MODES}")
     if answer_view not in ANSWER_VIEWS:
         raise ValueError(f"answer_view must be one of {ANSWER_VIEWS}")
+    from scripts.human_first_collaboration import hold_chat_events
+
+    _held_events = hold_chat_events(query, retrieval_mode=retrieval_mode)
+    if _held_events is not None:
+        yield from _held_events
+        return
     from scripts.reason_engine import delegation_trace, reason, resolve_profile
 
     resolved_profile = resolve_profile(profile)

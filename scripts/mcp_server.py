@@ -1270,6 +1270,11 @@ async def handle_call_tool(_ctx, params: types.CallToolRequestParams) -> types.C
                 content=[types.TextContent(type="text", text="Invalid search request: 'query' must be a non-empty string.")],
                 isError=True,
             )
+        from scripts.human_first_collaboration import note_hold
+
+        held_notes = note_hold(query)
+        if held_notes is not None:
+            return types.CallToolResult(content=[types.TextContent(type="text", text=held_notes["text"])])
         n       = arguments.get("n_results", 5)
         project = arguments.get("project")
         inc_exp = bool(arguments.get("include_expired", False))
@@ -1386,6 +1391,12 @@ async def handle_call_tool(_ctx, params: types.CallToolRequestParams) -> types.C
                 query = str(arguments.get("query") or "").strip()[:2000]
                 if not query:
                     raise NoteError("'query' must be a non-empty string.")
+                from scripts.human_first_collaboration import note_hold
+
+                held_notes = note_hold(query)
+                if held_notes is not None:
+                    text = held_notes["text"]
+                    return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
                 try:
                     limit = max(1, min(int(arguments.get("limit", 6)), 20))
                 except (TypeError, ValueError):
@@ -1566,6 +1577,11 @@ async def handle_call_tool(_ctx, params: types.CallToolRequestParams) -> types.C
                 content=[types.TextContent(type="text", text="Invalid plan request: 'goal' must be a non-empty string.")],
                 isError=True,
             )
+        from scripts.human_first_collaboration import stopped as _human_first_stopped
+
+        held_goal = _human_first_stopped(goal)
+        if held_goal is not None:
+            return types.CallToolResult(content=[types.TextContent(type="text", text=held_goal["text"])])
         project = str(arguments.get("project") or "").strip() or None
         mode = str(arguments.get("mode") or "deterministic").strip()
         if mode not in {"deterministic", "model_assisted"}:

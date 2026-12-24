@@ -308,6 +308,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin 0b-1b family table: 96 generated cases, 16 wrong-table and 13 vault-guard mutant runs (run directly: scripts/note_origin_0b_tests.py)",
         (str(SCRIPTS_DIR / "note_origin_0b_tests.py"),),
     ),
+    (
+        "human_first_collaboration_tests",
+        "Human-first learning hold: answer and one pointed question before critique; notes and skill steps withheld (scripts/human_first_collaboration_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "human_first_collaboration_tests.py")),
+    ),
 )
 
 
