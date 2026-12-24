@@ -742,10 +742,7 @@ def _documents_from_model_output(output: str, source_filename: str, current_date
 
 
 def _documents_from_json(output: str, source_filename: str, current_date: str) -> list[str]:
-    text = (output or "").strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
+    text = _json_object_text(output or "")
     try:
         payload = json.loads(text)
     except json.JSONDecodeError:
@@ -757,6 +754,8 @@ def _documents_from_json(output: str, source_filename: str, current_date: str) -
             rows = payload.get("memories")
     elif isinstance(payload, list):
         rows = payload
+    if rows is None and isinstance(payload, dict) and _looks_like_single_atom(payload):
+        rows = [payload]
     if not isinstance(rows, list):
         return []
     documents = []
@@ -876,7 +875,13 @@ def _optional_model_support_check(claim: str, evidence: str, model: str | None) 
 
 
 def _json_object_text(text: str) -> str:
-    """Return the first JSON object or array, even when a model wraps it in prose."""
+    """Return the first JSON object or array, even when a model wraps it in prose.
+
+    Brace tracking respects JSON string context: ``{`` and ``}`` inside a quoted
+    value do not change the depth counter, and a backslash escapes the next
+    character inside a string. Without this, a small model that writes a literal
+    brace in an ``evidence``/``claim`` string truncates the extracted slice.
+    """
     stripped = (text or "").strip()
     if stripped.startswith("```"):
         stripped = re.sub(r"^```(?:json|yaml|markdown)?\s*", "", stripped, flags=re.IGNORECASE)
@@ -888,8 +893,22 @@ def _json_object_text(text: str) -> str:
     start = start_obj if start_arr < 0 or (start_obj >= 0 and start_obj < start_arr) else start_arr
     opener, closer = ("{", "}") if stripped[start] == "{" else ("[", "]")
     depth = 0
+    in_string = False
+    escape_next = False
     for index in range(start, len(stripped)):
         char = stripped[index]
+        if escape_next:
+            escape_next = False
+            continue
+        if in_string:
+            if char == "\\":
+                escape_next = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+            continue
         if char == opener:
             depth += 1
         elif char == closer:
@@ -897,6 +916,24 @@ def _json_object_text(text: str) -> str:
             if depth == 0:
                 return stripped[start : index + 1]
     return stripped[start:]
+
+
+def _looks_like_single_atom(payload: dict) -> bool:
+    """True when a dict payload carries the atom row shape directly.
+
+    Small local models under schema pressure sometimes answer with one atom
+    object at the top level instead of wrapping it in ``{"atoms": [...]}``. The
+    row shape required here mirrors ``_rows_from_output`` / ``_finish_row``:
+    both ``claim`` and ``evidence`` must be present as strings. Must-not-fire
+    neighbours: a dict missing either key still returns False.
+    """
+    if not isinstance(payload, dict):
+        return False
+    if not isinstance(payload.get("claim"), str):
+        return False
+    if not isinstance(payload.get("evidence"), str):
+        return False
+    return True
 
 
 def _rows_from_output(output: str) -> tuple[list[dict], list[str]]:
@@ -910,6 +947,8 @@ def _rows_from_output(output: str) -> tuple[list[dict], list[str]]:
         rows = payload.get("memories")
     if isinstance(payload, list):
         rows = payload
+    if rows is None and isinstance(payload, dict) and _looks_like_single_atom(payload):
+        rows = [payload]
     if not isinstance(rows, list):
         return [], ["JSON has no atoms array"]
     problems: list[str] = []
