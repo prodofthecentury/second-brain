@@ -5,8 +5,11 @@ try: import _winapi
 except ImportError: _winapi = None
 TABLE = Path(__file__).resolve().parents[1] / "buildlog" / "measurements" / "note-origin-family-table.py"
 TABLE_SHA256 = "f587bff71791562da9ed254dd5ac0192af2c9b39e8ddb1862a8c9a498ecd6d16"
-SELF_SHA256 = "33d3cb9e1437d0bb7ecb6cad4619c0a16a4ce8d57bc1023e0a14b070de193e80"; SRC = TABLE.read_text(encoding="utf-8")
-N = {"cases": 0, "wrong": 0, "wrong_survived": 0, "guard": 0, "guard_survived": 0}
+SELF_SHA256 = "5c05ca41a6e190f3377c627d52a191f650452e513d6064c5ea023c3f91560fc4"; SRC = TABLE.read_text(encoding="utf-8")
+N = {"cases": 0, "wrong": 0, "wrong_survived": 0, "guard": 0, "guard_survived": 0, "hmutants": 0, "hguard": 0, "hguard_survived": 0, "hcheck": 0, "hcheck_survived": 0, "hfix": 0, "hfix_survived": 0}
+HARNESS = TABLE.with_name("note-origin-mutants.py"); HZ = HARNESS.read_text(encoding="utf-8")
+HARNESS_SHA256 = "869820b24c34aaa1186266bdddba438cad6849b7467639b096393ff4a765f41c"
+CLEAN = {}  # one clean-tree outcome run per tree for the whole suite
 def sha(b): return hashlib.sha256(b).hexdigest()
 def module(src):
     m = types.ModuleType("note_origin_family_table"); m.__file__ = str(TABLE)
@@ -93,6 +96,72 @@ HSRC = Path(__file__).read_text(encoding="utf-8")
 def hmodule(src):
     m = types.ModuleType("note_origin_0b_tests_mutant"); m.__file__ = __file__
     exec(compile(src, __file__, "exec"), m.__dict__); m.TMP = TMP; return m
+def harness(src=HZ, path=HARNESS):
+    m = types.ModuleType("note_origin_mutants"); m.__file__ = str(path)
+    exec(compile(src, str(path), "exec"), m.__dict__); m.CLEAN = CLEAN; return m
+def hmain(H, argv):
+    with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()) as o: rc = H.main(argv)
+    return rc, o.getvalue()
+def via(H, argv):  # stands in for a table module in guard_env, so the guard that runs is the harness's own call
+    def guard():
+        with contextlib.redirect_stdout(io.StringIO()) as o: rc = H.main(argv)
+        if rc: raise Seen(o.getvalue().strip().removeprefix("FAIL "))
+    return types.SimpleNamespace(Fail=Seen, guard=guard)
+def guarded(H, argv):
+    cs, right = guard_cases()
+    return right("TMPDIR-equal", guard_env(via(H, argv), cs["TMPDIR-equal"]))
+NOTES = "scripts/notes_store.py"
+DEF = 'str(meta.get("origin") or "owner_note")'  # occurs twice in notes_store
+ONCE, BODIES = "origin=" + DEF, {"fail": "False", "pass": "True"}
+UNK = lambda s: s.replace('"owner_note"', '"unknown"')
+FIX = {  # fixture run: old, new, declared N, test body, rc is 0, required output
+    "F-KILL": (ONCE, UNK(ONCE), 1, "fail", True, "MUTANTS_RUN 1 SURVIVED 0"), "F-SURVIVE": (ONCE, UNK(ONCE), 1, "pass", False, "MUTANTS_RUN 1 SURVIVED 1"),
+    "F-WRONGRUN": (ONCE, UNK(ONCE), 2, "fail", False, "MUTANTS_RUN 1 SURVIVED 1"), "F-NOOP": (ONCE, ONCE, 1, "fail", False, "REFUSED\nMUTANTS_RUN 0"),
+    "F-ZERO": ("#absent " + ONCE, "", 1, "fail", False, "matched 0 times"), "F-TWO": (DEF, UNK(DEF), 1, "fail", False, "matched 2 times"),
+    "F-RAISE": ("#absent " + ONCE, "", 1, "fail", False, "matched 0 times")}
+def entry(name, module=None):
+    old, new, n, body = FIX[name][:4]
+    return (name, NOTES, old, new, n, module or os.path.join(TMP, f"fixture_{body}.py"))
+def leftovers(d): return list(Path(d).rglob("note-origin-mutants-*"))
+@contextlib.contextmanager
+def scratch():  # the harness's temp dir for one run: a fresh dir under TMP, removed afterwards
+    d = tempfile.mkdtemp(dir=TMP); t = os.path.join(d, "t"); os.mkdir(t)
+    with mock.patch.dict(os.environ, {"TMPDIR": t, "TEMP": t, "TMP": t, "BRAIN_VAULT_DIR": os.path.join(d, "v")}), mock.patch.object(tempfile, "tempdir", None):
+        yield d
+    shutil.rmtree(d)
+def probe(H, name):
+    H.PARTS["probe"] = [entry(name)]
+    with scratch() as d:
+        rc, out = hmain(H, ["probe"]); ok = (rc == 0) == FIX[name][4] and FIX[name][5] in out and not leftovers(d)
+    return ok
+def fguard(H):
+    H.PARTS["probe"] = [entry("F-KILL")]
+    return guarded(H, ["probe"])
+def self_ok(H):
+    rc, out = hmain(H, ["--self-check"])
+    return rc == 0 and "noop=refused default=accepted PASS" in out
+HMUT = {"H1": ("accepted = changed > 0 or caller", "accepted = True", (self_ok, lambda H: probe(H, "F-NOOP"))),
+        "H2": (" and survived == 0", "", (lambda H: probe(H, "F-SURVIVE"),)), "H3": (" and ran == [str(declared)]", "", (lambda H: probe(H, "F-WRONGRUN"),)),
+        "H4": ("if s.count(old) != 1:", "if False:", (lambda H: probe(H, "F-ZERO"), lambda H: probe(H, "F-TWO"))),
+        "H5": ("    try: t.guard()\n", "    try: pass\n", (lambda H: guarded(H, ["0b-2"]), fguard)),
+        "H6": ("    finally:\n        remove(w)", "    except ZeroDivisionError:\n        raise\n    else:\n        remove(w)", (lambda H: probe(H, "F-RAISE"),))}
+CALL = "read_recorded_origin(text)"
+FAKES = {"S-DIRECT": "    " + CALL + "\n", "S-COMPUTED": '    getattr(sys.modules[__name__], "read_recorded_" + "origin")(text)\n'}
+def fixture_precheck(name):
+    """Pre-check one fixture tree pair with the harness copy inside the clean fixture tree (its ROOT is that tree)."""
+    clean, mutant = os.path.join(TMP, "s-clean"), os.path.join(TMP, name)
+    define = lambda tree: Path(tree, NOTES).write_text(Path(tree, NOTES).read_text(encoding="utf-8") + '\ndef read_recorded_origin(text):\n    return "unknown"\n', encoding="utf-8")
+    if not os.path.isdir(clean): harness().copy(clean); define(clean)
+    shutil.copytree(clean, mutant, symlinks=True); F = harness(path=Path(clean, "buildlog", "measurements", HARNESS.name))
+    f = Path(mutant, NOTES); src = f.read_text(encoding="utf-8")
+    if name in FAKES: F.apply(mutant, NOTES, "    return NoteRecord(\n        filename=filename,", FAKES[name] + "    return NoteRecord(\n        filename=filename,")
+    else: f.write_text(src + ("_UNUSED_READER = read_recorded_origin\n" if name == "S-UNUSED" else "\n"), encoding="utf-8")
+    w = tempfile.mkdtemp(dir=TMP)
+    with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()) as o: F.precheck(name, F.ROOT, mutant, w)
+    print(o.getvalue().strip())
+    m = re.search(r"changed=(\d+) spy_clean=(\S+) spy_mutant=(\S+) backstop_clean=(\d+) backstop_mutant=(\d+) (\w+)", o.getvalue())
+    shutil.rmtree(mutant); shutil.rmtree(w)
+    return int(m[1]), m[2], m[3], int(m[5]) - int(m[4]), m[6]
 CLEARED = ("TMPDIR", "TEMP", "TMP", "BRAIN_VAULT_DIR", "XDG_STATE_HOME", "BRAIN_SECURITY_STATE_DIR", "LOCALAPPDATA", "HOME", "USERPROFILE")
 ALLOW = ("K4-clean", "V4-PTR-CLEAN", "V5-X6n", "V5-X7", "V5-PROFILE")
 def link(target, name):
@@ -103,6 +172,8 @@ def link(target, name):
 def setUpModule():
     global TMP
     FT.guard(); TMP = tempfile.mkdtemp(prefix="note-origin-0b-tests-")
+    for body, ok in BODIES.items():
+        Path(TMP, f"fixture_{body}.py").write_text(f"import unittest\nclass T(unittest.TestCase):\n    def test(self): self.assertTrue({ok})\nunittest.main()\n", encoding="utf-8")
 def tearDownModule(): shutil.rmtree(TMP, ignore_errors=True); assert not any(FT.ROOT.glob(".note-origin-0b-novault-*")), "novault path created in <repo>"
 def files(cid):
     s = CASES[cid]; D = make(s["edit"], s["after"], FAM81 if s["col"] == "families81" else None)
@@ -195,6 +266,12 @@ def junction_check(T):
             except OSError: pass
             if len(made) != n0: return False
     return True
+@contextlib.contextmanager
+def winsim():  # as on Windows: case-folding normcase (upper so lowercase POSIX paths change), 8.3 long names, profile-dependent temp dir
+    rp, RT = os.path.realpath, os.path.realpath(TMP)
+    lng = lambda p, **k: (lambda q: q.replace(RT, RT + "-LONGNAME", 1) if q.startswith(RT) else q)(rp(p, **k))
+    ptmp = lambda: os.path.join(TMP, "profile-temp-" + sha(os.environ.get("USERPROFILE", "").encode())[:8])
+    with mock.patch.object(os.path, "normcase", lambda p: os.path.abspath(p).upper()), mock.patch.object(os.path, "realpath", lng), mock.patch.object(tempfile, "gettempdir", ptmp): yield
 class NoteOrigin0bTableTests(unittest.TestCase):
     def case(self, cid):
         N["cases"] += 1; s, argvs = files(cid)
@@ -234,13 +311,60 @@ class NoteOrigin0bTableTests(unittest.TestCase):
         for name, env in cs.items():
             N["cases"] += 1
             with self.subTest(name): self.assertTrue(right(name, guard_env(FT, env)), name)
+    def test_10_harness_pins_self_check_empty_part(self):
+        self.assertEqual(sha(HARNESS.read_bytes().replace(b"\r\n", b"\n")), HARNESS_SHA256)
+        H = harness(); self.assertEqual(H.PARTS, {"0b-2": []})
+        rc, out = hmain(H, ["--self-check"])
+        self.assertEqual(rc, 0, out); self.assertIn("noop=refused default=accepted PASS", out); self.assertIn("spy_clean=off spy_mutant=off", out)
+        self.assertEqual(hmain(H, ["0b-2"]), (0, "MUTANTS_RUN 0 SURVIVED 0\n"))
+        for argv in (["probe"], [], ["0b-2", "x"]): self.assertEqual(hmain(H, argv)[0], 2, argv)
+    def test_11_harness_guard_cases(self):
+        def sweep(count):
+            H = harness(); cs, right = guard_cases()
+            for name, env in cs.items():
+                N["hguard"] += count
+                with self.subTest(name, counted=count): self.assertTrue(right(name, guard_env(via(H, ["0b-2"]), env)), name)
+            for gid, (a, b, kills) in GUARD.items():
+                m = module(SRC.replace(a, b)); H.table = lambda: m
+                survived = any(right(k, guard_env(via(H, ["0b-2"]), cs[k])) for k in kills)
+                N["hmutants"] += count; N["hguard_survived"] += count and survived
+                with self.subTest(gid, counted=count): self.assertFalse(survived, gid)
+        sweep(1)
+        with winsim(): sweep(0)
+    def test_12_harness_check_mutants_H1_H6(self):
+        for hid, (a, b, checks) in HMUT.items():
+            self.assertEqual(HZ.count(a), 1, hid); M = harness(HZ.replace(a, b)); N["hcheck"] += 1
+            survived = any([check(M) for check in checks]); N["hcheck_survived"] += survived
+            with self.subTest(hid): self.assertFalse(survived, hid)
+    def test_13_fixture_runs_and_cleanup(self):
+        H = harness()
+        for name in (*FIX, "F-GUARD"):
+            ok = fguard(H) if name == "F-GUARD" else probe(H, name); N["hfix"] += 1; N["hfix_survived"] += not ok
+            with self.subTest(name): self.assertTrue(ok, name)
+        self.assertEqual(leftovers(TMP), [])
+        H.PARTS["probe"] = [entry("F-KILL", os.path.join(TMP, "absent.py"))]  # uncounted: a missing test module fails closed
+        with scratch() as d:
+            rc, out = hmain(H, ["probe"]); self.assertEqual(rc, 1); self.assertIn("test module missing", out); self.assertIn("MUTANTS_RUN 0", out)
+            self.assertEqual(leftovers(d), [])
+        with scratch() as d:  # uncounted: cleanup after a real exception, raised once the temp copy exists
+            def boom(*a): self.assertEqual(len(leftovers(d)), 1); raise OSError("boom")
+            H.precheck = boom
+            with self.assertRaisesRegex(OSError, "boom"): hmain(H, ["probe"])
+            self.assertEqual(leftovers(d), [])
+    def test_14_spy_and_new_caller(self):
+        for name in FAKES:
+            changed, spy, spy2, _, decision = fixture_precheck(name)
+            with self.subTest(name): self.assertEqual((changed, spy, decision), (0, "0", "ACCEPTED")); self.assertGreaterEqual(int(spy2), 1)
+    def test_15_backstop_cannot_decide_alone(self):
+        changed, _, spy2, extra, decision = fixture_precheck("S-UNUSED")
+        self.assertEqual((changed, spy2, decision), (0, "0", "REFUSED")); self.assertGreaterEqual(extra, 1)
+        changed, _, spy2, extra, decision = fixture_precheck("S-COMPUTED")
+        self.assertEqual((changed, extra, decision), (0, 0, "ACCEPTED")); self.assertGreaterEqual(int(spy2), 1)
+        self.assertEqual(fixture_precheck("S-NOOP")[4], "REFUSED")
     def test_9_guard_mutants_G1_G4(self):
         cs, right = guard_cases()
         self.assertTrue(junction_check(sys.modules[__name__]))
-        rp, RT = os.path.realpath, os.path.realpath(TMP)  # as on Windows: case-folding normcase (upper so lowercase POSIX paths change), 8.3 long names, profile-dependent temp dir
-        lng = lambda p, **k: (lambda q: q.replace(RT, RT + "-LONGNAME", 1) if q.startswith(RT) else q)(rp(p, **k))
-        ptmp = lambda: os.path.join(TMP, "profile-temp-" + sha(os.environ.get("USERPROFILE", "").encode())[:8])
-        with mock.patch.object(os.path, "normcase", lambda p: os.path.abspath(p).upper()), mock.patch.object(os.path, "realpath", lng), mock.patch.object(tempfile, "gettempdir", ptmp):
+        with winsim():
             cs2, right2 = guard_cases()
             for name, env in cs2.items():
                 with self.subTest(win_case=name): self.assertTrue(right2(name, guard_env(FT, env)), name)
@@ -259,5 +383,7 @@ class NoteOrigin0bTableTests(unittest.TestCase):
 if __name__ == "__main__":
     result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
     print("GENERATED_CASES", N["cases"]); print("WRONG_TABLE_RUNS", N["wrong"], "SURVIVED", N["wrong_survived"]); print("GUARD_MUTANT_RUNS", N["guard"], "SURVIVED", N["guard_survived"])
-    ok = result.wasSuccessful() and result.testsRun == 9 and not (result.skipped or result.expectedFailures or result.unexpectedSuccesses)
-    sys.exit(0 if ok and N == {"cases": 96, "wrong": 16, "wrong_survived": 0, "guard": 13, "guard_survived": 0} else 1)
+    print("HARNESS_GUARD_CASES", N["hguard"]); print("HARNESS_GUARD_MUTANT_RUNS", N["hmutants"], "SURVIVED", N["hguard_survived"])
+    print("HARNESS_CHECK_RUNS", N["hcheck"], "SURVIVED", N["hcheck_survived"]); print("HARNESS_FIXTURE_RUNS", N["hfix"], "SURVIVED", N["hfix_survived"])
+    ok = result.wasSuccessful() and result.testsRun == 15 and not (result.skipped or result.expectedFailures or result.unexpectedSuccesses)
+    sys.exit(0 if ok and N == {"cases": 96, "wrong": 16, "wrong_survived": 0, "guard": 13, "guard_survived": 0, "hmutants": 12, "hguard": 26, "hguard_survived": 0, "hcheck": 6, "hcheck_survived": 0, "hfix": 8, "hfix_survived": 0} else 1)
