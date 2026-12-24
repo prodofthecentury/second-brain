@@ -47,7 +47,7 @@ If buildlog/measurements/note-origin-mutants.py is committed with a per-part mut
 10. **Frozen harness (e4803605):** any change to corpus, runner, table or harness is counted, stated, and accompanied by a rerun of the master-against-master table at that sha.
 
 ## 4. Gates (fixed now; post-0b-2 counts are PROPOSED from the section 2 design, not measured)
-- **Baseline at 16ec9d06**, direct run `/workspace/sb-venv/bin/python scripts/note_origin_0b_tests.py` in a fresh fake world, Python 3.13.5, SymPy 1.14.0 on and SymPy blocked in-process: rc 0 both, **Ran 9 tests**, **GENERATED_CASES 96**, **WRONG_TABLE_RUNS 16 SURVIVED 0**, **GUARD_MUTANT_RUNS 13 SURVIVED 0** (UNVERIFIED). SELF_SHA256 33d3cb9e1437d0bb7ecb6cad4619c0a16a4ce8d57bc1023e0a14b070de193e80. scripts/test_all.py describes "96 generated cases, 16 wrong-table and 13 vault-guard mutant runs".
+- **Baseline at 16ec9d06**, direct run `/workspace/sb-ledger-hardening-v3/.venv/bin/python scripts/note_origin_0b_tests.py` in a fresh fake world, Python 3.13.5, SymPy 1.14.0 on and SymPy blocked in-process: rc 0 both, **Ran 9 tests**, **GENERATED_CASES 96**, **WRONG_TABLE_RUNS 16 SURVIVED 0**, **GUARD_MUTANT_RUNS 13 SURVIVED 0** (UNVERIFIED). SELF_SHA256 33d3cb9e1437d0bb7ecb6cad4619c0a16a4ce8d57bc1023e0a14b070de193e80. scripts/test_all.py describes "96 generated cases, 16 wrong-table and 13 vault-guard mutant runs".
 - **Direct suite run after 0b-2** (proposed): rc 0, **Ran 12 tests**, OK, **GENERATED_CASES 96**, **WRONG_TABLE_RUNS 16 SURVIVED 0**, **GUARD_MUTANT_RUNS 13 SURVIVED 0**, plus new lines **HARNESS_GUARD_CASES 26**, **HARNESS_GUARD_MUTANT_RUNS 12 SURVIVED 0**, **HARNESS_CHECK_RUNS 6 SURVIVED 0**. Derivation:
   - testsRun 12 = 9 + 3: test_10 harness pins, --self-check and empty 0b-2 part run; test_11 harness guard cases; test_12 harness guard mutants and harness check mutants.
   - GENERATED_CASES 96 unchanged: it keeps counting table and table-guard cases only (70 + 26). Harness runs are counted on their own lines, as WRONG_TABLE_RUNS and GUARD_MUTANT_RUNS already are.
@@ -60,7 +60,7 @@ If buildlog/measurements/note-origin-mutants.py is committed with a per-part mut
 - note-origin-corpus.py --check; note-origin-outcomes.py sympy/off --expect; external recompute of rows_sha256 and counts_sha256 (L-0100).
 - python3 buildlog/tools/buildlog.py check: 0 problems.
 - Clones under /tmp, /var/tmp, /workspace; core.autocrlf=true clone; Python 3.11, 3.12, 3.13; both SymPy modes; same counts.
-- windows-latest CI must pass. Lesson from 0b-1b: run the candidate on a throwaway branch through workflow_dispatch before the gated push.
+- windows-latest CI must pass. Lesson from 0b-1b: run the candidate on a throwaway branch with a temporary draft PR before the gated push, because a draft PR matches pull_request CI exactly (the method used for 0b-1b, draft PR #191).
 - Size: counted = `git --no-replace-objects diff --numstat 16ec9d06...HEAD`, added + deleted, excluding buildlog/cards/*, buildlog/ledger/entries.jsonl and buildlog/LEDGER.md; <= 300. Card v5 forecast about 120-160 (FORECAST).
 
 ## 5. Disclosures and non-claims
