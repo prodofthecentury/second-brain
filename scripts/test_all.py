@@ -289,6 +289,26 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
     (
+        "smoke_vault_guard",
+        "A1a-1 name-based import ban and wheel/desktop exclusion for the smoke vault guard (scripts/smoke_vault_guard_tests.py)",
+        ("-m", "scripts.smoke_vault_guard_tests"),
+    ),
+    (
+        "note_origin_harness_tests",
+        "Note-origin measurement harness freeze: file pins, corpus dump & outside-shape hashes (scripts/note_origin_harness_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "note_origin_harness_tests.py")),
+    ),
+    (
+        "ledger_integrity_tests",
+        "Ledger integrity: buildlog check, LEDGER.md render match, append-only vs base, 18 mutants (scripts/ledger_integrity_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "ledger_integrity_tests.py")),
+    ),
+    (
+        "note_origin_0b_tests",
+        "Note-origin 0b-1a family table: 77 generated cases, 16 wrong-table and 6 vault-guard mutant runs (run directly: scripts/note_origin_0b_tests.py)",
+        (str(SCRIPTS_DIR / "note_origin_0b_tests.py"),),
+    ),
+    (
         "surface_dates_family",
         "Generated family for a read-only ISO-date scan of a marked vault copy (scripts/surface_dates_family.py)",
         (str(SCRIPTS_DIR / "surface_dates_family.py"),),
