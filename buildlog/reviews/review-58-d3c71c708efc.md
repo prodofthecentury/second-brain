@@ -1,0 +1,4 @@
+VERDICT: INCONCLUSIVE
+Card committed before the code: yes. The importer program is not in this pull request.
+This pull request's only commit is `d3c71c708efc` (3 Dec 2026, 2:53 pm NZDT). It adds the card `buildlog/cards/H-20261203-knowledge-pack-pilot.md` together with `knowledge-packs/sources.json`, `knowledge-packs/ATTRIBUTION.md`, and `knowledge-packs/README.md`. Those three files are a manifest and docs, not a program. The importer program is on open PR #59. Its first commit, `dd47aa581c32` (3 Dec 2026, 2:53 pm NZDT), adds `scripts/knowledge_pack_importer.py` and its parent is `d3c71c708efc`. The card commit is before that program. The card was not its own earlier commit: the manifest landed in the same commit.
+Head reviewed: `d3c71c708efc79d3f94bc8a64b7a69a4d85648f3` (PR #58). This pass did not re-run the importer, so the hypothesis gates stay unmeasured.
