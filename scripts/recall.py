@@ -2136,10 +2136,21 @@ def assemble_bounded_working_context(
     included_ids: list[str] = []
     deferred_ids: list[str] = []
     sha_map: dict[str, str] = {}
+    included_shas: set[str] = set()
     used_chars = 0
 
     for item in results:
         if item.filename in sha_map or item.filename in deferred_ids:
+            continue
+        # Hash the exact verified content being included (not a fresh re-read of the file),
+        # so the reported SHA always describes the bytes actually placed in working context.
+        item_sha = hashlib.sha256(item.content.encode("utf-8")).hexdigest()
+        if item_sha in included_shas:
+            # Two retrieval sources returned byte-identical content under different filenames
+            # (e.g. a pack snapshot and its derived atom, or a vault-sync collision). Keep the
+            # first filename, record the duplicate as deferred so callers see the collision.
+            # Byte-exact only — never cosine, never Jaccard (see DE-08, PP-03).
+            deferred_ids.append(item.filename)
             continue
         atom_len = len(item.content)
         separator_len = 2 if included else 0
@@ -2147,9 +2158,8 @@ def assemble_bounded_working_context(
             deferred_ids.append(item.filename)
             continue
 
-        # Hash the exact verified content being included (not a fresh re-read of the file),
-        # so the reported SHA always describes the bytes actually placed in working context.
-        sha_map[item.filename] = hashlib.sha256(item.content.encode("utf-8")).hexdigest()
+        sha_map[item.filename] = item_sha
+        included_shas.add(item_sha)
 
         included.append(item)
         included_ids.append(item.filename)

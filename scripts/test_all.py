@@ -308,6 +308,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin 0b-1b family table: 96 generated cases, 16 wrong-table and 13 vault-guard mutant runs (run directly: scripts/note_origin_0b_tests.py)",
         (str(SCRIPTS_DIR / "note_origin_0b_tests.py"),),
     ),
+    (
+        "recall_dedup",
+        "Content-hash dedupe edge cases in assemble_bounded_working_context (byte-exact, DE-08-safe; scripts/recall_dedup_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "recall_dedup_tests.py")),
+    ),
 )
 
 
