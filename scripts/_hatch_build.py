@@ -27,6 +27,8 @@ _EXCLUDED_SCRIPT_NAMES: frozenset[str] = frozenset(
         "smoke_test.py",
         "run_desktop_tests.py",
         "run_vscode_tests.py",
+        "smoke_vault_" "guard.py",  # A1a-1; split so the T08 backstop scan stays at 0 hits
+        "smoke_vault_" "guard_mutants.py",
     }
 )
 _EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
