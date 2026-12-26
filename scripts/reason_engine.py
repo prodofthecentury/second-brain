@@ -15,6 +15,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from datetime import date, timedelta
 from fractions import Fraction
 from pathlib import Path
@@ -1293,8 +1294,140 @@ def retrieve_atoms(
     return rows
 
 
+_SENTENCE_END = frozenset(".!?。！？．…")
+_CLAUSE_END = frozenset(";；")
+_CLOSERS = frozenset("\"')]}»”’")
+_COMBINING = frozenset({"Mn", "Mc", "Me"})
+
+
+def _is_cf(ch: str) -> bool:
+    return unicodedata.category(ch) == "Cf"
+
+
+def _snap_left(text: str, index: int) -> int:
+    while index > 0 and unicodedata.category(text[index]) in _COMBINING:
+        index -= 1
+    return index
+
+
+def _snap_right(text: str, index: int) -> int:
+    while index < len(text) and unicodedata.category(text[index]) in _COMBINING:
+        index += 1
+    return index
+
+
+def _internal_dot(text: str, index: int) -> bool:
+    return (
+        text[index] == "."
+        and index > 0
+        and index + 1 < len(text)
+        and text[index - 1].isdigit()
+        and text[index + 1].isdigit()
+    )
+
+
+def _sentence_end_at(text: str, index: int) -> int | None:
+    ch = text[index]
+    if ch not in _SENTENCE_END or _internal_dot(text, index):
+        return None
+    end = index + 1
+    if ch == ".":
+        while end < len(text) and text[end] == ".":
+            end += 1
+    while end < len(text) and text[end] in _CLOSERS:
+        end += 1
+    if end >= len(text):
+        return end
+    nxt = text[end]
+    if ch in "。！？．…" or nxt.isspace() or nxt in "\r\n" or _is_cf(nxt):
+        return end
+    return None
+
+
+def _locate_quote(source: str, quote: str) -> tuple[int, int] | None:
+    if not quote:
+        return None
+    start = source.find(quote)
+    if start >= 0:
+        return start, start + len(quote)
+    trimmed = quote.strip()
+    if trimmed and trimmed != quote:
+        start = source.find(trimmed)
+        if start >= 0:
+            return start, start + len(trimmed)
+    return None
+
+
+def _trim_span_edges(source: str, start: int, end: int) -> tuple[int, int]:
+    while start < end and source[start].isspace():
+        start += 1
+    while end > start and source[end - 1].isspace():
+        end -= 1
+    return _snap_left(source, start), _snap_right(source, end)
+
+
+def narrow_citation_span(source: str, quote: str) -> str:
+    """Bind a quote to its supporting sentence or clause. Result is a source slice."""
+    text = str(source or "")
+    needle = str(quote or "")
+    located = _locate_quote(text, needle)
+    if located is None:
+        if not needle:
+            return ""
+        text = needle
+        located = (0, len(needle))
+    start, end = located
+    left = start
+    while left > 0:
+        prev = left - 1
+        if text[prev] in "\r\n":
+            break
+        stop = _sentence_end_at(text, prev)
+        if stop is not None:
+            break
+        left = prev
+    right = end
+    closed_at = end - 1
+    while closed_at >= start and (text[closed_at].isspace() or text[closed_at] in _CLOSERS):
+        closed_at -= 1
+    already_closed = closed_at >= start and (
+        _sentence_end_at(text, closed_at) is not None or text[closed_at] in _CLAUSE_END
+    )
+    while right < len(text) and not already_closed:
+        if text[right] in "\r\n":
+            break
+        stop = _sentence_end_at(text, right)
+        if stop is not None:
+            right = stop
+            break
+        right += 1
+    clause_left = start
+    while clause_left > left and text[clause_left - 1] not in _CLAUSE_END:
+        clause_left -= 1
+    clause_right = end
+    while clause_right < right and text[clause_right] not in _CLAUSE_END:
+        clause_right += 1
+    if clause_right < right and text[clause_right] in _CLAUSE_END:
+        clause_right += 1
+    if clause_left > left or clause_right < right:
+        left, right = clause_left, clause_right
+    left, right = _trim_span_edges(text, left, right)
+    return text[left:right]
+
+
+def _citation_detail(item: dict[str, Any]) -> str:
+    claim = str(item.get("claim") or "")
+    evidence = str(item.get("evidence") or item.get("excerpt") or "")
+    if evidence and claim and evidence != claim and evidence in claim:
+        return narrow_citation_span(claim, evidence)[:300]
+    blob = claim or evidence
+    if evidence and not claim:
+        return narrow_citation_span(evidence, evidence)[:300]
+    return blob[:300]
+
+
 def _citation(item: dict[str, Any]) -> dict[str, str]:
-    return {"source": str(item.get("atom_id") or "memory"), "detail": str(item.get("claim") or "")[:300]}
+    return {"source": str(item.get("atom_id") or "memory"), "detail": _citation_detail(item)}
 
 
 def _answer_from_events(events: list[dict[str, Any]]) -> str:
@@ -1315,7 +1448,7 @@ def _citations_from_events(events: list[dict[str, Any]]) -> list[dict[str, str]]
             if isinstance(source, dict):
                 citations.append({
                     "source": str(source.get("atom_id") or source.get("filename") or source.get("citation_id") or ""),
-                    "detail": str(source.get("claim") or source.get("excerpt") or "")[:300],
+                    "detail": _citation_detail(source),
                 })
     return citations
 
