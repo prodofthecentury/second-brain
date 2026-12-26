@@ -61,7 +61,7 @@ from scripts.atom_mutator import content_sha256, review_lock  # noqa: E402
 from scripts.config import _is_reparse_or_link, resolve_active_brain_dir, security_state_dir  # noqa: E402
 from scripts.host_adapters import inspect_and_redact_outbound, restrict_security_file_permissions  # noqa: E402
 from scripts.inbox_workflow import scan_inbox_payload_risks  # noqa: E402
-from scripts.notes_store import NotePaths, create_note, slugify  # noqa: E402
+from scripts.notes_store import NotePaths, create_note, parse_note, read_recorded_origin, slugify  # noqa: E402
 
 
 CLIPPER_PAIRINGS_FILENAME = "clipper-pairings.json"
@@ -91,6 +91,7 @@ _SAFARI_EXT_ORIGIN_RE = re.compile(
 _PAIRING_ID_RE = re.compile(r"^clip_[0-9a-f]{12,32}$")
 _CLIPPER_LOCK = threading.Lock()
 _O_BINARY = getattr(os, "O_BINARY", 0)
+CLIP_NOTE_ORIGIN = "web_clipper"
 
 
 class ClipperError(ValueError):
@@ -510,6 +511,27 @@ def _write_exclusive_snapshot(directory: Path, stem: str, payload: bytes) -> str
     return _write_exclusive_binary_file(directory, stem, ".md", payload)
 
 
+def _assert_clip_origin(path: Path, *, what: str) -> None:
+    """Re-read a written clip artifact and refuse unless origin is exactly web_clipper."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ClipperSecurityError(f"Refusing {what}: origin could not be re-read.") from exc
+    meta, _body = parse_note(text)
+    recorded = read_recorded_origin(text)
+    parsed = str(meta.get("origin") or "")
+    if recorded != CLIP_NOTE_ORIGIN or parsed != CLIP_NOTE_ORIGIN:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise ClipperSecurityError(f"Refusing {what}: recorded origin is not web_clipper.")
+
+
+def _inbox_origin_header() -> list[str]:
+    return ["---", f"origin: {CLIP_NOTE_ORIGIN}", "type: web_clip_inbox", "---", ""]
+
+
 def extract_clean_markdown_from_html(raw_html: str, *, source_url: str = "") -> str:
     """Extract clean article Markdown locally from raw HTML with zero network requests."""
     markup = str(raw_html or "").strip()
@@ -611,6 +633,7 @@ def ingest_web_clip(
         # Risk-flagged clips NEVER write unredacted snapshots to 0-raw/note-snapshots/.
         snap_sections = [
             "---",
+            f"origin: {CLIP_NOTE_ORIGIN}",
             f"title: {json.dumps(clean_title, ensure_ascii=False)}",
             "type: web_clip_snapshot",
             f"source_url: {json.dumps(clean_url, ensure_ascii=False)}",
@@ -635,6 +658,7 @@ def ingest_web_clip(
         with review_lock(npaths.lock_path):
             snap_name = _write_exclusive_snapshot(snap_dir, f"clip-{stamp}-{slug}", snapshot_bytes)
         snapshot_rel = f"0-raw/note-snapshots/{snap_name}"
+        _assert_clip_origin(Path(resolved_brain) / snapshot_rel, what="clip snapshot")
 
     if quarantined:
         inbox_dir = Path(npaths.inbox_dir)
@@ -665,6 +689,7 @@ def ingest_web_clip(
         inbox_slug = slugify(safe_title, max_len=48) if risks else slug
         safe_src = re.sub(r"-{2,}", "-", re.sub(r"[^A-Za-z0-9._:-]", "", str(capture_source or "browser-clipper")))[:64]
         inbox_lines = [
+            *_inbox_origin_header(),
             "<!-- second_brain_origin: web_clipper -->",
             f"<!-- capture_source: {safe_src} -->",
             f"<!-- source_url: {safe_url.replace('--', '—')} -->",
@@ -691,6 +716,7 @@ def ingest_web_clip(
         inbox_bytes = ("\n".join(inbox_lines).rstrip() + "\n").encode("utf-8")
         with review_lock(npaths.lock_path):
             inbox_name = _write_exclusive_snapshot(inbox_dir, f"{stamp}-{inbox_slug}-clip", inbox_bytes)
+        _assert_clip_origin(inbox_dir / inbox_name, what="inbox clip")
         return {
             "status": "quarantined" if risks else "queued_inbox",
             "destination": "inbox",
@@ -724,12 +750,20 @@ def ingest_web_clip(
     created = create_note(
         title=clean_title,
         body=note_body,
-        origin="owner_import",
+        origin=CLIP_NOTE_ORIGIN,
         tags=tuple(merged_tags),
         source_path=snapshot_rel,
         capture_source=capture_source,
         paths=npaths,
     )
+    note_path = Path(npaths.notes_dir) / str(created.get("filename") or "")
+    if str(created.get("origin") or "") != CLIP_NOTE_ORIGIN:
+        try:
+            note_path.unlink()
+        except OSError:
+            pass
+        raise ClipperSecurityError("Refusing clipped note: create_note origin is not web_clipper.")
+    _assert_clip_origin(note_path, what="clipped note")
     return {
         "status": str(created.get("status") or "saved"),
         "destination": "note",
@@ -923,6 +957,7 @@ def ingest_clipper_media_bytes(
             media_archive_rel = f"0-raw/archive/{arch_name}"
             snap_sections = [
                 "---",
+                f"origin: {CLIP_NOTE_ORIGIN}",
                 f"title: {json.dumps(clean_title, ensure_ascii=False)}",
                 f"type: web_clip_{clean_kind}",
                 f"source_url: {json.dumps(clean_url, ensure_ascii=False)}",
@@ -948,6 +983,8 @@ def ingest_clipper_media_bytes(
             snapshot_sha256 = content_sha256(snapshot_bytes)
             snap_name = _write_exclusive_snapshot(snap_dir, f"clip-{stamp}-{slug}-{clean_kind}", snapshot_bytes)
             snapshot_rel = f"0-raw/note-snapshots/{snap_name}"
+        if snapshot_rel:
+            _assert_clip_origin(Path(resolved_brain) / snapshot_rel, what="media clip snapshot")
 
     if quarantined:
         inbox_dir = Path(npaths.inbox_dir)
@@ -972,6 +1009,7 @@ def ingest_clipper_media_bytes(
         inbox_slug = slugify(safe_title, max_len=48) if risks else slug
         safe_src = re.sub(r"-{2,}", "-", re.sub(r"[^A-Za-z0-9._:-]", "", str(capture_source or "browser-clipper")))[:64]
         inbox_lines = [
+            *_inbox_origin_header(),
             "<!-- second_brain_origin: web_clipper -->",
             f"<!-- capture_source: {safe_src} -->",
             f"<!-- clip_media_kind: {clean_kind} -->",
@@ -995,6 +1033,7 @@ def ingest_clipper_media_bytes(
         inbox_bytes = ("\n".join(inbox_lines).rstrip() + "\n").encode("utf-8")
         with review_lock(npaths.lock_path):
             inbox_name = _write_exclusive_snapshot(inbox_dir, f"{stamp}-{inbox_slug}-{clean_kind}", inbox_bytes)
+        _assert_clip_origin(inbox_dir / inbox_name, what="media inbox clip")
         return {
             "status": "quarantined" if risks else "queued_inbox",
             "destination": "inbox",
@@ -1034,12 +1073,20 @@ def ingest_clipper_media_bytes(
     created = create_note(
         title=clean_title,
         body="\n".join(note_lines).strip(),
-        origin="owner_import",
+        origin=CLIP_NOTE_ORIGIN,
         tags=tuple(merged_tags),
         source_path=snapshot_rel,
         capture_source=capture_source,
         paths=npaths,
     )
+    note_path = Path(npaths.notes_dir) / str(created.get("filename") or "")
+    if str(created.get("origin") or "") != CLIP_NOTE_ORIGIN:
+        try:
+            note_path.unlink()
+        except OSError:
+            pass
+        raise ClipperSecurityError("Refusing media clipped note: create_note origin is not web_clipper.")
+    _assert_clip_origin(note_path, what="media clipped note")
     return {
         "status": str(created.get("status") or "saved"),
         "destination": "note",
