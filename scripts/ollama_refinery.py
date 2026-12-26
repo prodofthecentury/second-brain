@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 import datetime
 import shutil
 import argparse
@@ -394,10 +395,14 @@ def verify_embedding_available():
     embed_text("Second Brain refinery preflight.", model=EMBED_MODEL)
 
 
+def _nfc_text(text: str) -> str:
+    return unicodedata.normalize("NFC", str(text or ""))
+
+
 def _normalized_claim_key(memory_doc: str) -> str:
     parsed = split_frontmatter(memory_doc)
     body = "\n".join(parsed[1]) if parsed is not None else memory_doc
-    claim = section_text(body, "Claim")
+    claim = _nfc_text(section_text(body, "Claim"))
     return re.sub(r"\s+", " ", claim).strip().rstrip(".;:").casefold()
 
 
@@ -1145,7 +1150,58 @@ def _rows_for_sentences(sentences: list[str], *, why: str) -> list[dict]:
 
 
 def _norm_quote(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).strip()
+    folded = _nfc_text(text).casefold()
+    cleaned = re.sub(r"[^\w]+", " ", folded, flags=re.UNICODE).replace("_", " ")
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+_NUMBER_WORDS = frozenset({
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty",
+    "sixty", "seventy", "eighty", "ninety", "hundred", "thousand",
+})
+_NEGATION_TOKENS = frozenset({
+    "not", "no", "never", "none", "neither", "nor", "cannot", "without",
+})
+
+
+def _dedupe_tokens(text: str) -> list[str]:
+    folded = _nfc_text(text).casefold()
+    return re.findall(r"[^\W_]+", folded, flags=re.UNICODE)
+
+
+def _number_signature(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    folded = _nfc_text(text).casefold()
+    digits = tuple(re.findall(r"\d+(?:\.\d+)?", folded))
+    words = tuple(token for token in _dedupe_tokens(text) if token in _NUMBER_WORDS)
+    return digits, words
+
+
+def _negation_polarity(text: str) -> bool:
+    folded = _nfc_text(text).casefold()
+    if re.search(r"n't\b", folded):
+        return True
+    return any(token in _NEGATION_TOKENS for token in _dedupe_tokens(text))
+
+
+def _distinctive_tokens(text: str) -> set[str]:
+    return {
+        token
+        for token in _dedupe_tokens(text)
+        if len(token) >= 4 and token not in _DISTILL_STOP and token not in _NUMBER_WORDS
+    }
+
+
+def _facts_conflict(left: str, right: str) -> bool:
+    """True when two strings name different numbers, polarity, or two-sided tokens."""
+    if _number_signature(left) != _number_signature(right):
+        return True
+    if _negation_polarity(left) != _negation_polarity(right):
+        return True
+    left_tokens = _distinctive_tokens(left)
+    right_tokens = _distinctive_tokens(right)
+    return bool(left_tokens - right_tokens) and bool(right_tokens - left_tokens)
 
 
 def _stem_coverage(left: str, right: str) -> float:
@@ -1171,6 +1227,10 @@ def _faithfulness(claim: str, evidence: str) -> float:
 
 def _same_fact(left_claim: str, left_evidence: str, right_claim: str, right_evidence: str) -> bool:
     """Same evidence sentence, or the same numbers and content with a different wording."""
+    if _facts_conflict(left_claim, right_claim):
+        return False
+    if left_evidence and right_evidence and _facts_conflict(left_evidence, right_evidence):
+        return False
     if left_evidence and right_evidence and _norm_quote(left_evidence) == _norm_quote(right_evidence):
         return True
     if number_tokens(left_claim) != number_tokens(right_claim):
@@ -1184,13 +1244,17 @@ def _same_fact(left_claim: str, left_evidence: str, right_claim: str, right_evid
 
 def _claims_are_near_duplicates(left: str, right: str) -> bool:
     """True when two claims say the same thing. Different numbers stay distinct."""
-    if re.findall(r"\d+(?:\.\d+)?", left) != re.findall(r"\d+(?:\.\d+)?", right):
+    left_nfc = _nfc_text(left)
+    right_nfc = _nfc_text(right)
+    if _facts_conflict(left_nfc, right_nfc):
         return False
-    ratio = difflib.SequenceMatcher(None, left.casefold(), right.casefold()).ratio()
+    if re.findall(r"\d+(?:\.\d+)?", left_nfc) != re.findall(r"\d+(?:\.\d+)?", right_nfc):
+        return False
+    ratio = difflib.SequenceMatcher(None, left_nfc.casefold(), right_nfc.casefold()).ratio()
     if ratio >= 0.84:
         return True
-    left_terms = _content_terms(left)
-    right_terms = _content_terms(right)
+    left_terms = _content_terms(left_nfc)
+    right_terms = _content_terms(right_nfc)
     if not left_terms or not right_terms:
         return False
     return len(left_terms & right_terms) / len(left_terms | right_terms) >= 0.8

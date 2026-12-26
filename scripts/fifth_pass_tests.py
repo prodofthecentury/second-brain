@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -942,5 +943,128 @@ class DoctorVaultTests(unittest.TestCase):
         self.assertIn("auto=qwen2.5-coder:7b", text)
 
 
+class DistinctFactDedupeTests(unittest.TestCase):
+    def _fake_vault(self):
+        tmp = tempfile.TemporaryDirectory()
+        vault = Path(tmp.name) / "vault"
+        vault.mkdir()
+        return tmp, vault
+
+    def test_nfc_and_nfd_claims_share_one_dedupe_key(self) -> None:
+        from scripts.ollama_refinery import _claims_are_near_duplicates, _normalized_claim_key, _norm_quote
+
+        nfc = unicodedata.normalize("NFC", "Café roast starts before dawn.")
+        nfd = unicodedata.normalize("NFD", "Café roast starts before dawn.")
+        self.assertNotEqual(nfc, nfd)
+        nfc_doc = "---\nid: nfc\n---\n\n## Claim\n" + nfc + "\n"
+        nfd_doc = "---\nid: nfd\n---\n\n## Claim\n" + nfd + "\n"
+        self.assertEqual(_normalized_claim_key(nfc_doc), _normalized_claim_key(nfd_doc))
+        self.assertTrue(_claims_are_near_duplicates(nfc, nfd))
+        self.assertEqual(_norm_quote(nfc), _norm_quote(nfd))
+
+    def test_generated_distinct_facts_stay_apart_and_neighbours_merge(self) -> None:
+        from scripts.ollama_refinery import _claims_are_near_duplicates, _same_fact
+
+        entities = ("mira", "oren", "sable", "quill", "nara", "ivel")
+        places = ("kelso", "darvel", "oruan", "pelor", "westby")
+        number_pairs = (("three", "four"), ("seven", "nine"), ("12", "18"), ("21", "34"))
+        merges = 0
+        pairs = 0
+
+        def _check_distinct(left: str, right: str) -> None:
+            nonlocal merges, pairs
+            pairs += 1
+            if _claims_are_near_duplicates(left, right) or _same_fact(left, left, right, right):
+                merges += 1
+
+        for index, left_name in enumerate(entities):
+            right_name = entities[(index + 1) % len(entities)]
+            _check_distinct(
+                f"{left_name} stores the vault key in the desk drawer.",
+                f"{right_name} stores the vault key in the desk drawer.",
+            )
+        for index, left_place in enumerate(places):
+            right_place = places[(index + 1) % len(places)]
+            _check_distinct(
+                f"The {left_place} workshop opens at dawn.",
+                f"The {right_place} workshop opens at dawn.",
+            )
+        for left_num, right_num in number_pairs:
+            _check_distinct(
+                f"The crate holds {left_num} spare blades.",
+                f"The crate holds {right_num} spare blades.",
+            )
+        stems = (
+            "The vault backup is encrypted at rest.",
+            "The side door stays locked after dusk.",
+            "The spare motor is mounted on the left rail.",
+        )
+        for stem in stems:
+            negated = stem.replace(" is ", " is not ", 1).replace(" stays ", " stays not ", 1)
+            if negated == stem:
+                negated = stem.replace(".", " never.", 1) if stem.endswith(".") else stem + " never"
+            _check_distinct(stem, negated)
+
+        neighbour_merges = 0
+        neighbour_pairs = 0
+        nfc = unicodedata.normalize("NFC", "Café roast starts before dawn.")
+        nfd = unicodedata.normalize("NFD", "Café roast starts before dawn.")
+        neighbour_pairs += 1
+        if _claims_are_near_duplicates(nfc, nfd) and _same_fact(nfc, nfc, nfd, nfd):
+            neighbour_merges += 1
+        paraphrase_left = "Nightly copies leave the vault at 02:00."
+        paraphrase_right = "Nightly copies leave the vault at 02:00 each dawn."
+        neighbour_pairs += 1
+        if _claims_are_near_duplicates(paraphrase_left, paraphrase_right):
+            neighbour_merges += 1
+        same_digits_left = "Port 11434 serves the local notebook."
+        same_digits_right = "Port 11434 serves the local notebook today."
+        neighbour_pairs += 1
+        if _claims_are_near_duplicates(same_digits_left, same_digits_right):
+            neighbour_merges += 1
+
+        print(f"DISTINCT_FACT_PAIRS {pairs} MERGES {merges}")
+        print(f"NEIGHBOUR_PAIRS {neighbour_pairs} MERGES {neighbour_merges}")
+        self.assertGreaterEqual(pairs, 16)
+        self.assertEqual(merges, 0)
+        self.assertEqual(neighbour_merges, neighbour_pairs)
+
+    def test_draft_keeps_distinct_entity_and_negation_atoms(self) -> None:
+        from scripts.ollama_refinery import draft_memory_atoms
+
+        source = (
+            "Mira stores the vault key in the desk drawer. "
+            "Oren stores the vault key in the desk drawer. "
+            "The vault backup is encrypted at rest. "
+            "The vault backup is not encrypted at rest."
+        )
+        recorded = (
+            '{"atoms":['
+            '{"title":"Mira key","claim":"Mira stores the vault key in the desk drawer.",'
+            '"evidence":"Mira stores the vault key in the desk drawer.","why":"a","memory_type":"semantic"},'
+            '{"title":"Oren key","claim":"Oren stores the vault key in the desk drawer.",'
+            '"evidence":"Oren stores the vault key in the desk drawer.","why":"b","memory_type":"semantic"},'
+            '{"title":"Encrypted","claim":"The vault backup is encrypted at rest.",'
+            '"evidence":"The vault backup is encrypted at rest.","why":"c","memory_type":"semantic"},'
+            '{"title":"Plain","claim":"The vault backup is not encrypted at rest.",'
+            '"evidence":"The vault backup is not encrypted at rest.","why":"d","memory_type":"semantic"}'
+            "]}"
+        )
+        tmp, vault = self._fake_vault()
+        try:
+            with patch.dict(os.environ, {"BRAIN_VAULT_DIR": str(vault)}, clear=False):
+                with patch("scripts.ollama_refinery.chat_with_fallback", return_value={"message": {"content": recorded}}):
+                    drafted = draft_memory_atoms(source, "0-raw/distinct-facts.md", "House rules")
+        finally:
+            tmp.cleanup()
+        claims = [document.split("## Claim\n", 1)[1].split("\n", 1)[0] for document in drafted]
+        self.assertTrue(any(claim.startswith("Mira ") for claim in claims))
+        self.assertTrue(any(claim.startswith("Oren ") for claim in claims))
+        self.assertTrue(any("is encrypted" in claim and "not" not in claim for claim in claims))
+        self.assertTrue(any("is not encrypted" in claim for claim in claims))
+        self.assertEqual(len(claims), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
+
