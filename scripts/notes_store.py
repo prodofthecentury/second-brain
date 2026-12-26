@@ -85,10 +85,58 @@ from scripts.lexical_store import (  # noqa: E402
     upsert_lexical_atoms,
 )
 from scripts.memory_format import split_frontmatter  # noqa: E402
-from scripts.memory_review import parse_frontmatter_values, parse_scalar_list  # noqa: E402
+from scripts.memory_review import _FM_KV_RE, _FM_LIST_RE, parse_frontmatter_values, parse_scalar_list  # noqa: E402
 from scripts.recall import normalize_project_tag, project_tags_match  # noqa: E402
 
 NOTE_ORIGINS = frozenset({"owner_note", "owner_import", "agent_capture", "web_clipper"})
+
+_NOT_OWNER_WRITTEN = ("agent_capture", "web_clipper")
+
+
+def _origin_items(lines: list[str] | None) -> list[str]:
+    """Every origin value in one reading, normalised; [] when the reading has no origin key."""
+    if lines is None:
+        return []
+    items: list[str] = []
+    i, n = 0, len(lines)
+    while i < n:
+        match = _FM_KV_RE.match(lines[i])
+        j = i + 1
+        if match:
+            while j < n and not (_FM_KV_RE.match(lines[j]) and not _FM_LIST_RE.match(lines[j])):
+                j += 1
+            if match.group(1) == "origin":
+                value = parse_frontmatter_values(lines[i:j]).get("origin")
+                if value == [] or value == "":
+                    items.append("owner_note")
+                elif isinstance(value, str) and value in NOTE_ORIGINS:
+                    items.append(value)
+                elif isinstance(value, str) and value.strip() in _NOT_OWNER_WRITTEN:
+                    items.append(value.strip())
+                else:
+                    items.append("unknown")
+        i = j if match else i + 1
+    return items
+
+
+def read_recorded_origin(text: str) -> str:
+    """The one reader of a note's recorded origin. Every origin value in both readings counts."""
+    split = split_frontmatter(text)
+    seen = _origin_items(split[0] if split else None)
+    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in (text or "").strip().split("\n")]
+    if lines and lines[0].strip() == "---":
+        end = next((i for i, ln in enumerate(lines[1:], start=1) if ln.strip() == "---"), None)
+        if end is not None:
+            seen += _origin_items(lines[1:end])
+    distinct = set(seen)
+    if len(distinct) <= 1:
+        return seen[0] if seen else "owner_note"
+    for reading in seen:
+        if reading in _NOT_OWNER_WRITTEN:
+            return reading
+    return "owner_import" if "owner_import" in distinct else "unknown"
+
+
 AGENT_ORIGINS = frozenset({"agent_capture"})
 MAX_NOTE_BYTES = 2_000_000
 MAX_AGENT_CAPTURE_CHARS = 16_000

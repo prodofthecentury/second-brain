@@ -308,6 +308,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin 0b family table and mutant harness: 96 table cases, 26 harness guard cases, 16 wrong-table, 13 + 12 guard, 6 harness mutant and 8 fixture runs (run directly: scripts/note_origin_0b_tests.py)",
         (str(SCRIPTS_DIR / "note_origin_0b_tests.py"),),
     ),
+    (
+        "note_origin_reader_tests",
+        "Note-origin A1a-1 reader: read_recorded_origin T01-T09, generated family against an independent oracle, no-caller AST backstop, SymPy on/off (scripts/note_origin_reader_tests.py)",
+        ("-m", "unittest", "scripts.note_origin_reader_tests"),
+    ),
 )
 
 
