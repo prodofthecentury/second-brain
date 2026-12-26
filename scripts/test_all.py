@@ -313,6 +313,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin A1a-1 reader: read_recorded_origin T01-T09, generated family against an independent oracle, no-caller AST backstop, SymPy on/off (scripts/note_origin_reader_tests.py)",
         ("-m", "unittest", "scripts.note_origin_reader_tests"),
     ),
+    (
+        "note_origin_wiring_tests",
+        "Note-origin A1a-2a wiring: parse_note, verify atom, interim edit rule, labels and chat origin_label, W01-W11 (scripts/note_origin_wiring_tests.py)",
+        ("-m", "unittest", "scripts.note_origin_wiring_tests"),
+    ),
 )
 
 

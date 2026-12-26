@@ -91,6 +91,12 @@ from scripts.recall import normalize_project_tag, project_tags_match  # noqa: E4
 NOTE_ORIGINS = frozenset({"owner_note", "owner_import", "agent_capture", "web_clipper"})
 
 _NOT_OWNER_WRITTEN = ("agent_capture", "web_clipper")
+ORIGIN_LABELS = {
+    "owner_note": "origin: owner_note, unverified",
+    "owner_import": "origin: owner_import, unverified",
+    "agent_capture": "origin: agent_capture, not owner-written, unverified",
+    "web_clipper": "origin: web_clipper, not owner-written, unverified",
+}
 
 
 def _origin_items(lines: list[str] | None) -> list[str]:
@@ -135,6 +141,10 @@ def read_recorded_origin(text: str) -> str:
         if reading in _NOT_OWNER_WRITTEN:
             return reading
     return "owner_import" if "owner_import" in distinct else "unknown"
+
+
+def note_origin_label(origin: str) -> str:
+    return ORIGIN_LABELS.get(origin, "origin: unknown, unverified")
 
 
 AGENT_ORIGINS = frozenset({"agent_capture"})
@@ -301,10 +311,11 @@ def parse_note(text: str, filename: str = "") -> tuple[dict[str, object], str]:
     parsed = split_frontmatter(text)
     if parsed is None:
         first_heading = re.search(r"^#\s+(.+)$", text or "", re.MULTILINE)
-        return {"title": first_heading.group(1).strip() if first_heading else Path(filename).stem}, text or ""
+        return {"title": first_heading.group(1).strip() if first_heading else Path(filename).stem, "origin": read_recorded_origin(text)}, text or ""
     raw_meta, body_lines = parsed
     values = parse_frontmatter_values(raw_meta)
     meta: dict[str, object] = dict(values)
+    meta["origin"] = read_recorded_origin(text)
     title = values.get("title")
     if isinstance(title, str):
         try:
