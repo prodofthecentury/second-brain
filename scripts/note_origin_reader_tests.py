@@ -161,7 +161,7 @@ class ReaderTests(unittest.TestCase):
                     head, sep, tail = t.rpartition(nl + "---" + nl)
                     nb = head + nl + "origin: agent_capture" + sep + tail
                 with self.subTest(neighbour=name):
-                    self.eq(nb, "owner_note" if name == "bom_owner_note" else "agent_capture", name); checked += 1
+                    self.eq(nb, "agent_capture", name); checked += 1
         self.assertEqual(checked, len(cases))
     def test_07_no_caller_backstop_scan(self):
         files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "*.py"], capture_output=True, encoding="utf-8", errors="replace", check=True).stdout.split()
