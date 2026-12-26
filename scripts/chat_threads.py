@@ -86,12 +86,6 @@ PERSONA_PROFILES: dict[str, dict[str, str]] = {
     },
 }
 
-_PRONOUN_FOLLOWUP_RE = re.compile(
-    r"(?i)\b(?:it|its|itself|that|this|those|these|they|them|their|theirs|he|him|his|she|her|hers|same|former|latter)\b"
-)
-_ELLIPSIS_PREFIX_RE = re.compile(
-    r"(?i)^\s*(?:and\b|also\b|what\s+about\b|how\s+about\b|why\b|when\b|where\b|how\s+does\b|can\s+it\b|does\s+it\b|is\s+it\b|what\s+else\b|tell\s+me\s+more\b|explain\s+more\b|elaborate\b)"
-)
 _COREF_STOP_WORDS = set(FTS_STOP_WORDS) | {
     "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by", "can", "could",
     "did", "do", "does", "for", "from", "had", "has", "have", "having", "how", "i", "in", "into",
@@ -103,6 +97,22 @@ _COREF_STOP_WORDS = set(FTS_STOP_WORDS) | {
     "claim", "claims", "source", "sources", "memory", "notes", "answer", "question",
 }
 _TECH_TERM_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.:/-]{2,48}")
+_TRUE_ANAPHOR_RE = re.compile(r"(?i)\b(?:it|its|itself|they|them|their|theirs|he|him|his|she|her|hers)\b")
+_DISCOURSE_ANAPHOR_RE = re.compile(r"(?i)\b(?:same|former|latter)\b")
+_DEMONSTRATIVE_RE = re.compile(r"(?i)\b(?:this|that|these|those)\b")
+_SELECTION_ANAPHOR_RE = re.compile(
+    r"(?i)\b(?:this|that|these|those|the)\s+(?:ones?|others?|first|second|third|fourth|fifth|last|next|previous|former|latter)\b"
+    r"|\b(?:first|second|third|last|other)\s+ones?\b"
+)
+_DUMMY_IT_RE = re.compile(
+    r"(?i)\b(?:is|was|are|were|isn't|wasn't|aren't|weren't)\s+it\s+(?:true|possible|likely|clear|obvious|the\s+case)\s+that\b"
+)
+_TRUE_ELLIPSIS_PREFIX_RE = re.compile(
+    r"(?i)^\s*(?:and\b|also\b|what\s+about\b|how\s+about\b|what\s+else\b|tell\s+me\s+more\b|explain\s+more\b|elaborate\b|can\s+it\b|does\s+it\b|is\s+it\b)"
+)
+_BARE_WH_PREFIX_RE = re.compile(r"(?i)^\s*(?:why|when|where|how(?:\s+does|\s+do|\s+did|\s+is|\s+are|\s+can)?)\b")
+_SELECTION_WORDS = frozenset({"one", "ones", "other", "others", "first", "second", "third", "fourth", "fifth", "last", "next", "previous", "same", "former", "latter"})
+_SELF_CONTAINED_CONTENT_MIN = 2
 
 
 class ChatThreadError(ValueError):
@@ -742,6 +752,44 @@ def _extract_salient_terms(text: str, *, limit: int = 8) -> list[str]:
     return out
 
 
+def _demonstrative_is_anaphor(query: str) -> bool:
+    for match in _DEMONSTRATIVE_RE.finditer(query or ""):
+        nxt = re.match(r"\s+([A-Za-z][A-Za-z0-9_.:/-]*)", query[match.end() :])
+        if nxt is None:
+            return True
+        word = nxt.group(1).casefold()
+        if word in _SELECTION_WORDS or word in _COREF_STOP_WORDS:
+            return True
+    return False
+
+
+def _independent_content_terms(query: str) -> list[str]:
+    return [term for term in _extract_salient_terms(query, limit=12) if term not in _SELECTION_WORDS]
+
+
+def query_needs_followup_expansion(query: str) -> bool:
+    raw_q = str(query or "").strip()
+    if not raw_q:
+        return False
+    dummy_it = bool(_DUMMY_IT_RE.search(raw_q))
+    probe = _DUMMY_IT_RE.sub(" ", raw_q) if dummy_it else raw_q
+    if (
+        _TRUE_ANAPHOR_RE.search(probe)
+        or _DISCOURSE_ANAPHOR_RE.search(probe)
+        or _demonstrative_is_anaphor(probe)
+        or _SELECTION_ANAPHOR_RE.search(probe)
+    ):
+        return True
+    content_n = len(_independent_content_terms(raw_q))
+    if dummy_it and content_n >= _SELF_CONTAINED_CONTENT_MIN:
+        return False
+    if _TRUE_ELLIPSIS_PREFIX_RE.search(raw_q):
+        return content_n < _SELF_CONTAINED_CONTENT_MIN
+    if _BARE_WH_PREFIX_RE.search(raw_q) and content_n == 0:
+        return True
+    return False
+
+
 def resolve_followup_query(
     query: str,
     history: Sequence[dict[str, Any]] | None,
@@ -755,12 +803,7 @@ def resolve_followup_query(
     if not raw_q or not history:
         return raw_q, False
 
-    q_content_terms = _extract_salient_terms(raw_q, limit=12)
-    has_pronoun = bool(_PRONOUN_FOLLOWUP_RE.search(raw_q))
-    has_ellipsis = bool(_ELLIPSIS_PREFIX_RE.search(raw_q))
-    short_followup = len(q_content_terms) <= 2
-
-    if not (has_pronoun or has_ellipsis or short_followup):
+    if not query_needs_followup_expansion(raw_q):
         return raw_q, False
 
     prior_user_texts: list[str] = []
