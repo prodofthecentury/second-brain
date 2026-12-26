@@ -171,7 +171,7 @@ MUTANTS = {  # id: (killing row, variants); every variant must be killed by an a
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__); parser.add_argument("--expect-tests", type=int, default=37); parser.add_argument("--expect-mutants", type=int, default=24)
     args = parser.parse_args(argv); real = {"py": (ROOT / CLS).read_text(encoding="utf-8"), "yml": (ROOT / CI).read_text(encoding="utf-8")}
-    print("sympy:", "blocked" if sys.modules.get("sympy", 0) is None else "not blocked by sys.modules"); killed, green = 0, set()
+    killed, green = 0, set()
     for n in sorted(ROWS):
         try: ROWS[n](real); green.add(n); print(f"T{n:02d} PASS")
         except Exception as exc: print(f"T{n:02d} FAIL {type(exc).__name__}: {exc}")
