@@ -23,10 +23,7 @@ def is_fast_path(path: str) -> bool:
 def classify_paths(paths) -> str:
     if not paths:
         return "full"
-    for path in paths:
-        if not is_fast_path(path):
-            return "full"
-    return "fast"
+    return "full" if any(not is_fast_path(p) for p in paths) else "fast"
 
 def parse_name_status_z(data: bytes) -> list[str] | None:
     if not data:
@@ -38,13 +35,10 @@ def parse_name_status_z(data: bytes) -> list[str] | None:
     try:
         while i < len(parts):
             status = parts[i].decode("utf-8"); i += 1
-            if not status:
+            need = 2 if status[:1] in ("R", "C") else 1
+            if not status or i + need > len(parts):
                 return None
-            need = 2 if status[0] in ("R", "C") else 1
-            if i + need > len(parts):
-                return None
-            for _ in range(need):
-                paths.append(parts[i].decode("utf-8")); i += 1
+            paths.extend(p.decode("utf-8") for p in parts[i:i + need]); i += need
     except UnicodeDecodeError:
         return None
     return paths
@@ -63,10 +57,8 @@ def classify_git(repo: Path, base: str, head: str) -> str:
 def emit(full_matrix: bool) -> None:
     line = f"full_matrix={'true' if full_matrix else 'false'}"
     print(line)
-    out = os.environ.get("GITHUB_OUTPUT")
-    if out:
-        with open(out, "a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
+    if os.environ.get("GITHUB_OUTPUT"):
+        open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8").write(line + "\n")
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()

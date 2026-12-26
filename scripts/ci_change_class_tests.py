@@ -37,14 +37,12 @@ class CiChangeClassTests(unittest.TestCase):
         self.assertEqual((cic.classify_paths([]), cic.classify_paths(None)), ("full", "full"))
 
     def test_generated_family_renames_mutants_and_workflow(self) -> None:
-        rng = random.Random(SEED)
-        alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+        rng, alphabet = random.Random(SEED), "abcdefghijklmnopqrstuvwxyz0123456789"
         for i in range(24):
             stem = "".join(rng.choice(alphabet) for _ in range(8))
             prefix, suf = ("docs" if i % 2 == 0 else "buildlog"), (".md", ".txt", ".jsonl")[i % 3]
             self.assertEqual(cic.classify_paths([f"{prefix}/{stem}{suf}"]), "fast")
-            neighbour = f"{prefix}/{stem}.py" if i % 2 == 0 else f"scripts/{stem}.md"
-            self.assertEqual(cic.classify_paths([neighbour]), "full")
+            self.assertEqual(cic.classify_paths([f"{prefix}/{stem}.py" if i % 2 == 0 else f"scripts/{stem}.md"]), "full")
         print(f"generated family seed {SEED}: fast 24, full neighbours 24")
         with tempfile.TemporaryDirectory() as td:
             root = Path(td).resolve(); repo = init_repo(root)
@@ -63,7 +61,7 @@ class CiChangeClassTests(unittest.TestCase):
         src = (ROOT / "scripts" / "ci_change_class.py").read_text(encoding="utf-8")
         mutants = {
             "always_fast": src.replace('return "full"', 'return "fast"'),
-            "ignore_rename_old": src.replace('need = 2 if status[0] in ("R", "C") else 1', "need = 1"),
+            "ignore_rename_old": src.replace('need = 2 if status[:1] in ("R", "C") else 1', "need = 1"),
             "py_as_docs": src.replace('FAST_SUFFIXES = (".md", ".txt", ".jsonl")', 'FAST_SUFFIXES = (".md", ".txt", ".jsonl", ".py")'),
             "drop_allowlist_exception": src.replace('FULL_EXACT = frozenset({"buildlog/loop-allowlist.txt"})', "FULL_EXACT = frozenset()"),
         }
@@ -71,14 +69,11 @@ class CiChangeClassTests(unittest.TestCase):
         for name, text in mutants.items():
             self.assertNotEqual(text, src, name)
             ns: dict[str, object] = {}; exec(compile(text, f"<mutant {name}>", "exec"), ns)
-            killed = {
-                "always_fast": ns["classify_paths"](["scripts/app.py"]) == "fast",
-                "ignore_rename_old": ns["parse_name_status_z"](b"R100\0scripts/app.py\0docs/app.md\0") != ["scripts/app.py", "docs/app.md"],
-                "py_as_docs": ns["is_fast_path"]("docs/tool.py") is True,
-                "drop_allowlist_exception": ns["is_fast_path"]("buildlog/loop-allowlist.txt") is True,
-            }[name]
-            if not killed:
-                survivors.append(name)
+            killed = {"always_fast": ns["classify_paths"](["scripts/app.py"]) == "fast",
+                      "ignore_rename_old": ns["parse_name_status_z"](b"R100\0scripts/app.py\0docs/app.md\0") != ["scripts/app.py", "docs/app.md"],
+                      "py_as_docs": ns["is_fast_path"]("docs/tool.py") is True,
+                      "drop_allowlist_exception": ns["is_fast_path"]("buildlog/loop-allowlist.txt") is True}[name]
+            survivors += [] if killed else [name]
         print(f"mutants run {len(mutants)}, survivors {len(survivors)}")
         self.assertEqual(survivors, [])
         text = CI.read_text(encoding="utf-8"); doc = yaml.safe_load(text); head = text.split("jobs:", 1)[0]
