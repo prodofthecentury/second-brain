@@ -19,8 +19,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  classify-changes:
+    name: classify changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      full_matrix: ${{ steps.classify.outputs.full_matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: classify
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set +e
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            python3 scripts/ci_change_class.py --force-full
+            exit $?
+          fi
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          python3 scripts/ci_change_class.py --base "origin/${{ github.base_ref }}" --head HEAD
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "full_matrix=true" >> "$GITHUB_OUTPUT"
+            exit "$code"
+          fi
+
+      - name: Docs/ledger ledger check
+        if: steps.classify.outputs.full_matrix == 'false'
+        timeout-minutes: 5
+        run: python3 buildlog/tools/buildlog.py check
+
   build-and-test:
     name: ${{ matrix.os }} (Python ${{ matrix.python-version }})
+    needs: classify-changes
+    if: always()
+    timeout-minutes: 360
     # Fork/PR builds always execute on GitHub-hosted runners; optional SB_*_RUNNER overrides apply only to trusted push/dispatch runs.
     runs-on: ${{ (github.event_name != 'pull_request' && ((matrix.os == 'windows-latest' && vars.SB_WINDOWS_RUNNER) || (matrix.os == 'macos-latest' && vars.SB_MACOS_RUNNER) || (matrix.os == 'ubuntu-latest' && vars.SB_LINUX_RUNNER))) || matrix.os }}
     strategy:
@@ -41,7 +79,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Linux headless GUI & Electron dependencies
-        if: runner.os == 'Linux'
+        if: needs.classify-changes.outputs.full_matrix != 'false' && runner.os == 'Linux'
+        timeout-minutes: 15
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -63,25 +102,32 @@ jobs:
             espeak-ng
 
       - name: Set up uv
+        if: needs.classify-changes.outputs.full_matrix != 'false'
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           enable-cache: true
 
       - name: Install Python ${{ matrix.python-version }} & sync environment
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 20
         run: |
           uv python install ${{ matrix.python-version }}
           uv sync --locked --python ${{ matrix.python-version }}
 
       - name: Set up Node.js
+        if: needs.classify-changes.outputs.full_matrix != 'false'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
       - name: Generate multi-platform icons
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 10
         run: uv run --frozen python scripts/make_icons.py
 
       - name: Windows sandbox fail-closed smoke
-        if: runner.os == 'Windows'
+        if: needs.classify-changes.outputs.full_matrix != 'false' && runner.os == 'Windows'
+        timeout-minutes: 30
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
@@ -96,6 +142,8 @@ jobs:
           exit "$code"
 
       - name: Verify POSIX shell scripts & plugin templates use LF line endings
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 10
         shell: bash
         run: |
           uv run --frozen python -c '
@@ -116,6 +164,8 @@ jobs:
           '
 
       - name: Initialize isolated CI vault & run all Python unit, contract, doctor, scale & AppTest suites
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 300
         shell: bash
         env:
           BRAIN_CI_CODE_ONLY: "1"
@@ -133,11 +183,15 @@ jobs:
             --exclude desktop_ui_tests vscode_extension_tests wheel_packaging_tests
 
       - name: Build wheel & run isolated clean-wheel venv tests
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 30
         run: |
           uv build --out-dir dist
           uv run --frozen python -m unittest scripts.wheel_packaging_tests -v
 
       - name: Build offline wheelhouse, VS Code VSIX, Browser Web Clipper MV3 & Mobile PWA
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 45
         run: |
           uv run --frozen python scripts/build_wheelhouse.py --out-dir dist/wheelhouse --strict-lock-downloads
           uv run --frozen python scripts/build_vsix.py --out-dir dist
@@ -146,7 +200,8 @@ jobs:
 
       - name: Run VS Code extension tests (zero-dependency Node test runner)
         # Windows, macOS, and Linux Python 3.11 do not set skip_gui_pack, so this step runs there.
-        if: ${{ !matrix.skip_gui_pack }}
+        if: needs.classify-changes.outputs.full_matrix != 'false' && !matrix.skip_gui_pack
+        timeout-minutes: 30
         shell: bash
         run: |
           if [ -f extensions/vscode-second-brain/package-lock.json ]; then
@@ -155,7 +210,8 @@ jobs:
           uv run --frozen python scripts/run_vscode_tests.py
 
       - name: Run Electron desktop tests, unpacked directory build & packaged --smoke-test
-        if: ${{ !matrix.skip_gui_pack }}
+        if: needs.classify-changes.outputs.full_matrix != 'false' && !matrix.skip_gui_pack
+        timeout-minutes: 60
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -177,6 +233,8 @@ jobs:
   # Engine unit tests with SymPy and without it. A failure fails the workflow.
   reason-hard-gate:
     name: reason hard gate
+    needs: classify-changes
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -184,19 +242,26 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up uv
+        if: needs.classify-changes.outputs.full_matrix != 'false'
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           enable-cache: true
 
       - name: Install Python 3.12 and the locked environment
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 10
         run: |
           uv python install 3.12
           uv sync --locked --python 3.12
 
       - name: Reason engine with SymPy
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 10
         run: uv run --frozen python -m unittest scripts.reason_engine_tests -q
 
       - name: Reason engine without SymPy
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 10
         run: |
           uv pip uninstall --python .venv/bin/python sympy
           uv run --no-sync --python .venv/bin/python -m unittest scripts.reason_engine_tests -q
@@ -204,6 +269,8 @@ jobs:
   # Publishes the pinned fb57089 harness result. The Overseer reads this artifact, not an agent report.
   harness-gates:
     name: harness gates fb57089
+    needs: classify-changes
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -213,16 +280,21 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
+        if: needs.classify-changes.outputs.full_matrix != 'false'
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           enable-cache: true
 
       - name: Install Python 3.12 and the locked environment
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 10
         run: |
           uv python install 3.12
           uv sync --locked --python 3.12
 
       - name: Run fb57089 harness in both SymPy modes
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 20
         env:
           ENGINE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HARNESS_SHA: fb57089a62c1ef4a2132f07dbfe99c1c8e5a8042
@@ -290,7 +362,7 @@ jobs:
           exit "$gates_code"
 
       - name: Publish harness gates artifact
-        if: always()
+        if: always() && needs.classify-changes.outputs.full_matrix != 'false'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: harness-gates-fb57089
@@ -299,6 +371,8 @@ jobs:
   # Known HARD tuples must match the committed fingerprint. Drift fails the job.
   hard-gates:
     name: hard-gates
+    needs: classify-changes
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -311,9 +385,12 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
+        if: needs.classify-changes.outputs.full_matrix != 'false'
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
 
       - name: Install Python 3.12 with the math extra
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 15
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq bubblewrap
@@ -321,6 +398,8 @@ jobs:
           uv sync --locked --extra math --python 3.12
 
       - name: Validate, both SymPy passes, ci-mock, and the canary
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           if [ -n "${{ vars.PINNED_HARNESS_SHA }}" ]; then
@@ -332,6 +411,8 @@ jobs:
 
   hard-failure-fingerprint:
     name: hard-failure-fingerprint
+    needs: classify-changes
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -341,9 +422,12 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
+        if: needs.classify-changes.outputs.full_matrix != 'false'
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
 
       - name: Compare observed HARD failures with the engine fingerprint
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           if [ -z "${{ github.base_ref }}" ]; then
@@ -380,10 +464,14 @@ jobs:
 
   reason-bench-windows-crlf:
     name: windows crlf reason-bench
+    needs: classify-changes
+    if: always()
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - name: Force core.autocrlf before checkout
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 5
         shell: bash
         run: git config --global core.autocrlf true
 
@@ -391,15 +479,20 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up uv
+        if: needs.classify-changes.outputs.full_matrix != 'false'
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
 
       - name: Install Python 3.12 and sync
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 15
         shell: bash
         run: |
           uv python install 3.12
           uv sync --locked --python 3.12
 
       - name: Validate the benchmark and the CRLF hash tests
+        if: needs.classify-changes.outputs.full_matrix != 'false'
+        timeout-minutes: 15
         shell: bash
         run: |
           uv run --frozen python -m scripts.reason_bench validate

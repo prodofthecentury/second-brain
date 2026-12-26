@@ -313,6 +313,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin A1a-1 reader: read_recorded_origin T01-T09, generated family against an independent oracle, no-caller AST backstop, SymPy on/off (scripts/note_origin_reader_tests.py)",
         ("-m", "unittest", "scripts.note_origin_reader_tests"),
     ),
+    (
+        "ci_change_class_tests",
+        "CI timeout and docs/ledger fast-path classifier: fail-closed paths, renames, mutants (scripts/ci_change_class_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "ci_change_class_tests.py")),
+    ),
 )
 
 
