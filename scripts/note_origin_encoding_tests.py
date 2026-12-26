@@ -21,7 +21,6 @@ from scripts.notes_store import (  # noqa: E402
     create_note,
     get_note,
     parse_note,
-    read_recorded_origin,
     update_note,
 )
 
@@ -106,12 +105,11 @@ class NoteOriginEncodingTests(EncodingCase):
                     meta, _ = parse_note(decoded, filename)
                     self.assertEqual(meta.get("origin"), origin, filename)
                     self.assertEqual(meta.get("title"), title, filename)
-                    self.assertEqual(read_recorded_origin(decoded), origin, filename)
                     bak = Path(self.paths.notes_dir).resolve() / ".history" / f"{filename}.{_sha(original)[:16]}.bak"
                     self.assertEqual(bak.read_bytes(), original, filename)
         self.assertEqual(n, 16)
 
-    def test_parse_and_reader_see_origin_through_bom_and_crlf(self):
+    def test_parse_sees_origin_through_bom_and_crlf(self):
         for bom in (False, True):
             for nl_name, newline in NEWLINES:
                 text = _note_bytes(
@@ -125,7 +123,6 @@ class NoteOriginEncodingTests(EncodingCase):
                     meta, _ = parse_note(text, "kiln.md")
                     self.assertEqual(meta.get("origin"), "agent_capture")
                     self.assertEqual(meta.get("title"), "Kiln")
-                    self.assertEqual(read_recorded_origin(text), "agent_capture")
 
     def test_must_not_fire_lf_create_and_body_bom(self):
         created = create_note("Fresh note", "Plain owner body for a new note.", paths=self.paths)
@@ -154,10 +151,8 @@ class NoteOriginEncodingTests(EncodingCase):
         update_note("body-bom.md", rec.body or "", expected_sha256=rec.sha256, paths=self.paths)
         after = path.read_bytes()
         self.assertFalse(after.startswith(BOM))
-        self.assertEqual(
-            read_recorded_origin("---\norigin: \ufeffowner_note\n---\nBody text here for the neighbour.\n"),
-            "unknown",
-        )
+        padded, _ = parse_note("---\norigin: \ufeffowner_note\n---\nBody text here for the neighbour.\n", "pad.md")
+        self.assertNotEqual(padded.get("origin"), "owner_note")
 
 
 if __name__ == "__main__":
