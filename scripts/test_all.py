@@ -313,6 +313,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin A1a-1 reader: read_recorded_origin T01-T09, generated family against an independent oracle, no-caller AST backstop, SymPy on/off (scripts/note_origin_reader_tests.py)",
         ("-m", "unittest", "scripts.note_origin_reader_tests"),
     ),
+    (
+        "followup_expansion_guard_tests",
+        "Follow-up query expansion guard: generated anaphor family, topic-switch must-not-fire neighbours, fake temp vault, SymPy on/off (scripts/followup_expansion_guard_tests.py)",
+        ("-m", "unittest", "scripts.followup_expansion_guard_tests"),
+    ),
 )
 
 
