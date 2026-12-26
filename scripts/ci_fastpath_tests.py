@@ -3,7 +3,7 @@ import argparse, json, os, shutil, subprocess, sys, tempfile, types
 from pathlib import Path
 import yaml
 ROOT = Path(__file__).resolve().parents[1]; CI, CLS, COPIED = ".github/workflows/ci.yml", "scripts/ci_fastpath_classify.py", '"$TMP_DIR/ci_fastpath_classify.py"'
-PY, NT = str(Path(sys._base_executable).resolve()), os.name == "nt"; BASH = str(Path(shutil.which("git")).parents[1] / "bin/bash.exe") if NT else "/bin/bash"
+PY, NT = str(Path(sys._base_executable).resolve()), os.name == "nt"; BASH = next((str(p / "bin/bash.exe") for p in Path(shutil.which("git")).parents if (p / "bin/bash.exe").is_file()), "bash") if NT else "/bin/bash"
 FULL, DOCS, REQ, RUN = "mode=full\n", "mode=docs_only\n", '"${{ matrix.python-version }}"', '"$PY_BIN" -I -S '
 SKILL, LEDGER, ENTRIES, ENGINE = ".cursor/skills/phd/SKILL.md", "buildlog/LEDGER.md", "buildlog/ledger/entries.jsonl", "scripts/engine.py"
 IF_FULL, IF_DOCS = "steps.fastpath.outputs.mode != 'docs_only'", "steps.fastpath.outputs.mode == 'docs_only'"
