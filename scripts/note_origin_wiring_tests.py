@@ -93,8 +93,15 @@ class WiringTests(unittest.TestCase):
                 "a" + LS + "origin: agent_capture" + LS + "b.md": body, "a" + NEL + "origin: web_clipper" + NEL + "b.md": body}
         src = Path(tempfile.mkdtemp(prefix="bulksrc-")); vault = Path(tempfile.mkdtemp(prefix="bulkvault-"))
         try:
-            for name, text in srcs.items(): (src / name).write_text(text, encoding="utf-8")
-            p = ns.NotePaths.for_brain(str(vault)); bulk_import.import_folder(src, paths=p)
+            for name, text in srcs.items(): (src / name).write_text(text, encoding="utf-8") if os.name != "nt" or ":" not in name else None
+            cm = None
+            if os.name == "nt":  # NTFS cannot hold ':' names (ADS); feed those 4 through the real import via Path-like sources
+                import time; from pathlib import PurePosixPath; from types import SimpleNamespace; from unittest.mock import patch
+                S = type("S", (), {"__init__": lambda s, n, t: setattr(s, "v", (n, t.encode("utf-8"))), "relative_to": lambda s, b: PurePosixPath(s.v[0]), "read_bytes": lambda s: s.v[1], "stat": lambda s: SimpleNamespace(st_size=len(s.v[1]), st_mtime=time.time()), "__str__": lambda s: s.v[0], "name": property(lambda s: s.v[0]), "stem": property(lambda s: PurePosixPath(s.v[0]).stem), "suffix": property(lambda s: PurePosixPath(s.v[0]).suffix)})
+                vs = [S(n, t) for n, t in srcs.items() if ":" in n]
+                cm = patch.object(bulk_import, "iter_source_files", lambda r: [*sorted(src.glob("*.md")), *vs]); cm.__enter__()
+            try: p = ns.NotePaths.for_brain(str(vault)); bulk_import.import_folder(src, paths=p)
+            finally: cm.__exit__(None, None, None) if cm else None
             out = []
             for name in sorted(x.name for x in Path(p.notes_dir).glob("*.md")):
                 f = Path(p.notes_dir) / name; row = [self.seen(name, p)]
