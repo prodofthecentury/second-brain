@@ -313,6 +313,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin A1a-1 reader: read_recorded_origin T01-T09, generated family against an independent oracle, no-caller AST backstop, SymPy on/off (scripts/note_origin_reader_tests.py)",
         ("-m", "unittest", "scripts.note_origin_reader_tests"),
     ),
+    (
+        "buildlog_packs_search_tests",
+        "Opt-in buildlog.py search --packs: default search unchanged, safe pack walk, ranking, exit codes (scripts/buildlog_packs_search_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "buildlog_packs_search_tests.py")),
+    ),
 )
 
 
