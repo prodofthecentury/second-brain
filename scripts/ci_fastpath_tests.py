@@ -118,7 +118,7 @@ def t36(c, tmp):  # C20: build hook puts a fake uv on $GITHUB_PATH. C23: build h
 @behaves
 def t37(c, tmp):  # real uv on the step's own two lines, then the interpreter-outside-checkout guard
     install, find = [line.strip() for line in script(c).splitlines() if "uv python " in line]
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("UV_", "VIRTUAL_ENV", "PYTHON"))}
+    env = {k: v for k, v in dict(os.environ, GITHUB_OUTPUT=str(tmp / "outer-out")).items() if not k.startswith(("UV_", "VIRTUAL_ENV", "PYTHON"))}  # outer GITHUB_OUTPUT as on a runner
     env.update(HOME=str(tmp), USERPROFILE=str(tmp), UV_PYTHON_INSTALL_DIR=str(tmp / "pythons"), UV_CACHE_DIR=str(tmp / "cache"), UV_OFFLINE="1")
     def uv(repo, line, request):
         command = [BASH, "-ec", line.replace(REQ, '"$REQ"') + '; printf %s "${PY_BIN:-}"']
@@ -128,9 +128,9 @@ def t37(c, tmp):  # real uv on the step's own two lines, then the interpreter-ou
     for name, text in (("uv.toml", url), ("pyproject.toml", "[tool.uv]\n" + url)):
         repo = Path(put(tmp / name.replace(".", "-") / name, text)).parent; assert "sb-missing" not in uv(repo, install, "3.99").stderr, name
         assert "sb-missing" in uv(repo, install.replace("--no-config ", ""), "3.99").stderr, name + " control"
-    bad = Path(put(tmp / "bad/uv.toml", "sb-invalid-key = [\n")).parent; assert uv(bad, find, PY).returncode == 0 and uv(bad, find.replace("--no-config ", ""), PY).returncode != 0
+    bad = Path(put(tmp / "bad/uv.toml", "sb-invalid-key = [\n")).parent; assert uv(bad, find, PY).returncode == 0 and uv(bad, find.replace("--no-config ", ""), PY).returncode != 0, "bad uv.toml find"
     world = World(c, tmp, {LEDGER: "b\n"}); inside = wrapper(world.work / "bin/python")
-    assert world.run(py=wrapper(tmp / "work-sibling/python")) == (0, DOCS)  # prefix neighbour must not be rejected
+    assert world.run(py=wrapper(tmp / "work-sibling/python")) == (0, DOCS), "sibling prefix"  # prefix neighbour must not be rejected
     rejected = [inside, "", inside.upper() if NT else str(world.work / "bin/../bin/python")]
     if not NT:  # creating symlinks needs privileges on Windows
         for link, target in (("link", inside), ("chain", "link"), ("dirlink", world.work / "bin")): (tmp / link).symlink_to(target)
@@ -141,8 +141,8 @@ def t37(c, tmp):  # real uv on the step's own two lines, then the interpreter-ou
     put(venv_site(evil.work / ".venv")[1] / "sb.pth", f"import os; open({str(tmp / 'ran')!r}, 'w').close()\n")
     for args in (("add", "-f", ".venv"), ("commit", "-q", "-m", "venv")): git(evil.work, *args)
     put(evil.tmp / "stub/uv", f'#!/bin/sh\n[ "$2" = install ] || exec "{Path(shutil.which("uv")).as_posix()}" "$@"\n')
-    real = dict(env, UV_NO_CACHE="1", PATH=os.pathsep.join([str(evil.tmp / "stub"), str(Path(PY).parent), env["PATH"]]))
-    assert evil.run(extra=real, ver="%d.%d" % sys.version_info[:2]) == (0, FULL) and not (tmp / "ran").exists() and 'for PY_CMP in "$PY_BIN" "$PY_LEX" "$PY_REAL"; do' in script(c)
+    real = dict({k: env[k] for k in ("HOME", "USERPROFILE", "UV_PYTHON_INSTALL_DIR", "UV_CACHE_DIR", "UV_OFFLINE")}, UV_NO_CACHE="1", PATH=os.pathsep.join([str(evil.tmp / "stub"), str(Path(PY).parent), env["PATH"]]))  # only these: env still holds the outer GITHUB_OUTPUT
+    assert (got := evil.run(extra=real, ver="%d.%d" % sys.version_info[:2])) == (0, FULL) and not (tmp / "ran").exists() and 'for PY_CMP in "$PY_BIN" "$PY_LEX" "$PY_REAL"; do' in script(c), (got, (tmp / "ran").exists())
 FULL_PATHS = {3: "scripts/a.py", 4: CI, 5: "a.json", 6: "pyproject.toml", 7: "a.js", 8: "a.ts", 17: "scripts/foo.md", 18: "README.md", 19: "docs/runbooks/templates/atom.md", 23: ".cursor/skills/a/b/SKILL.md", 24: ".cursor/skills/PhD/SKILL.md", 26: "buildlog/cards/H-20261226-x.md", 27: (LEDGER, "100755"), 28: (SKILL, "120000")}
 ROWS = {1: t01, 2: lambda c: family(c, SKILL), 9: expect([LEDGER, "a.py"]), 10: expect([]), 11: t11, 12: expect(LEDGER, event="push"), 13: expect(LEDGER, event="workflow_dispatch"), 14: unsafe("buildlog/cards/../../scripts/x.md"),
     15: unsafe("/" + LEDGER), 16: unsafe("buildlog\\LEDGER.md", "C:" + LEDGER), 20: t20, 21: t21, 22: t22, 25: expect(".cursor/skills/ph_d/SKILL.md", ".cursor/skills/ph.d/SKILL.md"),
