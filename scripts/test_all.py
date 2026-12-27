@@ -314,6 +314,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", "scripts.note_origin_reader_tests"),
     ),
     (
+        "note_origin_wiring_tests",
+        "Note-origin A1a-2a wiring: parse_note, verify atom, interim edit rule, labels and chat origin_label, W01-W11 (scripts/note_origin_wiring_tests.py)",
+        ("-m", "unittest", "scripts.note_origin_wiring_tests"),
+    ),
+    (
         "ci_change_class_tests",
         "CI timeout and docs/ledger fast-path classifier: fail-closed paths, renames, mutants (scripts/ci_change_class_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "ci_change_class_tests.py")),

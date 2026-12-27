@@ -663,12 +663,12 @@ def retrieve_context(
                 proj_tags = [t for t in clean_tags if t.lower().startswith("project:")]
                 if not proj_tags or not all(project_tags_match((t,), (scope_tag,)) for t in proj_tags):
                     continue
-            from scripts.notes_store import get_note
+            from scripts.notes_store import get_note, note_origin_label
 
             full = get_note(rec.filename, paths=paths.notes)
             excerpt = _note_excerpt(full.body or "", query)
             nid = f"N{len(notes) + 1}"
-            notes.append({"id": nid, "filename": rec.filename, "title": rec.title, "origin": rec.origin, "excerpt": excerpt})
+            notes.append({"id": nid, "filename": rec.filename, "title": rec.title, "origin": rec.origin, "origin_label": note_origin_label(rec.origin), "excerpt": excerpt})
             note_bodies[nid] = excerpt
             note_tags[nid] = tuple(rec.tags)
             if len(notes) >= MAX_NOTES:
