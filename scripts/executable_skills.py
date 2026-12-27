@@ -94,8 +94,8 @@ from scripts.memory_format import (
 from scripts.memory_review import parse_frontmatter_values, parse_scalar_list
 from scripts.recall import MemoryRecallUnavailable, RecallOptions, project_tags_match, search_memory
 from scripts.skill_playbooks import (
-    DISALLOWED_AUTOMATED_ACTORS,
     PlaybookIntegrityReport,
+    _actor_is_automated,
     _backup_playbook_revision,
     _effective_corrections,
     _load_telemetry_counts,
@@ -444,9 +444,7 @@ def _normalize_skill_id(raw_id: str) -> str:
 
 def _validate_human_actor(actor: str) -> str:
     cleaned = _sanitize_line(actor, max_len=120)
-    lowered = cleaned.lower()
-    prefix = lowered.split(":", 1)[0].strip()
-    if not cleaned or lowered in DISALLOWED_AUTOMATED_ACTORS or prefix in DISALLOWED_AUTOMATED_ACTORS:
+    if _actor_is_automated(cleaned):
         raise ExecutableSkillValidationError(
             f"Executable Skill operation requires an explicit human owner actor (got {actor!r})."
         )
