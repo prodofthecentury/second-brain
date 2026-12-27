@@ -318,6 +318,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin A1a-2a wiring: parse_note, verify atom, interim edit rule, labels and chat origin_label, W01-W11 (scripts/note_origin_wiring_tests.py)",
         ("-m", "unittest", "scripts.note_origin_wiring_tests"),
     ),
+    (
+        "stage1_v2_checker_tests",
+        "Stage 1 v2 independent checker PR-1a-1 v4: fail-closed envelope, spans, hygiene, AST & runtime stdlib isolation, line caps (scripts/stage1_v2_checker_tests.py)",
+        ("scripts/stage1_v2_checker_tests.py", "--expect-tests", "11"),
+    ),
 )
 
 
