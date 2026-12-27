@@ -303,6 +303,8 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Ledger integrity: buildlog check, LEDGER.md render match, append-only vs base, 18 mutants (scripts/ledger_integrity_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "ledger_integrity_tests.py")),
     ),
+    ("ci_fastpath_tests", "CI docs-only fast-path T01-T37 and 24 mutants (scripts/ci_fastpath_tests.py)",
+        ("-m", "unittest", "scripts.ci_fastpath_tests")),
     (
         "note_origin_0b_tests",
         "Note-origin 0b family table and mutant harness: 96 table cases, 26 harness guard cases, 16 wrong-table, 13 + 12 guard, 6 harness mutant and 8 fixture runs (run directly: scripts/note_origin_0b_tests.py)",
