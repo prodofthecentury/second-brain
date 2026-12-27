@@ -1,4 +1,4 @@
-"""PR-1a-2 mutant runner: envelope and isolation killer mutants M01-M07, M09, M11-M17, M25-M27.
+"""PR-1a-2 + PR-1a-3 mutant runner: envelope, isolation and literal killer mutants M01-M07, M09, M11-M27.
 
 Read-only on the source tree: the checker package and its tests are copied into a fresh
 temporary directory for the baseline and for every mutant. A mutant counts as KILLED only if
@@ -18,9 +18,11 @@ from pathlib import Path
 PACKAGE = "stage1_v2_checker"
 TESTS = "stage1_v2_checker_tests.py"
 IDS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M09", "M11",
-       "M12", "M13", "M14", "M15", "M16", "M17", "M25", "M26", "M27")
+       "M12", "M13", "M14", "M15", "M16", "M17", "M18", "M19", "M20", "M21", "M22", "M23", "M24",
+       "M25", "M26", "M27")
 T02, T03, T04 = "test_02_envelope_types_and_keys", "test_03_schema_provenance_flag", "test_04_question_hash_answer_binding"
 T05, T06, T07 = "test_05_hostile_containers_and_caps", "test_06_question_hygiene", "test_07_span_bounds_and_non_space_edges"
+T08, T09 = "test_08_literal_values", "test_09_canonical_rationals_and_strict_compare"
 T10, T11, T12 = "test_10_public_entry_fails_closed", "test_11_ast_import_isolation", "test_12_subprocess_meta_path_isolation"
 
 MUTANTS = (
@@ -40,6 +42,14 @@ MUTANTS = (
     ("M15", "envelope.py", 'require(question[start] != " " and question[end - 1] != " ")', "require(True)", T07),
     ("M16", "envelope.py", "type(start) is int and type(end) is int", "isinstance(start, int) and isinstance(end, int)", T07),
     ("M17", "envelope.py", "require(0 <= start < end <= len(question))", "require(0 <= start and end <= len(question))", T07),
+    ("M18", "literals.py", 'require(canonical_int(numerator, True) and canonical_int(denominator, False) and denominator != "0")',
+     'require(denominator != "0")', T09),
+    ("M19", "literals.py", "gcd(abs(top), bottom) == 1 and ", "", T09),
+    ("M20", "literals.py", " and max(abs(top).bit_length(), bottom.bit_length()) <= 1024", "", T09),
+    ("M21", "literals.py", "if type(left) is not type(right):", "if False:", T09),
+    ("M22", "literals.py", '(len(text) == 1 or text[0] != "0")', "True", T08),
+    ("M23", "literals.py", " or int(exponent) > 64", "", T08),
+    ("M24", "literals.py", " or int(b) == 0", "", T08),
     ("M25", "__init__.py", "\n    return False\n", "\n    return True\n", T10),
     ("M26", "envelope.py", "from hashlib import sha256\n", "from hashlib import sha256\nimport json\n", T11),
     ("M27", "envelope.py", "def envelope_ok(question, certificate, answer, kinds):\n",
@@ -121,10 +131,10 @@ def self_test(scripts, expect_tests):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 mutant runner")
+    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 mutant runner")
     parser.add_argument("--scripts-dir", default=str(Path(__file__).resolve().parent))
     parser.add_argument("--expect-mutants", type=int, default=None)
-    parser.add_argument("--expect-tests", type=int, default=11)
+    parser.add_argument("--expect-tests", type=int, default=13)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     scripts = Path(args.scripts_dir).resolve()
