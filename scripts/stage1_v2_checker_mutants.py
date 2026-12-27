@@ -1,4 +1,5 @@
-"""PR-1a-2 + PR-1a-3 mutant runner: envelope, isolation and literal killer mutants M01-M07, M09, M11-M27.
+"""PR-1a-2 + PR-1a-3 + PR-1b-2 mutant runner: envelope, isolation, literal and coverage killer mutants
+M01-M07, M09, M11-M55.
 
 Read-only on the source tree: the checker package and its tests are copied into a fresh
 temporary directory for the baseline and for every mutant. A mutant counts as KILLED only if
@@ -19,11 +20,16 @@ PACKAGE = "stage1_v2_checker"
 TESTS = "stage1_v2_checker_tests.py"
 IDS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M09", "M11",
        "M12", "M13", "M14", "M15", "M16", "M17", "M18", "M19", "M20", "M21", "M22", "M23", "M24",
-       "M25", "M26", "M27")
+       "M25", "M26", "M27",
+       "M28", "M29", "M30", "M31", "M32", "M33", "M34", "M35",
+       "M36", "M37", "M38", "M39", "M40", "M41", "M42", "M43",
+       "M44", "M45", "M46", "M47", "M48", "M49", "M50", "M51",
+       "M52", "M53", "M54", "M55")
 T02, T03, T04 = "test_02_envelope_types_and_keys", "test_03_schema_provenance_flag", "test_04_question_hash_answer_binding"
 T05, T06, T07 = "test_05_hostile_containers_and_caps", "test_06_question_hygiene", "test_07_span_bounds_and_non_space_edges"
 T08, T09 = "test_08_literal_values", "test_09_canonical_rationals_and_strict_compare"
 T10, T11, T12 = "test_10_public_entry_fails_closed", "test_11_ast_import_isolation", "test_12_subprocess_meta_path_isolation"
+T14, T15 = "test_14_coverage_parentheses_and_grouping", "test_15_operator_gaps_surfaces_and_precedence"
 
 MUTANTS = (
     ("M01", "envelope.py", "digest == sha256(encoded).hexdigest() and ", "", T04),
@@ -54,6 +60,39 @@ MUTANTS = (
     ("M26", "envelope.py", "from hashlib import sha256\n", "from hashlib import sha256\nimport json\n", T11),
     ("M27", "envelope.py", "def envelope_ok(question, certificate, answer, kinds):\n",
      'def envelope_ok(question, certificate, answer, kinds):\n    __import__("json")\n', T12),
+    ("M28", "coverage.py", "                require(len(stack) > 0)\n", "                pass\n", T14),
+    ("M29", "coverage.py", "        require(not any(self.cover[start:end]))\n", "", T14),
+    ("M30", "coverage.py", "        if question[word_start:word_end].lower() in FUNCTIONS:", "        if False:", T14),
+    ("M31", "coverage.py", '    while tail > index and question[tail - 1] == "(":', "    while False:", T15),
+    ("M32", "coverage.py", "    require(surface in OP_SURFACES[op])\n", "", T15),
+    ("M33", "coverage.py", '        require(spaced and text.strip(" ") in ("x", "X"))', '        require(text.strip(" ") in ("x", "X"))', T15),
+    ("M34", "coverage.py", "            require(proof.lopsided_allowed and proof.lopsided_used == 0)", "            require(proof.lopsided_allowed)", T15),
+    ("M35", "coverage.py", '        require(not (parent_op == "pow" and side == "left"))', "        require(True)", T15),
+    ("M36", "coverage.py", "require(type(start) is int and type(end) is int and 0 <= start < end <= len(self.question))",
+     "require(0 <= start < end <= len(self.question))", T14),
+    ("M37", "coverage.py", "        require(not stack)\n", "", T14),
+    ("M38", "coverage.py", '(question[word_start - 1].isalpha() or question[word_start - 1] == "_")', '(question[word_start - 1] == "_")', T14),
+    ("M39", "coverage.py", 'if left == 0 or question[left - 1] != "(":', 'if left == 0 or question[left - 1] == "(":', T14),
+    ("M40", "coverage.py", 'if any(char not in " )" for char in middle):', "if False:", T14),
+    ("M41", "coverage.py", 'while index < end and question[index] == ")":', "while False:", T15),
+    ("M42", "coverage.py", "return question[index:tail], index, tail", "return question[index:tail], start, end", T15),
+    ("M43", "coverage.py", '        require(op_start > 0 and question[op_start - 1] == " ")', "        require(op_start > 0)", T15),
+    ("M44", "coverage.py", 'require(child_prec > parent_prec or (child_prec == parent_prec and parent_op == "pow"))',
+     "require(child_prec >= parent_prec)", T15),
+    ("M45", "coverage.py", 'require(child_prec > parent_prec or (child_prec == parent_prec and parent_op != "pow"))',
+     "require(child_prec >= parent_prec)", T15),
+    ("M46", "coverage.py", 'require(kind == "binary" and type(child.get("op")) is str and child.get("op") in PRECEDENCE)',
+     'require(kind == "binary")', T15),
+    ("M47", "coverage.py", 'return " ".join(mapped.lower().split())', 'return mapped.lower().strip()', T14),
+    ("M48", "coverage.py", "type(span[0]) is int and type(span[1]) is int", "isinstance(span[0], int) and isinstance(span[1], int)", T14),
+    ("M49", "coverage.py", "def operator_gap(proof, start, end):\n    question = proof.question\n",
+     'def operator_gap(proof, start, end):\n    __import__("json")\n    question = proof.question\n', T12),
+    ("M50", "coverage.py", '(question[word_start - 1].isalpha() or question[word_start - 1] == "_")', "(question[word_start - 1].isalpha())", T14),
+    ("M51", "coverage.py", "0 <= start < end <= len(self.question)", "start < end <= len(self.question)", T14),
+    ("M52", "coverage.py", 'require(spaced and text.strip(" ") in ("x", "X"))', "require(spaced)", T15),
+    ("M53", "coverage.py", "type(span) is list and len(span) == 2", "isinstance(span, list) and len(span) == 2", T14),
+    ("M54", "coverage.py", '"add": 1, "sub": 1, "mul": 2', '"add": 1, "sub": 2, "mul": 2', T15),
+    ("M55", "coverage.py", "while index > 0 and self.question[index - 1]", "while index > 1 and self.question[index - 1]", T14),
 )
 
 
@@ -131,7 +170,7 @@ def self_test(scripts, expect_tests):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 mutant runner")
+    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 mutant runner")
     parser.add_argument("--scripts-dir", default=str(Path(__file__).resolve().parent))
     parser.add_argument("--expect-mutants", type=int, default=None)
     parser.add_argument("--expect-tests", type=int, default=13)
