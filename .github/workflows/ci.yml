@@ -23,6 +23,7 @@ jobs:
     name: ${{ matrix.os }} (Python ${{ matrix.python-version }})
     # Fork/PR builds always execute on GitHub-hosted runners; optional SB_*_RUNNER overrides apply only to trusted push/dispatch runs.
     runs-on: ${{ (github.event_name != 'pull_request' && ((matrix.os == 'windows-latest' && vars.SB_WINDOWS_RUNNER) || (matrix.os == 'macos-latest' && vars.SB_MACOS_RUNNER) || (matrix.os == 'ubuntu-latest' && vars.SB_LINUX_RUNNER))) || matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 360 || 120 }}
     strategy:
       fail-fast: false
       matrix:
@@ -40,8 +41,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+
+      # Runs before apt, `uv sync` and every build hook. Unset or unknown mode means full.
+      - name: Classify pull request (docs_only or full)
+        id: fastpath
+        shell: bash
+        continue-on-error: false
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          full() { echo "mode=full" >> "$GITHUB_OUTPUT"; exit "$1"; }
+          if [ "$EVENT_NAME" != "pull_request" ] || ! [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] \
+            || ! git fetch --no-tags --depth=1 origin "$BASE_SHA" \
+            || ! git diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml \
+            || ! git cat-file -e "$BASE_SHA:scripts/ci_fastpath_classify.py"; then full 0; fi
+          resolve_path() {
+            local p="$1" dir depth=0
+            if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")" || return 1; fi
+            while :; do
+              while [ "$p" != "/" ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
+              dir="$(cd -P "$(dirname "$p")" && pwd -P)" || return 1; [ -L "$p" ] && [ $# -eq 1 ] || break
+              depth=$((depth + 1)); [ "$depth" -le 40 ] || return 1
+              p="$(readlink "$p")" || return 1
+              if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")" || return 1; fi
+              case "$p" in /*) ;; *) p="$dir/$p" ;; esac
+            done
+            printf '%s/%s\n' "${dir%/}" "$(basename "$p")"
+          }
+          uv python install --no-config "${{ matrix.python-version }}"
+          PY_BIN="$(uv python find --no-config --no-project --system "${{ matrix.python-version }}")"
+          if [ -n "$PY_BIN" ] && command -v cygpath >/dev/null 2>&1; then PY_BIN="$(cygpath -u "${PY_BIN%$'\r'}")" && RUNNER_TEMP="$(cygpath -u "${RUNNER_TEMP:-/tmp}")" || full 1; fi
+          [ -n "$PY_BIN" ] && [ -x "$PY_BIN" ] || full 1
+          REPO_CMP="$(resolve_path "$(pwd -P)")" || full 1
+          PY_REAL="$(resolve_path "$PY_BIN")" && PY_LEX="$(resolve_path "$PY_BIN" lex)" || full 1
+          for PY_CMP in "$PY_BIN" "$PY_LEX" "$PY_REAL"; do case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+            PY_CMP="$(printf '%s' "$PY_CMP" | tr '[:upper:]' '[:lower:]')"
+            REPO_CMP="$(printf '%s' "$REPO_CMP" | tr '[:upper:]' '[:lower:]')" ;; esac
+          case "$PY_CMP" in "$REPO_CMP"|"$REPO_CMP"/*) full 1 ;; esac; done
+          TMP_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ci-fastpath.XXXXXX")"; trap 'rm -rf "$TMP_DIR"' EXIT
+          git show "$BASE_SHA:scripts/ci_fastpath_classify.py" > "$TMP_DIR/ci_fastpath_classify.py"
+          "$PY_REAL" -I -S "$TMP_DIR/ci_fastpath_classify.py"
+
       - name: Install Linux headless GUI & Electron dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.fastpath.outputs.mode != 'docs_only'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -62,26 +110,30 @@ jobs:
             ffmpeg \
             espeak-ng
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
-        with:
-          enable-cache: true
-
       - name: Install Python ${{ matrix.python-version }} & sync environment
         run: |
           uv python install ${{ matrix.python-version }}
           uv sync --locked --python ${{ matrix.python-version }}
 
+      - name: Docs-only fast path (ledger checks)
+        if: steps.fastpath.outputs.mode == 'docs_only'
+        shell: bash
+        run: |
+          uv run --frozen python buildlog/tools/buildlog.py check
+          uv run --frozen python scripts/ledger_integrity_tests.py
+
       - name: Set up Node.js
+        if: steps.fastpath.outputs.mode != 'docs_only'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
       - name: Generate multi-platform icons
+        if: steps.fastpath.outputs.mode != 'docs_only'
         run: uv run --frozen python scripts/make_icons.py
 
       - name: Windows sandbox fail-closed smoke
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.fastpath.outputs.mode != 'docs_only'
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
@@ -96,6 +148,7 @@ jobs:
           exit "$code"
 
       - name: Verify POSIX shell scripts & plugin templates use LF line endings
+        if: steps.fastpath.outputs.mode != 'docs_only'
         shell: bash
         run: |
           uv run --frozen python -c '
@@ -116,6 +169,7 @@ jobs:
           '
 
       - name: Initialize isolated CI vault & run all Python unit, contract, doctor, scale & AppTest suites
+        if: steps.fastpath.outputs.mode != 'docs_only'
         shell: bash
         env:
           BRAIN_CI_CODE_ONLY: "1"
@@ -133,11 +187,13 @@ jobs:
             --exclude desktop_ui_tests vscode_extension_tests wheel_packaging_tests
 
       - name: Build wheel & run isolated clean-wheel venv tests
+        if: steps.fastpath.outputs.mode != 'docs_only'
         run: |
           uv build --out-dir dist
           uv run --frozen python -m unittest scripts.wheel_packaging_tests -v
 
       - name: Build offline wheelhouse, VS Code VSIX, Browser Web Clipper MV3 & Mobile PWA
+        if: steps.fastpath.outputs.mode != 'docs_only'
         run: |
           uv run --frozen python scripts/build_wheelhouse.py --out-dir dist/wheelhouse --strict-lock-downloads
           uv run --frozen python scripts/build_vsix.py --out-dir dist
@@ -146,7 +202,7 @@ jobs:
 
       - name: Run VS Code extension tests (zero-dependency Node test runner)
         # Windows, macOS, and Linux Python 3.11 do not set skip_gui_pack, so this step runs there.
-        if: ${{ !matrix.skip_gui_pack }}
+        if: ${{ !matrix.skip_gui_pack && steps.fastpath.outputs.mode != 'docs_only' }}
         shell: bash
         run: |
           if [ -f extensions/vscode-second-brain/package-lock.json ]; then
@@ -155,7 +211,7 @@ jobs:
           uv run --frozen python scripts/run_vscode_tests.py
 
       - name: Run Electron desktop tests, unpacked directory build & packaged --smoke-test
-        if: ${{ !matrix.skip_gui_pack }}
+        if: ${{ !matrix.skip_gui_pack && steps.fastpath.outputs.mode != 'docs_only' }}
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"

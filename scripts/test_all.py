@@ -318,6 +318,7 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin A1a-2a wiring: parse_note, verify atom, interim edit rule, labels and chat origin_label, W01-W11 (scripts/note_origin_wiring_tests.py)",
         ("-m", "unittest", "scripts.note_origin_wiring_tests"),
     ),
+    ("ci_fastpath_tests", "CI docs-only fast path: 37 rows, 24 mutants (scripts/ci_fastpath_tests.py)", (str(SCRIPTS_DIR / "ci_fastpath_tests.py"),)),
 )
 
 
