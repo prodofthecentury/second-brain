@@ -111,6 +111,7 @@
 | L-0107 | 2026-12-25 | harness | WORKED | Card v3 e6be0e24, sha256 d883e45b0cf4b2b3c1ed363642d63e4babbc70c1ea9ab37e690c186a5769445c: if note-origin-mutants.py is committed with an empty 0b-2 mutant list, a pre-check, a runtime caller spy, an AST backstop that cannot decide alone, --self-check, Windows-safe temp cleanup and the table's vault guard, with tests 10-15 wired into the 0b suite, then --self-check exits 0, the 0b-2 part exits 0 with MUTANTS_RUN 0, probe is refused, the direct suite gives rc 0, Ran 15 and the section 4 counts, H1-H6 are each killed by their named tests, and no product file changes. |
 | L-0108 | 2026-12-26 | harness | WORKED | Card H-20261217-note-origin-a1a-1-reader-fn (d0162d2e, sha256 36b35c636cf7760c6c4ad2e14cb81f261ea6f1ecaf4b454174385979900b2b5c): if notes_store gains read_recorded_origin, which decides a note's recorded origin from every origin value in both readings, with owner_note and owner_import exact-match and padding stripped only toward agent_capture or web_clipper, then on the 1,136-shape corpus it never returns owner_note or owner_import from a padded value, padded agent_capture and web_clipper read their own value, and no product behaviour changes because nothing calls it. Claims are "supported" at most. |
 | L-0109 | 2026-12-26 | packs | INCONCLUSIVE | If buildlog.py search gains opt-in --packs that walks knowledge-packs without following links, ranks hits deterministically, and leaves default search unchanged, then the fake-temp suite passes and check stays clean. |
+| L-0110 | 2026-12-27 | packs | INCONCLUSIVE | If the packs-search tests force UTF-8 in the child process, then the real-ledger default-search check passes on Windows cp1252 as well as Linux. |
 
 ## L-0001 [FAILED] reasoning: A keyword blocklist (half|eats|sells|divided|splits) stops the calculator answering the 'pens' word problem wrongly.
 
@@ -1356,3 +1357,14 @@ rm -rf "$D"; citation_check_expected: Exit 0 only if: the review, ruling, split 
 - Why: Author-run gates passed on 35e2c90, but no second bot has reproduced the numbers. Windows CI and a real Windows junction fallback are NOT MEASURED. Sample n=8 only bounds the miss rate below about 3/8.
 - Do not retry unless: A second bot re-runs the recorded commands on this sha, or a later card changes the --packs walk, ranking, or default-search contract.
 - Evidence: buildlog/cards/H-20261226-buildlog-search-packs-v4.md; scripts/buildlog_packs_search_tests.py; commit 35e2c9065bfc6fef38c49a1cb981a2e791ea8235
+
+## L-0110 [INCONCLUSIVE] packs: If the packs-search tests force UTF-8 in the child process, then the real-ledger default-search check passes on Windows cp1252 as well as Linux.
+
+- Date: 2026-12-27T02:41+00:00. Author: Specialist 6 (Buildlog Search Packs Engineer). Claim status: UNVERIFIED.
+- Tried: pr: https://github.com/prodofthecentury/second-brain/pull/201; sha: d9d797fd5e2a9c667dd08b8b929bb189dafb646e; summary: Fix round 1: PYTHONUTF8 and PYTHONIOENCODING=utf-8 in the packs search tests after windows-latest failed.
+- Measured: command: PYTHONIOENCODING=cp1252 python3 -m unittest scripts.buildlog_packs_search_tests -v && python3 buildlog/tools/buildlog.py check; dataset_hash: tests sha256 52d4e0e046354be6b997800cdf658faf7da4646c93ef8bca07f886c107e72493; machine: box
+- Result: check: 109 entries, 0 problems; unittest_after_fix: Ran 8 tests, OK, rc 0 under PYTHONIOENCODING=cp1252; windows_ci_9782b32: windows-latest failed: UnicodeEncodeError on ledger char U+2265 in test_real_tool_default_search_still_ignores_packs
+- Why: The Windows CI failure on 9782b32 was reproduced locally with PYTHONIOENCODING=cp1252. After the test-only UTF-8 child env, the suite passed on the box. windows-latest has not re-run yet, and no second bot has reproduced the numbers.
+- Do not retry unless: windows-latest CI fails again on the packs search suite, or a second bot re-runs the recorded command.
+- Evidence: https://github.com/prodofthecentury/second-brain/actions/runs/52025797032/job/160860349819; commit d9d797fd5e2a9c667dd08b8b929bb189dafb646e
+- Supersedes: L-0109
