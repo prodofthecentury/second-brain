@@ -123,11 +123,12 @@ def t37(c, tmp):  # real uv on the step's own two lines, then the interpreter-ou
     def uv(repo, line, request):
         command = [BASH, "-ec", line.replace(REQ, '"$REQ"') + '; printf %s "${PY_BIN:-}"']
         return subprocess.run(command, cwd=repo, env=dict(env, REQ=request), capture_output=True, text=True, timeout=120)
+    put(tmp / "pyproject.toml", "")  # non-project pyproject stops uv walking up to a stray parent project
     url = f'python-downloads-json-url = "{(tmp / "sb-missing.json").as_uri()}"\n'
     for name, text in (("uv.toml", url), ("pyproject.toml", "[tool.uv]\n" + url)):
         repo = Path(put(tmp / name.replace(".", "-") / name, text)).parent; assert "sb-missing" not in uv(repo, install, "3.99").stderr, name
         assert "sb-missing" in uv(repo, install.replace("--no-config ", ""), "3.99").stderr, name + " control"
-    bad = Path(put(tmp / "bad/uv.toml", "sb-invalid-key = 1\n")).parent; assert uv(bad, find, PY).returncode == 0 and uv(bad, find.replace("--no-config ", ""), PY).returncode != 0
+    bad = Path(put(tmp / "bad/uv.toml", "sb-invalid-key = [\n")).parent; assert uv(bad, find, PY).returncode == 0 and uv(bad, find.replace("--no-config ", ""), PY).returncode != 0
     world = World(c, tmp, {LEDGER: "b\n"}); inside = wrapper(world.work / "bin/python")
     assert world.run(py=wrapper(tmp / "work-sibling/python")) == (0, DOCS)  # prefix neighbour must not be rejected
     rejected = [inside, "", inside.upper() if NT else str(world.work / "bin/../bin/python")]
