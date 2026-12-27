@@ -2600,6 +2600,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "smoke_vault_guard",
             "note_origin_harness_tests",
             "ledger_integrity_tests",
+            "ci_fastpath_tests",
             "note_origin_0b_tests",
             "note_origin_reader_tests",
         }
