@@ -81,3 +81,13 @@ Run order for every card: **Builder -> Measurer -> Red-team -> Overseer -> Ledge
 - A Red-team pass and an Overseer review happen once per sha, not per message.
 - Reject without a full review if the checklist is incomplete.
 - Waking a dormant or new bot needs the owner's OK.
+
+## Collaboration lessons (10 Dec 2026)
+- **Size (#131):** Measure PR size against the 300-line cap, tests included, before the first push and before any fix round (`git diff --numstat origin/master...HEAD`). #131 reached +2447 and failed.
+- **CI re-runs:** Our own parallel runs starve the macOS runners. Only one PR re-runs at a time, and an empty re-trigger goes up only when 4 or fewer workflow runs are in progress. An empty commit is not a fix round.
+- **Holds and briefs:** A hold sent to a cloud builder mid-run takes effect only when the run ends. Put holds, queue order and PR ownership in the launch brief.
+- **One writer per PR:** One writer per PR and one owner per file. Nobody pushes to another bot's PR.
+- **Merge order (#133/#135):** Putting a ledger-only PR that is already on current master at the front of the queue cut the other PRs' merge-ups to one each.
+- **Checklist gate IDs:** The required-change checklist in a PR body uses the review's own gate IDs. A body edit keeps the sha.
+- **Report hashes (#121):** A report's sha256 changes when an addendum is added, so cite its hash only after the last addendum. `riskgate-121-61c15299.md` was cited as cff55b9a and later became fe6ac462.
+- **Open gap, runner watch:** As reported by gork, the runner watch has no long-stall alert, and Antigravity and Codex had been idle 5 days without a wake. Not yet solved.
