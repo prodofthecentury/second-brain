@@ -2604,6 +2604,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "note_origin_reader_tests",
             "note_origin_wiring_tests",
             "stage1_v2_checker_tests",
+            "stage1_v2_checker_mutants",
         }
         self.assertEqual(suite_ids, expected_suites)
         for _sid, _desc, cmd_args in test_all.SUITES:
