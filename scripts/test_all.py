@@ -323,6 +323,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Stage 1 v2 independent checker PR-1a-1 v4: fail-closed envelope, spans, hygiene, AST & runtime stdlib isolation, line caps (scripts/stage1_v2_checker_tests.py)",
         ("scripts/stage1_v2_checker_tests.py", "--expect-tests", "11"),
     ),
+    (
+        "stage1_v2_checker_mutants",
+        "Stage 1 v2 independent checker PR-1a-2 v2: 18 killer mutants against envelope & AST/runtime stdlib isolation (scripts/stage1_v2_checker_mutants.py)",
+        ("scripts/stage1_v2_checker_mutants.py", "--expect-tests", "11", "--expect-mutants", "18"),
+    ),
 )
 
 
