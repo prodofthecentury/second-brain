@@ -1,5 +1,5 @@
-"""PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 mutant runner: envelope, isolation, literal, coverage,
-alignment and replay killer mutants M01-M07, M09, M11-M123.
+"""PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 + PR-1e-2 mutant runner: envelope, isolation, literal, coverage,
+alignment, replay and format killer mutants M01-M07, M09, M11-M196.
 
 Read-only on the source tree: the checker package and its tests are copied into a fresh
 temporary directory for the baseline and for every mutant. A mutant counts as KILLED only if
@@ -32,7 +32,15 @@ IDS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M09", "M11",
        "M90", "M91", "M92", "M93", "M94", "M95", "M96", "M97", "M98", "M99",
        "M100", "M101", "M102", "M103", "M104", "M105", "M106", "M107", "M108", "M109",
        "M110", "M111", "M112", "M113", "M114", "M115", "M116", "M117", "M118", "M119",
-       "M120", "M121", "M122", "M123")
+       "M120", "M121", "M122", "M123",
+       'M124', 'M125', 'M126', 'M127', 'M128', 'M129', 'M130', 'M131', 'M132', 'M133',
+       'M134', 'M135', 'M136', 'M137', 'M138', 'M139', 'M140', 'M141', 'M142', 'M143',
+       'M144', 'M145', 'M146', 'M147', 'M148', 'M149', 'M150', 'M151', 'M152', 'M153',
+       'M154', 'M155', 'M156', 'M157', 'M158', 'M159', 'M160', 'M161', 'M162', 'M163',
+       'M164', 'M165', 'M166', 'M167', 'M168', 'M169', 'M170', 'M171', 'M172', 'M173',
+       'M174', 'M175', 'M176', 'M177', 'M178', 'M179', 'M180', 'M181', 'M182', 'M183',
+       'M184', 'M185', 'M186', 'M187', 'M188', 'M189', 'M190', 'M191', 'M192', 'M193',
+       'M194', 'M195', 'M196')
 T02, T03, T04 = "test_02_envelope_types_and_keys", "test_03_schema_provenance_flag", "test_04_question_hash_answer_binding"
 T05, T06, T07 = "test_05_hostile_containers_and_caps", "test_06_question_hygiene", "test_07_span_bounds_and_non_space_edges"
 T08, T09 = "test_08_literal_values", "test_09_canonical_rationals_and_strict_compare"
@@ -42,6 +50,8 @@ T16 = "test_16_alignment_literals_unary_binary_and_frames"
 T17 = "test_17_alignment_functions_and_limits"
 T18 = "test_18_replay_postorder_steps_and_binary_ops"
 T19 = "test_19_replay_functions_and_other_kinds"
+T20 = "test_20_format_decimal_detection"
+T21 = "test_21_format_rational_text"
 
 MUTANTS = (
     ("M01", "envelope.py", "digest == sha256(encoded).hexdigest() and ", "", T04),
@@ -211,6 +221,79 @@ MUTANTS = (
     ('M121', "replay.py", 'op == node["op"] and ', '', T18),
     ('M122', "replay.py", ' and bottom * bottom == args[0].denominator', '', T19),
     ('M123', "replay.py", 'op == "mul" or ', '', T18),
+    ('M124', "format.py", '    if type(node) is dict:', '    if type(node) is not dict:', T20),
+    ('M125', "format.py", '    if type(node) is dict:', '    if isinstance(node, dict):', T20),
+    ('M126', "format.py", '    if type(node) is dict:', '    if False:', T20),
+    ('M127', "format.py", '    if type(node) is dict:', '    if True:', T20),
+    ('M128', "format.py", '        if node.get("node") == "rat_lit" and node.get("raw_format") in ("dec", "pct"):', '        if node.get("node") == "rat_lit" or node.get("raw_format") in ("dec", "pct"):', T20),
+    ('M129', "format.py", '        if node.get("node") == "rat_lit" and node.get("raw_format") in ("dec", "pct"):', '        if node.get("node") != "rat_lit" and node.get("raw_format") in ("dec", "pct"):', T20),
+    ('M130', "format.py", '        if node.get("node") == "rat_lit" and node.get("raw_format") in ("dec", "pct"):', '        if node.get("node") == "rat_lit" and node.get("raw_format") not in ("dec", "pct"):', T20),
+    ('M131', "format.py", '        if node.get("node") == "rat_lit" and node.get("raw_format") in ("dec", "pct"):', '        if False:', T20),
+    ('M132', "format.py", '        if node.get("node") == "rat_lit" and node.get("raw_format") in ("dec", "pct"):', '        if True:', T20),
+    ('M133', "format.py", '            return True', '            return False', T20),
+    ('M134', "format.py", '        return any(has_decimal(value) for value in node.values())', '        return all(has_decimal(value) for value in node.values())', T20),
+    ('M135', "format.py", '    if type(node) is list:', '    if type(node) is not list:', T20),
+    ('M136', "format.py", '    if type(node) is list:', '    if isinstance(node, list):', T20),
+    ('M137', "format.py", '    if type(node) is list:', '    if False:', T20),
+    ('M138', "format.py", '    if type(node) is list:', '    if True:', T20),
+    ('M139', "format.py", '        return any(has_decimal(value) for value in node)', '        return all(has_decimal(value) for value in node)', T20),
+    ('M140', "format.py", '    return False', '    return True', T20),
+    ('M141', "format.py", '    if value.denominator == 1:', '    if value.denominator != 1:', T21),
+    ('M142', "format.py", '    if value.denominator == 1:', '    if value.denominator == 0:', T21),
+    ('M143', "format.py", '    if value.denominator == 1:', '    if value.denominator == 2:', T21),
+    ('M144', "format.py", '    if value.denominator == 1:', '    if False:', T21),
+    ('M145', "format.py", '    if value.denominator == 1:', '    if True:', T21),
+    ('M146', "format.py", '        return str(value.numerator)\n', '        return str(value.denominator)\n', T21),
+    ('M147', "format.py", '    if prefer_decimal:', '    if False:', T21),
+    ('M148', "format.py", '    if prefer_decimal:', '    if True:', T21),
+    ('M149', "format.py", '        rest, twos, fives = value.denominator, 0, 0', '        rest, twos, fives = value.denominator, 1, 0', T21),
+    ('M150', "format.py", '        rest, twos, fives = value.denominator, 0, 0', '        rest, twos, fives = value.denominator, 0, 1', T21),
+    ('M151', "format.py", '        while rest % 2 == 0:', '        while rest % 2 != 0:', T21),
+    ('M152', "format.py", '        while rest % 2 == 0:', '        while rest % 2 == 1:', T21),
+    ('M153', "format.py", '        while rest % 2 == 0:', '        while rest % 1 == 0:', T21),
+    ('M154', "format.py", '        while rest % 2 == 0:', '        while rest % 3 == 0:', T21),
+    ('M155', "format.py", '        while rest % 2 == 0:', '        while False:', T21),
+    ('M156', "format.py", '        while rest % 2 == 0:', '        while True:', T21),
+    ('M157', "format.py", '            rest, twos = rest // 2, twos + 1', '            rest, twos = rest // 2, twos + 0', T21),
+    ('M158', "format.py", '            rest, twos = rest // 2, twos + 1', '            rest, twos = rest // 2, twos + 2', T21),
+    ('M159', "format.py", '            rest, twos = rest // 2, twos + 1', '            rest, twos = rest // 1, twos + 1', T21),
+    ('M160', "format.py", '            rest, twos = rest // 2, twos + 1', '            rest, twos = rest // 3, twos + 1', T21),
+    ('M161', "format.py", '            rest, twos = rest // 2, twos + 1', '            rest, twos = rest // 2, twos - 1', T21),
+    ('M162', "format.py", '        while rest % 5 == 0:', '        while rest % 5 != 0:', T21),
+    ('M163', "format.py", '        while rest % 5 == 0:', '        while rest % 5 == 1:', T21),
+    ('M164', "format.py", '        while rest % 5 == 0:', '        while rest % 4 == 0:', T21),
+    ('M165', "format.py", '        while rest % 5 == 0:', '        while rest % 6 == 0:', T21),
+    ('M166', "format.py", '        while rest % 5 == 0:', '        while False:', T21),
+    ('M167', "format.py", '        while rest % 5 == 0:', '        while True:', T21),
+    ('M168', "format.py", '            rest, fives = rest // 5, fives + 1', '            rest, fives = rest // 5, fives + 0', T21),
+    ('M169', "format.py", '            rest, fives = rest // 5, fives + 1', '            rest, fives = rest // 5, fives + 2', T21),
+    ('M170', "format.py", '            rest, fives = rest // 5, fives + 1', '            rest, fives = rest // 4, fives + 1', T21),
+    ('M171', "format.py", '            rest, fives = rest // 5, fives + 1', '            rest, fives = rest // 6, fives + 1', T21),
+    ('M172', "format.py", '            rest, fives = rest // 5, fives + 1', '            rest, fives = rest // 5, fives - 1', T21),
+    ('M173', "format.py", '        places = max(twos, fives)', '        places = min(twos, fives)', T21),
+    ('M174', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 1 or places <= 24:', T21),
+    ('M175', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 1 and places < 24:', T21),
+    ('M176', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 1 and places == 24:', T21),
+    ('M177', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 1 and places > 24:', T21),
+    ('M178', "format.py", '        if rest == 1 and places <= 24:', '        if rest != 1 and places <= 24:', T21),
+    ('M179', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 0 and places <= 24:', T21),
+    ('M180', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 2 and places <= 24:', T21),
+    ('M181', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 1 and places <= 23:', T21),
+    ('M182', "format.py", '        if rest == 1 and places <= 24:', '        if rest == 1 and places <= 25:', T21),
+    ('M183', "format.py", '        if rest == 1 and places <= 24:', '        if False:', T21),
+    ('M184', "format.py", '        if rest == 1 and places <= 24:', '        if True:', T21),
+    ('M185', "format.py", '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 0)', T21),
+    ('M186', "format.py", '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 2)', T21),
+    ('M187', "format.py", '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', '            digits = str(abs(value.numerator) * 1 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', T21),
+    ('M188', "format.py", '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', '            digits = str(abs(value.numerator) * 3 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', T21),
+    ('M189', "format.py", '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 4 ** (places - fives)).zfill(places + 1)', T21),
+    ('M190', "format.py", '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 6 ** (places - fives)).zfill(places + 1)', T21),
+    ('M191', "format.py", '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places + 1)', '            digits = str(abs(value.numerator) * 2 ** (places - twos) * 5 ** (places - fives)).zfill(places - 1)', T21),
+    ('M192', "format.py", '        frac = digits[-places:].rstrip("0")', '        frac = digits[-places:].rstrip("1")', T21),
+    ('M193', "format.py", '            return ("-" if value < 0 else "") + digits[:-places] + ("." + frac if frac else "")', '            return ("-" if value == 0 else "") + digits[:-places] + ("." + frac if frac else "")', T21),
+    ('M194', "format.py", '            return ("-" if value < 0 else "") + digits[:-places] + ("." + frac if frac else "")', '            return ("-" if value > 0 else "") + digits[:-places] + ("." + frac if frac else "")', T21),
+    ('M195', "format.py", '            return ("-" if value < 0 else "") + digits[:-places] + ("." + frac if frac else "")', '            return ("-" if value < 1 else "") + digits[:-places] + ("." + frac if frac else "")', T21),
+    ('M196', "format.py", '    return str(value.numerator) + "/" + str(value.denominator)', '    return str(value.numerator) + ":" + str(value.denominator)', T21),
 )
 
 
@@ -288,7 +371,7 @@ def self_test(scripts, expect_tests):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 mutant runner")
+    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 + PR-1e-2 mutant runner")
     parser.add_argument("--scripts-dir", default=str(Path(__file__).resolve().parent))
     parser.add_argument("--expect-mutants", type=int, default=None)
     parser.add_argument("--expect-tests", type=int, default=13)
