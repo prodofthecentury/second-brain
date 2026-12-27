@@ -11,11 +11,14 @@ entry, append a new one with "supersedes": "L-00NN" and explain why.
 Each entry carries the sha256 of the previous entry, so any edit or deletion
 breaks `check`.
 """
-import hashlib, json, sys, pathlib, datetime
+import hashlib, json, os, sys, pathlib, datetime, stat
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "ledger" / "entries.jsonl"
 OUT = ROOT / "LEDGER.md"
+PACKS = ROOT.parent / "knowledge-packs"
+PACK_SUFFIXES = {".md", ".json"}
+PACK_LABEL = "[PACK REFERENCE]"
 
 VERDICTS = {"WORKED", "FAILED", "INCONCLUSIVE"}
 CLAIM = {"REPRODUCED", "UNVERIFIED"}
@@ -164,6 +167,71 @@ def search(words):
             print(f"    do not retry unless: {e['do_not_retry_unless']}")
 
 
+class PacksError(Exception):
+    pass
+
+
+def _linkish(path):
+    p = pathlib.Path(path)
+    try:
+        if p.is_symlink():
+            return True
+        if os.name == "nt":
+            return bool(os.lstat(p).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    except OSError:
+        return True
+    return False
+
+
+def _inside(path, root):
+    try:
+        path.resolve().relative_to(root)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def _pack_files(root):
+    if _linkish(root) or not root.is_dir():
+        raise PacksError("packs root missing or is a link")
+    root_res = root.resolve()
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        here = pathlib.Path(dirpath)
+        if _linkish(here) or not _inside(here, root_res):
+            raise PacksError("packs path escaped the packs root")
+        kept = []
+        for name in dirnames:
+            child = here / name
+            if _linkish(child) or not _inside(child, root_res):
+                raise PacksError("symlink or junction in knowledge-packs")
+            kept.append(name)
+        dirnames[:] = kept
+        for name in filenames:
+            path = here / name
+            if _linkish(path) or not _inside(path, root_res):
+                raise PacksError("symlink or escaped file in knowledge-packs")
+            if path.suffix.lower() in PACK_SUFFIXES and path.is_file():
+                yield path
+
+
+def search_packs(words):
+    words_l = [w.lower() for w in words]
+    hits = []
+    for path in _pack_files(PACKS):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as ex:
+            raise PacksError(f"unreadable pack file: {ex}") from ex
+        low = text.lower()
+        if all(w in low for w in words_l):
+            score = sum(low.count(w) for w in words_l)
+            rel = path.relative_to(PACKS.parent).as_posix()
+            hits.append((-score, rel))
+    hits.sort()
+    for neg, rel in hits:
+        print(f"{rel}  score={-neg}  {PACK_LABEL}")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] == "check":
@@ -173,7 +241,19 @@ if __name__ == "__main__":
     elif a[0] == "render":
         render()
     elif a[0] == "search" and len(a) > 1:
-        search(a[1:])
+        if "--packs" not in a[1:]:
+            search(a[1:])
+        else:
+            words = [w for w in a[1:] if w != "--packs"]
+            if not words:
+                print(__doc__)
+                sys.exit(2)
+            search(words)
+            try:
+                search_packs(words)
+            except PacksError as ex:
+                print(str(ex), file=sys.stderr)
+                sys.exit(1)
     else:
         print(__doc__)
         sys.exit(2)
