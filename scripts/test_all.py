@@ -314,6 +314,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", "scripts.note_origin_reader_tests"),
     ),
     (
+        "note_origin_wiring_tests",
+        "Note-origin A1a-2a wiring: parse_note, verify atom, interim edit rule, labels and chat origin_label, W01-W11 (scripts/note_origin_wiring_tests.py)",
+        ("-m", "unittest", "scripts.note_origin_wiring_tests"),
+    ),
+    (
         "web_clipper_origin_tests",
         "Web clipper origin: fail-closed web_clipper on notes/snapshots/inbox, spoof family, must-not-fire neighbours (scripts/web_clipper_origin_tests.py)",
         ("-m", "unittest", "scripts.web_clipper_origin_tests"),

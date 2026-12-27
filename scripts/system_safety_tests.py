@@ -2602,6 +2602,7 @@ class ProductionPackagingAndGateTests(unittest.TestCase):
             "ledger_integrity_tests",
             "note_origin_0b_tests",
             "note_origin_reader_tests",
+            "note_origin_wiring_tests",
             "web_clipper_origin_tests",
         }
         self.assertEqual(suite_ids, expected_suites)
