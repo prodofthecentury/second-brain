@@ -1,0 +1,42 @@
+Red-team round 1 fix (PR #91), fix round 1 of 2. Code = the fix commit that adds this file (parent f4f6a04 = failing-first tests).
+machine: box (Linux, Python 3.12.3, uv 0.13.13 (x86_64-unknown-linux-gnu))
+
+1) command: python3 -m unittest scripts.knowledge_pack_manifest_tests -v
+test_missing_path_and_directory_exit_nonzero (scripts.knowledge_pack_manifest_tests.CliFailClosedTests.test_missing_path_and_directory_exit_nonzero) ... ok
+test_valid_file_exits_zero_and_invalid_nonzero (scripts.knowledge_pack_manifest_tests.CliFailClosedTests.test_valid_file_exits_zero_and_invalid_nonzero) ... ok
+test_absolute_drive_unc_and_traversal_rejected (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_absolute_drive_unc_and_traversal_rejected) ... ok
+test_generated_bad_dataset_variants_rejected (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_generated_bad_dataset_variants_rejected) ... ok
+test_plain_relative_names_still_pass (scripts.knowledge_pack_manifest_tests.DatasetNameFamilyTests.test_plain_relative_names_still_pass) ... ok
+test_duplicate_keys_rejected_at_any_depth (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_duplicate_keys_rejected_at_any_depth) ... ok
+test_duplicate_with_identical_value_rejected (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_duplicate_with_identical_value_rejected) ... ok
+test_same_key_in_sibling_objects_is_not_a_duplicate (scripts.knowledge_pack_manifest_tests.DuplicateKeyTests.test_same_key_in_sibling_objects_is_not_a_duplicate) ... ok
+test_absolute_drive_unc_and_traversal_rejected (scripts.knowledge_pack_manifest_tests.FilePathFamilyTests.test_absolute_drive_unc_and_traversal_rejected) ... ok
+test_plain_relative_paths_still_pass (scripts.knowledge_pack_manifest_tests.FilePathFamilyTests.test_plain_relative_paths_still_pass) ... ok
+test_generated_must_not_pass_neighbours (scripts.knowledge_pack_manifest_tests.InvalidManifestFamilyTests.test_generated_must_not_pass_neighbours) ... ok
+test_load_valid_and_invalid_json_file (scripts.knowledge_pack_manifest_tests.LoadPathTests.test_load_valid_and_invalid_json_file) ... ok
+test_repo_manifest_absent_or_valid (scripts.knowledge_pack_manifest_tests.LoadPathTests.test_repo_manifest_absent_or_valid) ... skipped '/agent/repos/second-brain/knowledge-packs/sources.json absent'
+test_per_source_pins_absent_or_matching_still_pass (scripts.knowledge_pack_manifest_tests.PerSourceQuarantineTests.test_per_source_pins_absent_or_matching_still_pass) ... ok
+test_per_source_trust_and_review_status_must_match_quarantine_pins (scripts.knowledge_pack_manifest_tests.PerSourceQuarantineTests.test_per_source_trust_and_review_status_must_match_quarantine_pins) ... ok
+test_canonical_fixture_and_generated_valid_neighbours (scripts.knowledge_pack_manifest_tests.ValidManifestFamilyTests.test_canonical_fixture_and_generated_valid_neighbours) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.010s
+
+OK (skipped=1)
+
+2) command: python3 scripts/test_all.py --only knowledge_pack_manifest_tests
+knowledge_pack_manifest_tests PASS             0.06  Offline knowledge-pack sources.json schema: quarantine pins, sha256/size, fail-closed neighbours (scripts/knowledge_pack_manifest_tests.py)
+====================================================================================
+SUMMARY: 1/1 suites passed in 0.10s — 100% PASS
+====================================================================================
+
+3) PR #58 manifest compat (read-only copy of origin/packs/pilot-manifest:knowledge-packs/sources.json at d3c71c70, not committed):
+   python3 scripts/knowledge_pack_manifest.py /tmp/pr58-sources.json -> {"errors": 0, "ok": true} rc=0
+   same file copied to knowledge-packs/sources.json: LoadPathTests 2/2 OK (live check ran, then file removed)
+
+4) CLI fail-closed: missing default path rc=2; directory path rc=2
+
+5) python3 -m unittest scripts.system_safety_tests.ProductionPackagingAndGateTests.test_doctor_and_test_all_orchestrator_contracts -> OK (with uv on PATH)
+
+Allowed per-source trust/review_status values come from card H-20261203-knowledge-pack-pilot G5 (review_status quarantined, trust supported-max) and the #58 manifest root; per-source keys are optional because #58 omits them.
+Numbers UNVERIFIED until another bot re-runs them. No ledger entry added (parent decides chain order).
