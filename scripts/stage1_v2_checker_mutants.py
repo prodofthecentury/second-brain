@@ -1,5 +1,5 @@
-"""PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 mutant runner: envelope, isolation, literal, coverage and alignment
-killer mutants M01-M07, M09, M11-M89.
+"""PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 mutant runner: envelope, isolation, literal, coverage,
+alignment and replay killer mutants M01-M07, M09, M11-M123.
 
 Read-only on the source tree: the checker package and its tests are copied into a fresh
 temporary directory for the baseline and for every mutant. A mutant counts as KILLED only if
@@ -28,7 +28,11 @@ IDS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M09", "M11",
        "M56", "M57", "M58", "M59", "M60", "M61", "M62", "M63", "M64",
        "M65", "M66", "M67", "M68", "M69", "M70", "M71", "M72", "M73",
        "M74", "M75", "M76", "M77", "M78", "M79", "M80", "M81", "M82",
-       "M83", "M84", "M85", "M86", "M87", "M88", "M89")
+       "M83", "M84", "M85", "M86", "M87", "M88", "M89",
+       "M90", "M91", "M92", "M93", "M94", "M95", "M96", "M97", "M98", "M99",
+       "M100", "M101", "M102", "M103", "M104", "M105", "M106", "M107", "M108", "M109",
+       "M110", "M111", "M112", "M113", "M114", "M115", "M116", "M117", "M118", "M119",
+       "M120", "M121", "M122", "M123")
 T02, T03, T04 = "test_02_envelope_types_and_keys", "test_03_schema_provenance_flag", "test_04_question_hash_answer_binding"
 T05, T06, T07 = "test_05_hostile_containers_and_caps", "test_06_question_hygiene", "test_07_span_bounds_and_non_space_edges"
 T08, T09 = "test_08_literal_values", "test_09_canonical_rationals_and_strict_compare"
@@ -36,6 +40,8 @@ T10, T11, T12 = "test_10_public_entry_fails_closed", "test_11_ast_import_isolati
 T14, T15 = "test_14_coverage_parentheses_and_grouping", "test_15_operator_gaps_surfaces_and_precedence"
 T16 = "test_16_alignment_literals_unary_binary_and_frames"
 T17 = "test_17_alignment_functions_and_limits"
+T18 = "test_18_replay_postorder_steps_and_binary_ops"
+T19 = "test_19_replay_functions_and_other_kinds"
 
 MUTANTS = (
     ("M01", "envelope.py", "digest == sha256(encoded).hexdigest() and ", "", T04),
@@ -167,6 +173,44 @@ MUTANTS = (
      'require(True)', T16),
     ('M89', "align.py", 'def check_node(proof, node, depth):\n',
      'def check_node(proof, node, depth):\n    __import__("json")\n', T12),
+    ('M90', "replay.py", 'step["id"] == "s" + str(index) and ', '', T18),
+    ('M91', "replay.py", ' and step["ir_path"] == path', '', T18),
+    ('M92', "replay.py", 'require(op == "lit_rat" and inputs == [])', 'require(True)', T18),
+    ('M93', "replay.py", 'op == ("unary_neg" if node["op"] == "neg" else "unary_pos") and ', '', T18),
+    ('M94', "replay.py", ' and inputs == [ids[path + ".arg"]]', '', T18),
+    ('M95', "replay.py", 'require(op == node["op"] and inputs == [ids[path + ".left"], ids[path + ".right"]])\n        left, right = values[inputs[0]], values[inputs[1]]\n        if op in ("add", "sub"):',
+     'require(inputs == [ids[path + ".left"], ids[path + ".right"]])\n        left, right = values[inputs[0]], values[inputs[1]]\n        op = node["op"]\n        if op in ("add", "sub"):', T18),
+    ('M96', "replay.py", ' and inputs == [ids[path + ".left"], ids[path + ".right"]]', '', T18),
+    ('M97', "replay.py", ' and step.keys() == STEP_KEYS', '', T18),
+    ('M98', "replay.py", ' and step["params"] == {}', '', T18),
+    ('M99', "replay.py", 'type(step["inputs"]) is list and ', '', T18),
+    ('M100', "replay.py", 'require(same(step["out"], rat_out(result)))', 'require(True)', T18),
+    ('M101', "replay.py", 'require(op == "mul" or right != 0)', 'require(True)', T18),
+    ('M102', "replay.py", 'require(left.denominator == 1 and right.denominator == 1 and left >= 0 and right > 0)',
+     'require(True)', T18),
+    ('M103', "replay.py", ' and right > 0', '', T18),
+    ('M104', "replay.py", ' and not (left == 0 and right <= 0)', '', T18),
+    ('M105', "replay.py", 'right <= 0)', 'right < 0)', T18),
+    ('M106', "replay.py", ' and abs(right.numerator) <= 64', '', T18),
+    ('M107', "replay.py", 'abs(right.numerator) <= 64', 'abs(right.numerator) <= 65', T18),
+    ('M108', "replay.py", '        require(bits_ok(result))\n        return result', '        return result', T18),
+    ('M109', "replay.py", '    require(bits_ok(result))\n    return result', '    return result', T18),
+    ('M110', "replay.py", '        require(args[0] >= 0)\n', '', T19),
+    ('M111', "replay.py", 'require(top * top == args[0].numerator and bottom * bottom == args[0].denominator)',
+     'require(True)', T19),
+    ('M112', "replay.py", 'top * top == args[0].numerator and ', '', T19),
+    ('M113', "replay.py", '    require(kind == "func")\n', '', T19),
+    ('M114', "replay.py", 'op == "func_" + name and ', '', T19),
+    ('M115', "replay.py", ' and inputs == [ids[path + ".args[" + str(j) + "]"] for j in range(len(node["args"]))]',
+     '', T19),
+    ('M116', "replay.py", '    require(name == "ceil")\n', '', T19),
+    ('M117', "replay.py", 'len(steps) <= 64', 'len(steps) <= 65', T18),
+    ('M118', "replay.py", 'type(steps) is list and ', '', T18),
+    ('M119', "replay.py", 'def replay(ir, steps):\n', 'def replay(ir, steps):\n    __import__("json")\n', T12),
+    ('M120', "replay.py", 'op == "lit_rat" and ', '', T18),
+    ('M121', "replay.py", 'op == node["op"] and ', '', T18),
+    ('M122', "replay.py", ' and bottom * bottom == args[0].denominator', '', T19),
+    ('M123', "replay.py", 'op == "mul" or ', '', T18),
 )
 
 
@@ -244,7 +288,7 @@ def self_test(scripts, expect_tests):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 mutant runner")
+    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 mutant runner")
     parser.add_argument("--scripts-dir", default=str(Path(__file__).resolve().parent))
     parser.add_argument("--expect-mutants", type=int, default=None)
     parser.add_argument("--expect-tests", type=int, default=13)
