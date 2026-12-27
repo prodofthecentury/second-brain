@@ -66,6 +66,8 @@ class PacksSearchTests(unittest.TestCase):
         env = os.environ.copy()
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["BRAIN_VAULT_DIR"] = str(self.tmp / "no-vault")
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
         return subprocess.run(
             [sys.executable, str(script or (self.repo / "buildlog" / "tools" / "buildlog.py")),
              "search", *args],
@@ -168,6 +170,8 @@ class PacksSearchTests(unittest.TestCase):
         env = os.environ.copy()
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["BRAIN_VAULT_DIR"] = str(self.tmp / "no-vault")
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
         proc = subprocess.run(
             [sys.executable, str(TOOL), "search", "ledger"],
             cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", env=env)
