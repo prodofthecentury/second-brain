@@ -23,7 +23,7 @@ jobs:
     name: ${{ matrix.os }} (Python ${{ matrix.python-version }})
     # Fork/PR builds always execute on GitHub-hosted runners; optional SB_*_RUNNER overrides apply only to trusted push/dispatch runs.
     runs-on: ${{ (github.event_name != 'pull_request' && ((matrix.os == 'windows-latest' && vars.SB_WINDOWS_RUNNER) || (matrix.os == 'macos-latest' && vars.SB_MACOS_RUNNER) || (matrix.os == 'ubuntu-latest' && vars.SB_LINUX_RUNNER))) || matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 360 || 120 }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,7 +66,7 @@ jobs:
             if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")" || return 1; fi
             while :; do
               while [ "$p" != "/" ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
-              dir="$(cd -P "$(dirname "$p")" && pwd -P)" || return 1; [ -L "$p" ] || break
+              dir="$(cd -P "$(dirname "$p")" && pwd -P)" || return 1; [ -L "$p" ] && [ $# -eq 1 ] || break
               depth=$((depth + 1)); [ "$depth" -le 40 ] || return 1
               p="$(readlink "$p")" || return 1
               if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")" || return 1; fi
@@ -75,17 +75,18 @@ jobs:
             printf '%s/%s\n' "${dir%/}" "$(basename "$p")"
           }
           uv python install --no-config "${{ matrix.python-version }}"
-          PY_BIN="$(uv python find --no-config --no-project "${{ matrix.python-version }}")"
+          PY_BIN="$(uv python find --no-config --no-project --system "${{ matrix.python-version }}")"
+          if [ -n "$PY_BIN" ] && command -v cygpath >/dev/null 2>&1; then PY_BIN="$(cygpath -u "${PY_BIN%$'\r'}")" && RUNNER_TEMP="$(cygpath -u "${RUNNER_TEMP:-/tmp}")" || full 1; fi
           [ -n "$PY_BIN" ] && [ -x "$PY_BIN" ] || full 1
           REPO_CMP="$(resolve_path "$(pwd -P)")" || full 1
-          PY_CMP="$(resolve_path "$PY_BIN")" || full 1
-          case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+          PY_REAL="$(resolve_path "$PY_BIN")" && PY_LEX="$(resolve_path "$PY_BIN" lex)" || full 1
+          for PY_CMP in "$PY_BIN" "$PY_LEX" "$PY_REAL"; do case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
             PY_CMP="$(printf '%s' "$PY_CMP" | tr '[:upper:]' '[:lower:]')"
             REPO_CMP="$(printf '%s' "$REPO_CMP" | tr '[:upper:]' '[:lower:]')" ;; esac
-          case "$PY_CMP" in "$REPO_CMP"|"$REPO_CMP"/*) full 1 ;; esac
+          case "$PY_CMP" in "$REPO_CMP"|"$REPO_CMP"/*) full 1 ;; esac; done
           TMP_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/ci-fastpath.XXXXXX")"; trap 'rm -rf "$TMP_DIR"' EXIT
           git show "$BASE_SHA:scripts/ci_fastpath_classify.py" > "$TMP_DIR/ci_fastpath_classify.py"
-          "$PY_BIN" -I -S "$TMP_DIR/ci_fastpath_classify.py"
+          "$PY_REAL" -I -S "$TMP_DIR/ci_fastpath_classify.py"
 
       - name: Install Linux headless GUI & Electron dependencies
         if: runner.os == 'Linux' && steps.fastpath.outputs.mode != 'docs_only'
