@@ -5,7 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from stage1_v2_checker import envelope, literals, verify_certificate
+from stage1_v2_checker import coverage, envelope, literals, verify_certificate
 
 ALLOWED = {"fractions", "hashlib", "math", "types", "datetime"}
 Q = "What is 2 + 3?"
@@ -190,6 +190,126 @@ class CheckerSliceTests(unittest.TestCase):
         for bad in (deep, cyclic):
             self.assertFalse(literals.literal_matches("3/4", "frac", {"type": "rat", "num": bad, "den": "4"}))
 
+    def rejects(self, call, *args):
+        try:
+            call(*args)
+        except envelope.Reject:
+            return
+        except Exception as err:
+            self.fail("raised %s instead of Reject" % type(err).__name__)
+        self.fail("accepted %r" % (args,))
+
+    def test_14_coverage_parentheses_and_grouping(self):
+        C = coverage
+        sub_int = type("SubInt", (int,), {})
+        proof = C.Proof("(1 + (2))")
+        self.assertEqual(proof.pairs, {0: 8, 8: 0, 5: 7, 7: 5})
+        self.assertEqual((bytes(proof.cover), proof.nodes, proof.lopsided_allowed, proof.lopsided_used), (bytes(9), 0, False, 0))
+        for q in ("(1", "1)", ")(", "((1)", None, 5, b"(1)", type("SubStr", (str,), {})("(1)")):
+            self.rejects(C.Proof, q)
+        proof = C.Proof("abcdef")
+        proof.mark(1, 3)
+        self.assertEqual(bytes(proof.cover), b"\x00\x01\x01\x00\x00\x00")
+        proof.mark(3, 4)
+        proof.mark(0, 1)
+        proof.mark(5, 6)
+        for start, end in ((2, 4), (1, 3), (0, 6), (3, 3), (4, 2), (-1, 2), (4, 7), (True, 3), (4, 5.0), (4, True)):
+            self.rejects(proof.mark, start, end)
+        proof = C.Proof("a  b   c")
+        self.assertEqual([proof.left(i) for i in range(9)], [0, 1, 1, 1, 4, 4, 4, 4, 8])
+        self.assertEqual([proof.right(i) for i in range(9)], [0, 3, 3, 3, 7, 7, 7, 7, 8])
+        self.assertEqual(C.normal_words("  Divided \u00f7  BY "), "divided / by")
+        self.assertEqual(C.normal_words("2 \u00d7 3 \u2212 1"), "2 * 3 - 1")
+        for text in (None, 5, b"x", type("SubStr", (str,), {})("A")):
+            self.rejects(C.normal_words, text)
+        self.assertEqual(C.span_of({"span": [1, 4]}), (1, 4))
+        for node in (None, [], "x", {}, {"span": [1]}, {"span": [1, 2, 3]}, {"span": (1, 2)}, {"span": [True, 2]}, {"span": [1, True]}, {"span": [1, False]},
+                     {"span": [1, sub_int(2)]}, {"span": type("SubList", (list,), {})([0, 1])}, {"span": [1, 2.0]}, type("SubDict", (dict,), {})({"span": [1, 2]})):
+            self.rejects(C.span_of, node)
+        cases = [("(2 + 3)", 1, 6, True, [0, 6]), ("((2 + 3))", 2, 7, True, [0, 1, 7, 8]),
+                 ("( 2 + 3 )", 2, 7, True, [0, 8]), ("abs(2 + 3)", 4, 9, False, []),
+                 ("ABS (2)", 5, 6, False, []), ("foo(2)", 4, 5, True, [3, 5]), ("x_(2)", 3, 4, True, [2, 4]),
+                 ("(2 + 3) + 4", 1, 6, True, [0, 6]), ("(2 + 3) + 4", 10, 11, False, []),
+                 ("(2 + 3 + 4)", 1, 6, False, []), ("2 + 3", 0, 5, False, []), ("(2)", 1, 2, True, [0, 2]),
+                 ("", 0, 0, False, []), ("_abs(2)", 5, 6, True, [4, 6]), ("1abs(2)", 5, 6, False, []), ("abs(2)x", 4, 5, False, []),
+                 ("((2 + 3))", 2, 8, True, [0, 8])]
+        for q, start, end, want, marked in cases:
+            proof = C.Proof(q)
+            self.assertIs(C.grouped(proof, start, end), want, q)
+            self.assertEqual([i for i, b in enumerate(proof.cover) if b], marked, q)
+        proof = C.Proof("(2 + 3)")
+        proof.mark(0, 1)
+        self.rejects(C.grouped, proof, 1, 6)
+        for start, end in ((True, 3), (0, True), (sub_int(1), 3), (1, sub_int(3))):
+            self.rejects(C.Proof("abcdef").mark, start, end)
+        self.assertEqual([C.Proof(" ").left(0), C.Proof("").left(0), C.Proof(" a").left(1)], [0, 0, 0])
+
+    def test_15_operator_gaps_surfaces_and_precedence(self):
+        C = coverage
+        cases = [("2 + 3", 1, 4, "+", 2, 3), ("(2) + (3)", 3, 6, "+", 4, 5), ("2+3", 1, 2, "+", 1, 2),
+                 ("((2)) x 3", 5, 8, "x", 6, 7), ("2  divided by  3", 1, 15, "divided by", 3, 13)]
+        for q, start, end, text, a, b in cases:
+            proof = C.Proof(q)
+            self.assertEqual(C.operator_gap(proof, start, end), (text, a, b), q)
+            self.assertEqual([i for i, x in enumerate(proof.cover) if x], list(range(a, b)), q)
+        for q, start, end in (("2 3", 1, 1), ("(2)(3)", 2, 4), ("23", 1, 1), ("", 0, 0)):
+            self.rejects(C.operator_gap, C.Proof(q), start, end)
+        good = [("2 + 3", "add", "+", 2, 3), ("2 plus 3", "add", "plus", 2, 6), ("2 - 3", "sub", "-", 2, 3), ("2 \u2212 3", "sub", "\u2212", 2, 3),
+                ("2 minus 3", "sub", "minus", 2, 7), ("2 * 3", "mul", "*", 2, 3), ("2 x 3", "mul", "x", 2, 3), ("2 X 3", "mul", "X", 2, 3),
+                ("2 \u00d7 3", "mul", "\u00d7", 2, 3), ("2 times 3", "mul", "times", 2, 7), ("2 / 3", "div", "/", 2, 3),
+                ("2 \u00f7 3", "div", "\u00f7", 2, 3), ("2 divided by 3", "div", "divided by", 2, 12), ("2 % 3", "mod", "%", 2, 3),
+                ("2 mod 3", "mod", "mod", 2, 5), ("2 ^ 3", "pow", "^", 2, 3), ("2 ** 3", "pow", "**", 2, 4)]
+        for q, op, text, a, b in good:
+            C.surface_ok(C.Proof(q), op, text, a, b)
+        bad = [("2 + 3", "sub", "+", 2, 3), ("2 + 3", "add", "-", 2, 3), ("2 + 3", "pow", "+", 2, 3), ("2x3", "mul", "x", 1, 2),
+               ("2x 3", "mul", "x", 1, 2), ("2 x3", "mul", "x", 2, 3), ("x2 x 3", "mul", "x", 0, 1), ("2 x 3", "mul", " x", 1, 3),
+               ("2 -3", "sub", "-", 2, 3), ("-3", "sub", "-", 0, 1), ("2 \u22123", "sub", "\u2212", 2, 3), ("2 + 3", "add", "", 1, 4),
+               ("2 + 3", "add", "plus plus", 1, 4), ("2 + 3", None, " + ", 1, 4), ("2 + 3", "neg", " + ", 1, 4)]
+        for item in bad:
+            q, op, text, a, b = item[:5]
+            self.rejects(C.surface_ok, C.Proof(q), op, text, a, b)
+        self.rejects(C.surface_ok, C.Proof("2 + 3"), "add", None, 1, 4)
+        proof = C.Proof("what is 2 -3")
+        self.rejects(C.surface_ok, proof, "sub", "-", 10, 11)
+        proof.lopsided_allowed = True
+        C.surface_ok(proof, "sub", "-", 10, 11)
+        self.assertEqual(proof.lopsided_used, 1)
+        self.rejects(C.surface_ok, proof, "sub", "-", 10, 11)
+        proof = C.Proof("what is 2 -3 - 4")
+        proof.lopsided_allowed = True
+        C.surface_ok(proof, "sub", "-", 13, 14)
+        self.assertEqual(proof.lopsided_used, 0)
+        lit, add, mul, pw = {"node": "rat_lit"}, {"node": "binary", "op": "add"}, {"node": "binary", "op": "mul"}, {"node": "binary", "op": "pow"}
+        for parent in ("add", "mul", "pow"):
+            for side in ("left", "right"):
+                for child in (lit, {"node": "func"}, {"node": "var_ref"}, {"node": "quantity"}):
+                    C.precedence_ok(parent, side, child, False)
+                C.precedence_ok(parent, side, {"node": "unknown"}, True)
+        level = {"add": 1, "sub": 1, "mul": 2, "div": 2, "mod": 2, "pow": 4}
+        for parent, pp in level.items():
+            for child_op, cp in level.items():
+                for side in ("left", "right"):
+                    if cp > pp or (cp == pp and (side == "left") != (parent == "pow")):
+                        C.precedence_ok(parent, side, {"node": "binary", "op": child_op}, False)
+                    else:
+                        self.rejects(C.precedence_ok, parent, side, {"node": "binary", "op": child_op}, False)
+        C.precedence_ok("pow", "right", {"node": "unary"}, False)
+        C.precedence_ok("add", "left", {"node": "unary"}, False)
+        for parent, side, child in (("add", "right", add), ("pow", "left", pw),
+                                    ("pow", "left", {"node": "unary"}), ("add", "left", {"node": "other"}),
+                                    ("add", "left", {"node": "binary", "op": "neg"}), ("add", "left", {"node": "binary"}),
+                                    ("add", "left", None), ("add", "left", []), ("neg", "left", lit), ("add", "mid", lit),
+                                    ("add", "left", type("SubDict", (dict,), {})(lit))):
+            self.rejects(C.precedence_ok, parent, side, child, False)
+        self.assertEqual([C.operator_gap(C.Proof("(2)+3"), 2, 4), C.operator_gap(C.Proof("2+(3)"), 0, 3)], [("+", 3, 4), ("2+", 0, 2)])
+        for q, op, text, a, b in (("2- 3", "sub", " - ", 1, 2), ("2 - 3", type("SubStr", (str,), {})("sub"), "-", 2, 3), ("2 - 3", "sub", type("SubStr", (str,), {})("-"), 2, 3),
+                                 ("x ", "mul", "x", 0, 1), ("- 3 ", "sub", "-", 0, 1), ("2- 3", "sub", "-", 1, 2), ("2 \tx\t 3", "mul", "\tx\t", 2, 5), ("2 \nx 3", "mul", "\nx", 2, 4), ("2 \u00a0x 3", "mul", "\u00a0x", 2, 4)):
+            self.rejects(C.surface_ok, C.Proof(q), op, text, a, b)
+        for q, op, text, a, b in (("2+3", "add", "+", 1, 2), ("2minus 3", "sub", "minus", 1, 6), (" x ", "mul", " x ", 1, 2), (" - 3", "sub", "-", 1, 2), (" − 3", "sub", "−", 1, 2)):
+            self.assertIsNone(C.surface_ok(C.Proof(q), op, text, a, b) or envelope.envelope_ok(q, cert(q, "-3"), "-3", ("arithmetic",)))
+        for parent, child in ((type("SubStr", (str,), {})("add"), lit), ("add", {"node": "binary", "op": type("SubStr", (str,), {})("mul")})):
+            self.rejects(C.precedence_ok, parent, "left", child, False)
+
     def test_10_public_entry_fails_closed(self):
         given, rejected = cert(), cert()
         for args in ((Q, given, "5"), (Q, rejected, "6"), (None, None, None), (Q, [], "5"), ("", {}, "")):
@@ -236,7 +356,8 @@ class CheckerSliceTests(unittest.TestCase):
             'builtins.__import__ = guarded_import',
             'VIOLATIONS.clear()',
             'import stage1_v2_checker as c',
-            'from stage1_v2_checker import literals',
+            'from stage1_v2_checker import coverage, literals',
+            'LP = coverage.Proof("what is 2 -3")\nLP.lopsided_allowed = True',
             'for call in (lambda: c.envelope.envelope_ok("What is 2 + 3?", {}, "5", ("arithmetic",)),',
             '             lambda: c.envelope.check_span("What is 2 + 3?", [8, 9]),',
             '             lambda: c.verify_certificate("What is 2 + 3?", {}, "5"),',
@@ -248,7 +369,32 @@ class CheckerSliceTests(unittest.TestCase):
             '             lambda: literals.literal_value("3/0", "frac"), lambda: literals.literal_value("-0/1", "frac"),',
             '             lambda: literals.literal_matches("3/4", "frac", None), lambda: literals.literal_matches("x", "int", None),',
             '             lambda: literals.parse_rational("1", "0"), lambda: literals.parse_rational("1", "2"),',
-            '             lambda: literals.literal_value("5", "hex"), lambda: literals.literal_matches("9" * 318 + "/1", "frac", {"type": "rat", "num": "1", "den": "1"})):',
+            '             lambda: literals.literal_value("5", "hex"), lambda: literals.literal_matches("9" * 318 + "/1", "frac", {"type": "rat", "num": "1", "den": "1"}),',
+            '             lambda: coverage.grouped(coverage.Proof("(2 + 3)"), 1, 6), lambda: coverage.grouped(coverage.Proof("((2 + 3))"), 2, 7),',
+            '             lambda: coverage.grouped(coverage.Proof("abs(2 + 3)"), 4, 9), lambda: coverage.grouped(coverage.Proof("(2 + 3 + 4)"), 1, 6),',
+            '             lambda: coverage.grouped(coverage.Proof("(1"), 0, 1), lambda: coverage.operator_gap(coverage.Proof("2 + 3"), 1, 4),',
+            '             lambda: coverage.operator_gap(coverage.Proof("(2) + (3)"), 2, 7), lambda: coverage.operator_gap(coverage.Proof("2 3"), 1, 1), lambda: coverage.grouped(coverage.Proof(""), 0, 0),',
+            '             lambda: coverage.Proof(")"), lambda: coverage.Proof(None), lambda: coverage.Proof("(1 + (2))").mark(1, 2),',
+            '             lambda: coverage.Proof("abcdef").mark(3, 3), lambda: coverage.Proof("a  b").left(3), lambda: coverage.Proof("a  b").right(1),',
+            '             lambda: coverage.normal_words("  A \u00f7 b "), lambda: coverage.normal_words(None),',
+            '             lambda: coverage.span_of({"span": [1, 2]}), lambda: coverage.span_of({"span": [True, 2]}),',
+            '             lambda: coverage.surface_ok(coverage.Proof("2 x 3"), "mul", "x", 2, 3),',
+            '             lambda: coverage.surface_ok(coverage.Proof("2x3"), "mul", "x", 1, 2),',
+            '             lambda: coverage.surface_ok(coverage.Proof("2 \u2212 3"), "sub", "\u2212", 2, 3),',
+            '             lambda: coverage.surface_ok(coverage.Proof("2 - 3"), "sub", "-", 2, 3),',
+            '             lambda: coverage.surface_ok(coverage.Proof("2 + 3"), "sub", "+", 2, 3),',
+            '             lambda: coverage.surface_ok(LP, "sub", "-", 10, 11), lambda: coverage.surface_ok(LP, "sub", "-", 10, 11),',
+            '             lambda: coverage.precedence_ok("add", "left", {"node": "rat_lit"}, False),',
+            '             lambda: coverage.precedence_ok("add", "left", {"node": "unary"}, False),',
+            '             lambda: coverage.precedence_ok("pow", "left", {"node": "unary"}, False),',
+            '             lambda: coverage.precedence_ok("pow", "left", {"node": "binary", "op": "pow"}, False),',
+            '             lambda: coverage.precedence_ok("pow", "right", {"node": "binary", "op": "pow"}, False),',
+            '             lambda: coverage.precedence_ok("mul", "left", {"node": "binary", "op": "mul"}, False),',
+            '             lambda: coverage.precedence_ok("add", "right", {"node": "binary", "op": "add"}, False),',
+            '             lambda: coverage.precedence_ok("add", "left", {"node": "binary", "op": "mul"}, False),',
+            '             lambda: coverage.precedence_ok("add", "left", {"node": "other"}, False),',
+            '             lambda: coverage.precedence_ok("add", "left", None, True), lambda: coverage.precedence_ok("neg", "left", None, False)):',
+
             '    try:',
             '        call()',
             '    except Exception:',
