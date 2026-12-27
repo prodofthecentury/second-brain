@@ -57,7 +57,8 @@ Each step is DONE only when every exit criterion is met, reproduced by a bot oth
 - If isolation can't run on Windows (OQ-14), gates run in Linux CI only, and the laptop does latency checks only. Accept that.
 
 ### Step 5: Stage 1 v2, a real parser, in shadow mode (PR-A), then the switch (PR-B)
-- Do: lexer, closed grammar, typed IR, exact rational evaluator, certificates, and an **independent pure-stdlib checker of ≤ 400 lines** behind `exact_router="shadow"`. The old engine still answers.
+- Do: lexer, closed grammar, typed IR, exact rational evaluator, certificates, and an independent pure-stdlib checker package (`scripts/stage1_v2_checker/`, allowed stdlib imports only: `fractions`, `hashlib`, `math`, `types`, `datetime`; zero imports from parser, `scripts/*`, `sympy`, `re`, `json`, `os`, or `sys`), split into single-responsibility modules of `<= 300` physical lines each and `<= 1,600` total physical lines across all 7 families (no code-golfing or semicolon packing) behind `exact_router="shadow"`. The old engine still answers.
+  *(Amended 2026-12-27 16:56 NZDT per owner Option A approval `t1517s5608`; proposal `12beb9c8`; Brain Overseer rulings `bddac73d` & `fe87c71e`.)*
 - Exit PR-A (the Overseer's gates): 0 HARD in both modes; `checker_accepts_tampered == 0` over ≥ 200 mutants; `verified_without_certificate == 0`; `verified_with_model_provenance == 0`; zero per-id regressions on the frozen 132, with every newly answered id listed; 0 fires on hijack rows plus ≥ 1,000 generated must-not-fire items from templates the Red-team wrote **independently of the grammar**; laptop warm parse+check p95 ≤ 50 ms; CI suite < 60 s.
 - Exit PR-B (switch on): owner held-out IR families give precision 1.0 and recall ≥ 70%.
 - Recall above 132 is measured, never promised.
