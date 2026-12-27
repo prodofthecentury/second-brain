@@ -5,7 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from stage1_v2_checker import align, coverage, envelope, literals, replay, verify_certificate
+from stage1_v2_checker import align, coverage, envelope, format as fmt, literals, replay, verify_certificate
 
 ALLOWED = {"fractions", "hashlib", "math", "types", "datetime"}
 Q = "What is 2 + 3?"
@@ -603,6 +603,59 @@ class CheckerSliceTests(unittest.TestCase):
         for ir, num, den in ((F("sqrt", [L("9", "8")]), "3", "2"), (F("sqrt", [L("9", "2")]), "3", "1"), (F("sqrt", [L("8", "9")]), "2", "3")):
             self.rejects(replay.replay, ir, [S(0, "$.args[0]", "lit_rat", [], ir["args"][0]["num"], ir["args"][0]["den"]), S(1, "$", "func_sqrt", ["s0"], num, den)])
 
+    def shown(self, call, *args):
+        target, lines = fmt.has_decimal.__code__.co_filename, [0]
+        def trace(frame, event, arg):
+            if event == "line" and frame.f_code.co_filename == target:
+                lines[0] += 1
+                if lines[0] > 5000:
+                    raise RuntimeError("format.py ran over 5000 lines")
+            return trace
+        sys.settrace(trace)
+        try:
+            return call(*args)
+        except Exception as err:
+            self.fail("raised %s" % type(err).__name__)
+        finally:
+            sys.settrace(None)
+
+    def test_20_format_decimal_detection(self):
+        L = lambda raw: {"node": "rat_lit", "num": "1", "den": "2", "raw_format": raw, "span": [0, 1]}
+        B = lambda left, right: {"node": "binary", "op": "add", "left": left, "right": right, "span": [0, 1]}
+        for raw, want in (("dec", True), ("pct", True), ("int", False), ("sci", False), ("frac", False), ("Dec", False), (None, False)):
+            with self.subTest(raw=raw):
+                self.assertIs(self.shown(fmt.has_decimal, L(raw)), want)
+        nested = [B(L("int"), {"node": "unary", "op": "neg", "arg": L("dec"), "span": [0, 1]}),
+                  {"node": "func", "name": "min", "args": [L("int"), [L("sci"), L("pct")]], "span": [0, 1]},
+                  [L("int"), {"deep": {"deeper": [L("dec")]}}], {"node": "rat_lit", "raw_format": "dec"}]
+        for node in nested:
+            self.assertIs(self.shown(fmt.has_decimal, node), True)
+        plain = [B(L("int"), L("frac")), [L("sci"), {"node": "binary", "raw_format": "dec", "left": L("int")}], {}, [], (), "dec", 5, None,
+                 {"node": "rat_lit", "num": "dec"}, {"args": ({"raw_format": "pct", "node": "int"},)}, (L("pct"),)]
+        for node in plain:
+            self.assertIs(self.shown(fmt.has_decimal, node), False)
+        self.assertIs(self.shown(fmt.has_decimal, type("LD", (dict,), {})(L("dec"))), False)
+        self.assertIs(self.shown(fmt.has_decimal, type("LL", (list,), {})([L("pct")])), False)
+
+    def test_21_format_rational_text(self):
+        F = literals.Fraction
+        cases = [("7", True, "7"), ("7", False, "7"), ("-7", True, "-7"), ("0", True, "0"), ("-7", False, "-7"),
+                 ("1/2", True, "0.5"), ("1/2", False, "1/2"), ("-1/2", True, "-0.5"), ("-1/2", False, "-1/2"),
+                 ("1/8", True, "0.125"), ("5/4", True, "1.25"), ("-5/4", True, "-1.25"), ("3/2", True, "1.5"),
+                 ("1/5", True, "0.2"), ("2/5", True, "0.4"), ("6/5", True, "1.2"), ("4/25", True, "0.16"), ("-2/5", True, "-0.4"),
+                 ("1/40", True, "0.025"), ("3/40", True, "0.075"), ("1/3", True, "1/3"), ("-1/3", True, "-1/3"), ("1/6", True, "1/6"),
+                 ("1/7", True, "1/7"), ("2/15", True, "2/15"), ("7/20", False, "7/20"), ("1/3", False, "1/3"),
+                 ("1/1024", True, "0.0009765625"), ("1/125", True, "0.008"), ("123/8", True, "15.375"),
+                 ("1/16777216", True, "0.000000059604644775390625"), ("1/33554432", True, "1/33554432"),
+                 ("-1/16777216", True, "-0.000000059604644775390625"), ("1/59604644775390625", True, "0.000000000000000016777216"),
+                 ("1/298023223876953125", True, "1/298023223876953125"), ("1/1000000000000000000000000", True, "0.000000000000000000000001"),
+                 ("1/10000000000000000000000000", True, "1/10000000000000000000000000"), ("3/1073741824", True, "3/1073741824")]
+        for text, prefer, want in cases:
+            with self.subTest(value=text, prefer=prefer):
+                self.assertEqual(self.shown(fmt.format_rational, F(text), prefer), want)
+        for prefer, want in ((1, "0.5"), (0, "1/2"), (None, "1/2"), ("yes", "0.5")):
+            self.assertEqual(self.shown(fmt.format_rational, F(1, 2), prefer), want)
+
     def test_10_public_entry_fails_closed(self):
         given, rejected = cert(), cert()
         for args in ((Q, given, "5"), (Q, rejected, "6"), (None, None, None), (Q, [], "5"), ("", {}, "")):
@@ -649,7 +702,7 @@ class CheckerSliceTests(unittest.TestCase):
             'builtins.__import__ = guarded_import',
             'VIOLATIONS.clear()',
             'import stage1_v2_checker as c',
-            'from stage1_v2_checker import align, coverage, literals, replay',
+            'from stage1_v2_checker import align, coverage, format as fmt, literals, replay',
             'LP = coverage.Proof("what is 2 -3")\nLP.lopsided_allowed = True',
             'for call in (lambda: c.envelope.envelope_ok("What is 2 + 3?", {}, "5", ("arithmetic",)),',
             '             lambda: c.envelope.check_span("What is 2 + 3?", [8, 9]),',
@@ -725,6 +778,9 @@ class CheckerSliceTests(unittest.TestCase):
             '            replay.replay(ir, [RS(j, "$.args[%d]" % j, "lit_rat", [], a["num"]) for j, a in enumerate(ir.get("args", [RL("1")]))] + [RS(len(ir.get("args", [1])), "$", "func_" + '
             'ir.get("name", "q"), ["s%d" % j for j in range(len(ir.get("args", [1])))], val)])\n'
             '    except Exception:\n        pass\nreplay.power(literals.Fraction(2), 3)',
+            'FMT_FILE, FMT_N = fmt.has_decimal.__code__.co_filename, [0]\n' 'def fmt_trace(frame, event, arg):\n' '    if event == "line" and frame.f_code.co_filename == FMT_FILE:\n' '        FMT_N[0] += 1\n' '        if FMT_N[0] > 5000:\n' '            raise RuntimeError("format.py ran over 5000 lines")\n' '    return fmt_trace\n' 'FMT_N[0] = 0\n' 'sys.settrace(fmt_trace)',
+            'for node in ({"node": "rat_lit", "raw_format": "dec"}, [{"node": "rat_lit", "raw_format": "pct"}], {"a": {"b": [{"raw_format": "dec", "node": "rat_lit"}]}}, "dec", 5, None):\n    try:\n        fmt.has_decimal(node)\n    except Exception:\n        sys.settrace(fmt_trace)\nFMT_N[0] = 0\nsys.settrace(fmt_trace)',
+            'for v, p in ((literals.Fraction(1, 2), True), (literals.Fraction(-5, 4), True), (literals.Fraction(2, 5), True), (literals.Fraction(1, 3), True),\n' '             (literals.Fraction(1, 2), False), (literals.Fraction(7), True), (literals.Fraction(1, 2 ** 24), True), (literals.Fraction(1, 5 ** 25), True)):\n' '    try:\n' '        fmt.format_rational(v, p)\n' '    except Exception:\n' '        sys.settrace(fmt_trace)\nsys.settrace(None)',
             'assert c.verify_certificate("What is 2 + 3?", {}, "5") is False',
             'assert VIOLATIONS == [], VIOLATIONS',
             'print("ISOLATED")',
