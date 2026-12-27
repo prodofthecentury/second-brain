@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.notes_store import NotePaths, create_note, get_note, parse_note, read_recorded_origin
+from scripts.memory_format import split_frontmatter
+from scripts.notes_store import NotePaths, create_note, get_note, parse_note
 from scripts.web_clipper import (
     CLIP_NOTE_ORIGIN,
     ClipperSecurityError,
@@ -46,7 +47,10 @@ def _brain(tmp: str) -> Path:
 
 def _origins(path: Path) -> tuple[str, str]:
     text = path.read_text(encoding="utf-8")
-    return str(parse_note(text)[0].get("origin") or ""), read_recorded_origin(text)
+    split = split_frontmatter(text)
+    origin_lines = [ln.strip() for ln in (split[0] if split else []) if ln.strip().lower().startswith("origin:")]
+    recorded = origin_lines[0].split(":", 1)[1].strip() if len(origin_lines) == 1 else ",".join(origin_lines)
+    return str(parse_note(text)[0].get("origin") or ""), recorded
 
 
 def _clip(brain: Path, **kw):
@@ -139,7 +143,7 @@ class WebClipperOriginTests(unittest.TestCase):
                     _clip(brain, title="Spoof Create")
             leftover = list((brain / "notes").glob("*.md")) if (brain / "notes").exists() else []
             for path in leftover:
-                self.assertNotEqual(read_recorded_origin(path.read_text(encoding="utf-8")), "owner_note")
+                self.assertNotEqual(_origins(path)[0], "owner_note")
 
     def test_media_pdf_note_records_web_clipper(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

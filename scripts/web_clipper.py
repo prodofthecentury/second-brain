@@ -61,7 +61,8 @@ from scripts.atom_mutator import content_sha256, review_lock  # noqa: E402
 from scripts.config import _is_reparse_or_link, resolve_active_brain_dir, security_state_dir  # noqa: E402
 from scripts.host_adapters import inspect_and_redact_outbound, restrict_security_file_permissions  # noqa: E402
 from scripts.inbox_workflow import scan_inbox_payload_risks  # noqa: E402
-from scripts.notes_store import NotePaths, create_note, parse_note, read_recorded_origin, slugify  # noqa: E402
+from scripts.memory_format import split_frontmatter  # noqa: E402
+from scripts.notes_store import NotePaths, create_note, parse_note, slugify  # noqa: E402
 
 
 CLIPPER_PAIRINGS_FILENAME = "clipper-pairings.json"
@@ -518,9 +519,10 @@ def _assert_clip_origin(path: Path, *, what: str) -> None:
     except OSError as exc:
         raise ClipperSecurityError(f"Refusing {what}: origin could not be re-read.") from exc
     meta, _body = parse_note(text)
-    recorded = read_recorded_origin(text)
     parsed = str(meta.get("origin") or "")
-    if recorded != CLIP_NOTE_ORIGIN or parsed != CLIP_NOTE_ORIGIN:
+    split = split_frontmatter(text)
+    origin_lines = [ln.strip() for ln in (split[0] if split else []) if ln.strip().lower().startswith("origin:")]
+    if parsed != CLIP_NOTE_ORIGIN or origin_lines != [f"origin: {CLIP_NOTE_ORIGIN}"]:
         try:
             path.unlink()
         except OSError:
