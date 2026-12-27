@@ -5,7 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from stage1_v2_checker import align, coverage, envelope, literals, verify_certificate
+from stage1_v2_checker import align, coverage, envelope, literals, replay, verify_certificate
 
 ALLOWED = {"fractions", "hashlib", "math", "types", "datetime"}
 Q = "What is 2 + 3?"
@@ -440,6 +440,169 @@ class CheckerSliceTests(unittest.TestCase):
         proof = self.aligned("What's 7 * 8? ", {"node": "binary", "op": "mul", "left": lit("7", 7, 8), "right": lit("8", 11, 12), "span": [7, 12]})
         self.assertEqual(bytes(proof.cover), b"\x01\x01\x01\x01\x01\x01\x00\x01\x00\x01\x00\x01\x01\x00")
 
+    def test_18_replay_postorder_steps_and_binary_ops(self):
+        L = lambda num, den="1": {"node": "rat_lit", "num": num, "den": den, "raw_format": "int", "span": [0, 1]}
+        B = lambda op, left, right: {"node": "binary", "op": op, "left": left, "right": right, "span": [0, 1]}
+        U = lambda op, arg: {"node": "unary", "op": op, "arg": arg, "span": [0, 1]}
+        S = lambda i, path, op, inputs, num, den="1": {"id": "s%d" % i, "ir_path": path, "op": op, "inputs": inputs, "params": {},
+                                                        "out": {"type": "rat", "num": num, "den": den}}
+        add = B("add", L("2"), B("mul", L("3"), L("4")))
+        steps = [S(0, "$.left", "lit_rat", [], "2"), S(1, "$.right.left", "lit_rat", [], "3"), S(2, "$.right.right", "lit_rat", [], "4"),
+                 S(3, "$.right", "mul", ["s1", "s2"], "12"), S(4, "$", "add", ["s0", "s3"], "14")]
+        self.assertEqual([p for p, _ in replay.postorder(add, "$", [])], ["$.left", "$.right.left", "$.right.right", "$.right", "$"])
+        self.assertEqual(replay.replay(add, steps), literals.Fraction(14))
+        self.assertEqual(replay.replay(L("3", "4"), [S(0, "$", "lit_rat", [], "3", "4")]), literals.Fraction(3, 4))
+        good = [(B("sub", L("2"), L("5")), "sub", "-3"), (B("div", L("1"), L("3")), "div", "1/3"), (B("mod", L("10"), L("3")), "mod", "1"),
+                (B("pow", L("2"), L("10")), "pow", "1024"), (B("pow", L("2"), L("-2")), "pow", "1/4"), (B("pow", L("0"), L("3")), "pow", "0"),
+                (B("mod", L("0"), L("3")), "mod", "0"), (B("mul", L("-2"), L("3")), "mul", "-6")]
+        for ir, op, want in good:
+            num, _, den = want.partition("/")
+            st = [S(0, "$.left", "lit_rat", [], ir["left"]["num"]), S(1, "$.right", "lit_rat", [], ir["right"]["num"]), S(2, "$", op, ["s0", "s1"], num, den or "1")]
+            with self.subTest(op=op, want=want):
+                self.assertEqual(replay.replay(ir, st), literals.Fraction(want))
+        for op, arg_op in (("neg", "unary_neg"), ("pos", "unary_pos")):
+            st = [S(0, "$.arg", "lit_rat", [], "4"), S(1, "$", arg_op, ["s0"], "-4" if op == "neg" else "4")]
+            self.assertEqual(replay.replay(U(op, L("4")), st), literals.Fraction(-4 if op == "neg" else 4))
+        bad = []
+        def changed(index, **fields):
+            st = [dict(s) for s in steps]
+            st[index].update(fields)
+            return st
+        bad += [steps[:-1], steps + [S(5, "$", "add", ["s0", "s3"], "14")], [], tuple(steps), None]
+        bad += [changed(4, id="s5"), changed(0, id="s1"), changed(3, ir_path="$"), changed(3, op="add"), changed(3, inputs=["s2", "s1"]),
+                changed(3, inputs=("s1", "s2")), changed(3, params={"x": 1}), changed(3, out={"type": "rat", "num": "12", "den": "1", "x": 1}),
+                changed(4, out={"type": "rat", "num": "15", "den": "1"}), changed(4, out={"type": "rat", "num": "28", "den": "2"}),
+                changed(4, out={"type": "int", "num": "14", "den": "1"}), changed(4, out=["14"]), changed(0, inputs=["s0"]),
+                changed(3, extra=1), [dict(s, params=[]) for s in steps]]
+        bad.append([dict(s) for s in steps[:4]] + [{k: v for k, v in steps[4].items() if k != "params"}])
+        bad.append([type("SD", (dict,), {})(s) for s in steps])
+        for st in bad:
+            with self.subTest(st=st):
+                self.rejects(replay.replay, add, st)
+        for ir, op in ((B("div", L("1"), L("0")), "div"), (B("mod", L("-1"), L("3")), "mod"), (B("mod", L("1"), L("0")), "mod"),
+                       (B("mod", L("5"), L("2", "2")), "mod"), (B("mod", L("5", "2"), L("2")), "mod"), (B("pow", L("0"), L("0")), "pow"),
+                       (B("pow", L("0"), L("-1")), "pow"), (B("pow", L("2"), L("65")), "pow"), (B("pow", L("2"), L("1", "2")), "pow"),
+                       (B("pow", L("2"), L("-65")), "pow")):
+            st = [S(0, "$.left", "lit_rat", [], ir["left"]["num"], ir["left"]["den"]), S(1, "$.right", "lit_rat", [], ir["right"]["num"], ir["right"]["den"]),
+                  S(2, "$", op, ["s0", "s1"], "0")]
+            with self.subTest(op=op, ir=ir):
+                self.rejects(replay.replay, ir, st)
+        big = B("pow", L("2"), L("64"))
+        self.assertEqual(replay.replay(big, [S(0, "$.left", "lit_rat", [], "2"), S(1, "$.right", "lit_rat", [], "64"), S(2, "$", "pow", ["s0", "s1"], str(2 ** 64))]),
+                         literals.Fraction(2 ** 64))
+        self.assertEqual(replay.power(literals.Fraction(3), 5), literals.Fraction(243))
+        self.rejects(replay.power, literals.Fraction(2), 1025)
+        self.rejects(replay.power, literals.Fraction(1, 2), -1025)
+        chain = L("1")
+        for _ in range(64):
+            chain = B("add", chain, L("1"))
+        self.rejects(replay.replay, chain, [])
+        self.assertEqual(len(replay.postorder(chain, "$", [])), 129)
+        for wrong in ("add", "unary_pos"):
+            self.rejects(replay.replay, L("3", "4"), [S(0, "$", wrong, [], "3", "4")])
+        wrong_ops = [(B("add", L("2"), L("3")), "mul", "5"), (B("sub", L("5"), L("3")), "mod", "2"), (B("mul", L("2"), L("3")), "add", "6")]
+        for ir, op, out in wrong_ops:
+            self.rejects(replay.replay, ir, [S(0, "$.left", "lit_rat", [], ir["left"]["num"]), S(1, "$.right", "lit_rat", [], ir["right"]["num"]), S(2, "$", op, ["s0", "s1"], out)])
+        zero = B("mul", L("5"), L("0"))
+        try:
+            zero_value = replay.replay(zero, [S(0, "$.left", "lit_rat", [], "5"), S(1, "$.right", "lit_rat", [], "0"), S(2, "$", "mul", ["s0", "s1"], "0")])
+        except envelope.Reject:
+            self.fail("5 * 0 was rejected")
+        self.assertEqual(zero_value, 0)
+        child = "import sys\nsys.path.insert(0, %r)\nfrom fractions import Fraction\nfrom stage1_v2_checker import replay\n" % str(HERE)
+        child += "try:\n    replay.power(Fraction(2), 100000000)\nexcept replay.Reject:\n    print('REJECTED')\n"
+        try:
+            run = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True, timeout=3)
+            self.assertEqual((run.returncode, run.stdout.strip()), (0, "REJECTED"), run.stderr)
+        except subprocess.TimeoutExpired:
+            self.fail("power(2, 100000000) was not rejected within 3 s")
+        for op, arg_op, ins in (("neg", "unary_pos", ["s0"]), ("pos", "unary_neg", ["s0"]), ("neg", "unary_neg", []), ("neg", "unary_neg", ["s1"])):
+            self.rejects(replay.replay, U(op, L("4")), [S(0, "$.arg", "lit_rat", [], "4"), S(1, "$", arg_op, ins, "-4" if op == "neg" else "4")])
+        self.assertEqual(replay.replay(B("mod", L("7"), L("1")), [S(0, "$.left", "lit_rat", [], "7"), S(1, "$.right", "lit_rat", [], "1"), S(2, "$", "mod", ["s0", "s1"], "0")]), 0)
+        self.rejects(replay.replay, B("pow", L("0"), L("0")), [S(0, "$.left", "lit_rat", [], "0"), S(1, "$.right", "lit_rat", [], "0"), S(2, "$", "pow", ["s0", "s1"], "1")])
+        self.rejects(replay.replay, B("pow", L("3"), L("65")), [S(0, "$.left", "lit_rat", [], "3"), S(1, "$.right", "lit_rat", [], "65"), S(2, "$", "pow", ["s0", "s1"], str(3 ** 65))])
+        half = B("pow", L("65536"), L("63"))
+        wide = B("mul", half, half)
+        wst = [S(0, "$.left.left", "lit_rat", [], "65536"), S(1, "$.left.right", "lit_rat", [], "63"), S(2, "$.left", "pow", ["s0", "s1"], str(65536 ** 63)),
+               S(3, "$.right.left", "lit_rat", [], "65536"), S(4, "$.right.right", "lit_rat", [], "63"), S(5, "$.right", "pow", ["s3", "s4"], str(65536 ** 63)),
+               S(6, "$", "mul", ["s2", "s5"], str(65536 ** 126))]
+        self.rejects(replay.replay, wide, wst)
+        self.assertEqual(replay.replay(B("pow", L("0"), L("1")), [S(0, "$.left", "lit_rat", [], "0"), S(1, "$.right", "lit_rat", [], "1"), S(2, "$", "pow", ["s0", "s1"], "0")]), 0)
+        self.rejects(replay.power, literals.Fraction(2), 1024)
+        self.rejects(replay.power, literals.Fraction(1, 2), -1024)
+        self.assertEqual(replay.power(literals.Fraction(2), 1023), literals.Fraction(2 ** 1023))
+        SL, SD = type("SL", (list,), {}), type("SD", (dict,), {})
+        self.rejects(replay.replay, add, SL(steps))
+        self.rejects(replay.replay, add, [dict(s, inputs=SL(s["inputs"])) for s in steps])
+        self.rejects(replay.replay, add, [dict(s, out=SD(s["out"])) for s in steps])
+        chain = L("1")
+        for _ in range(30):
+            chain = B("add", chain, L("1"))
+        chain = {"node": "func", "name": "min", "args": [chain, L("1"), L("1")], "span": [0, 1]}
+        cst = []
+        for path, node in replay.postorder(chain, "$", []):
+            cst.append(S(len(cst), path, "lit_rat" if node["node"] == "rat_lit" else "", [], "0"))
+        ids = {s["ir_path"]: s["id"] for s in cst}
+        nodes = dict((path, node) for path, node in replay.postorder(chain, "$", []))
+        vals = {}
+        for s in cst:
+            node = nodes[s["ir_path"]]
+            if node["node"] == "rat_lit":
+                s["inputs"], v = [], literals.Fraction(1)
+            elif node["node"] == "func":
+                s["op"] = "func_min"
+                s["inputs"] = [ids[s["ir_path"] + ".args[%d]" % j] for j in range(3)]
+                v = min(vals[i] for i in s["inputs"])
+            else:
+                s["op"] = "add"
+                s["inputs"] = [ids[s["ir_path"] + ".left"], ids[s["ir_path"] + ".right"]]
+                v = vals[s["inputs"][0]] + vals[s["inputs"][1]]
+            vals[s["id"]] = v
+            s["out"] = {"type": "rat", "num": str(v.numerator), "den": "1"}
+        self.assertEqual(len(cst), 64)
+        self.assertEqual(replay.replay(chain, cst), 1)
+        big = {"node": "unary", "op": "pos", "arg": chain, "span": [0, 1]}
+        bst = [dict(s, ir_path="$.arg" + s["ir_path"][1:]) for s in cst]
+        bst.append(S(64, "$", "unary_pos", ["s63"], "1"))
+        self.assertEqual(len(replay.postorder(big, "$", [])), 65)
+        self.rejects(replay.replay, big, bst)
+
+    def test_19_replay_functions_and_other_kinds(self):
+        L = lambda num, den="1": {"node": "rat_lit", "num": num, "den": den, "raw_format": "int", "span": [0, 1]}
+        F = lambda name, args: {"node": "func", "name": name, "args": args, "span": [0, 1]}
+        S = lambda i, path, op, inputs, num, den="1": {"id": "s%d" % i, "ir_path": path, "op": op, "inputs": inputs, "params": {},
+                                                        "out": {"type": "rat", "num": num, "den": den}}
+        cases = [(F("sqrt", [L("16")]), "4"), (F("sqrt", [L("9", "4")]), "3/2"), (F("abs", [L("-3")]), "3"), (F("abs", [L("3")]), "3"),
+                 (F("min", [L("3"), L("1"), L("2")]), "1"), (F("max", [L("3"), L("1"), L("2")]), "3"), (F("floor", [L("5", "2")]), "2"),
+                 (F("floor", [L("-5", "2")]), "-3"), (F("ceil", [L("5", "2")]), "3"), (F("ceil", [L("-5", "2")]), "-2"), (F("ceil", [L("4")]), "4")]
+        for ir, want in cases:
+            num, _, den = want.partition("/")
+            st = [S(j, "$.args[%d]" % j, "lit_rat", [], a["num"], a["den"]) for j, a in enumerate(ir["args"])]
+            st.append(S(len(st), "$", "func_" + ir["name"], ["s%d" % j for j in range(len(ir["args"]))], num, den or "1"))
+            with self.subTest(name=ir["name"], want=want):
+                self.assertEqual(replay.replay(ir, st), literals.Fraction(want))
+        sq = F("sqrt", [L("16")])
+        base = [S(0, "$.args[0]", "lit_rat", [], "16"), S(1, "$", "func_sqrt", ["s0"], "4")]
+        self.assertEqual([p for p, _ in replay.postorder(F("min", [L("3"), L("1")]), "$", [])], ["$.args[0]", "$.args[1]", "$"])
+        for st in ([base[0], dict(base[1], op="func_abs")], [base[0], dict(base[1], inputs=[])], [base[0], dict(base[1], op="sqrt")],
+                   [base[0], dict(base[1], inputs=["s1"])]):
+            self.rejects(replay.replay, sq, st)
+        for ir, out in ((F("sqrt", [L("2")]), "1"), (F("sqrt", [L("-4")]), "2"), (F("sqrt", [L("2", "3")]), "1"), (F("foo", [L("2")]), "2")):
+            self.rejects(replay.replay, ir, [S(0, "$.args[0]", "lit_rat", [], ir["args"][0]["num"], ir["args"][0]["den"]), S(1, "$", "func_" + ir["name"], ["s0"], out)])
+        for kind in ("var_ref", "quantity", "percent_op", "convert"):
+            node = {"node": kind, "span": [0, 1], "expr": L("1"), "left": L("1"), "right": L("1")}
+            self.rejects(replay.replay, node, [S(0, "$", "lit_rat", [], "1")])
+        pct = {"node": "percent_op", "left": L("1"), "right": L("2"), "span": [0, 1]}
+        self.assertEqual([p for p, _ in replay.postorder(pct, "$", [])], ["$.left", "$.right", "$"])
+        qty = {"node": "quantity", "expr": L("5"), "span": [0, 1]}
+        self.assertEqual([p for p, _ in replay.postorder(qty, "$", [])], ["$.expr", "$"])
+        with self.assertRaises(KeyError):
+            replay.replay({"span": [0, 1]}, [S(0, "$", "lit_rat", [], "1")])
+        self.assertEqual(replay.postorder(L("1"), "$", [("keep", None)])[0], ("keep", None))
+        self.assertEqual(replay.replay(F("sqrt", [L("0")]), [S(0, "$.args[0]", "lit_rat", [], "0"), S(1, "$", "func_sqrt", ["s0"], "0")]), 0)
+        for ir, num, den in ((F("sqrt", [L("9", "8")]), "3", "2"), (F("sqrt", [L("9", "2")]), "3", "1"), (F("sqrt", [L("8", "9")]), "2", "3")):
+            self.rejects(replay.replay, ir, [S(0, "$.args[0]", "lit_rat", [], ir["args"][0]["num"], ir["args"][0]["den"]), S(1, "$", "func_sqrt", ["s0"], num, den)])
+
     def test_10_public_entry_fails_closed(self):
         given, rejected = cert(), cert()
         for args in ((Q, given, "5"), (Q, rejected, "6"), (None, None, None), (Q, [], "5"), ("", {}, "")):
@@ -486,7 +649,7 @@ class CheckerSliceTests(unittest.TestCase):
             'builtins.__import__ = guarded_import',
             'VIOLATIONS.clear()',
             'import stage1_v2_checker as c',
-            'from stage1_v2_checker import align, coverage, literals',
+            'from stage1_v2_checker import align, coverage, literals, replay',
             'LP = coverage.Proof("what is 2 -3")\nLP.lopsided_allowed = True',
             'for call in (lambda: c.envelope.envelope_ok("What is 2 + 3?", {}, "5", ("arithmetic",)),',
             '             lambda: c.envelope.check_span("What is 2 + 3?", [8, 9]),',
@@ -544,6 +707,24 @@ class CheckerSliceTests(unittest.TestCase):
             '              ("x", {"node": "quantity", "span": [0, 1]}), ("2 + 4", B("add", L("2", 0, 1), L("3", 4, 5), 0, 5)), ("abs(2", F("abs", [L("2", 4, 5)], 0, 5)),',
             '              ("min(3)", F("min", [L("3", 4, 5)], 0, 6)), ("-4+1", U("neg", B("add", L("4", 1, 2), L("1", 3, 4), 1, 4), 0, 4)), ("please 2", L("2", 7, 8))):\n    try:\n        aligned(q, ir)\n    except Exception:\n        pass',
             'align.frame(coverage.Proof("2."), 0, 1, align.CALC_LEADS, False)',
+            'RS = lambda i, path, op, inputs, num: {"id": "s%d" % i, "ir_path": path, "op": op, "inputs": inputs, "params": {}, "out": {"type": "rat", "num": num, "den": "1"}}',
+            'RL = lambda num: {"node": "rat_lit", "num": num, "den": "1", "raw_format": "int", "span": [0, 1]}\nRB = lambda op, a, b: {"node": "binary", "op": op, "left": RL(a), "right": RL(b), "span": [0, 1]}',
+            'for ir, op, val in ((RB("add", "2", "3"), "add", "5"), (RB("sub", "2", "3"), "sub", "-1"), (RB("mul", "2", "3"), "mul", "6"), (RB("div", "3", "2"), "div", "1"),',
+            '                   (RB("mod", "7", "3"), "mod", "1"), (RB("pow", "2", "3"), "pow", "8"), (RB("div", "1", "0"), "div", "0"),',
+            '                   ({"node": "unary", "op": "neg", "arg": RL("4"), "span": [0, 1]}, "neg", "-4"),',
+            '                   ({"node": "func", "name": "sqrt", "args": [RL("9")], "span": [0, 1]}, "sqrt", "3"),',
+            '                   ({"node": "func", "name": "floor", "args": [RL("9")], "span": [0, 1]}, "floor", "9"),',
+            '                   ({"node": "func", "name": "ceil", "args": [RL("9")], "span": [0, 1]}, "ceil", "9"),',
+            '                   ({"node": "func", "name": "min", "args": [RL("9"), RL("2")], "span": [0, 1]}, "min", "2"),',
+            '                   ({"node": "func", "name": "max", "args": [RL("9"), RL("2")], "span": [0, 1]}, "max", "9"),',
+            '                   ({"node": "func", "name": "abs", "args": [RL("9")], "span": [0, 1]}, "abs", "9"), ({"node": "quantity", "expr": RL("1"), "span": [0, 1]}, "q", "1")):',
+            '    try:\n        if ir["node"] == "binary":\n'
+            '            replay.replay(ir, [RS(0, "$.left", "lit_rat", [], ir["left"]["num"]), RS(1, "$.right", "lit_rat", [], ir["right"]["num"]), RS(2, "$", op, ["s0", "s1"], val)])\n'
+            '        elif ir["node"] == "unary":\n            replay.replay(ir, [RS(0, "$.arg", "lit_rat", [], "4"), RS(1, "$", "unary_neg", ["s0"], val)])\n'
+            '        else:\n'
+            '            replay.replay(ir, [RS(j, "$.args[%d]" % j, "lit_rat", [], a["num"]) for j, a in enumerate(ir.get("args", [RL("1")]))] + [RS(len(ir.get("args", [1])), "$", "func_" + '
+            'ir.get("name", "q"), ["s%d" % j for j in range(len(ir.get("args", [1])))], val)])\n'
+            '    except Exception:\n        pass\nreplay.power(literals.Fraction(2), 3)',
             'assert c.verify_certificate("What is 2 + 3?", {}, "5") is False',
             'assert VIOLATIONS == [], VIOLATIONS',
             'print("ISOLATED")',
