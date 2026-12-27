@@ -289,6 +289,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "measure_laptop_guard_tests.py")),
     ),
     (
+        "safe_recall_at_5_tests",
+        "Isolated Recall@5 harness: temp vaults only, live-vault refuse, no evaluate_retrieval.py (scripts/safe_recall_at_5_tests.py)",
+        (str(SCRIPTS_DIR / "safe_recall_at_5_tests.py"),),
+    ),
+    (
         "smoke_vault_guard",
         "A1a-1 name-based import ban and wheel/desktop exclusion for the smoke vault guard (scripts/smoke_vault_guard_tests.py)",
         ("-m", "scripts.smoke_vault_guard_tests"),
