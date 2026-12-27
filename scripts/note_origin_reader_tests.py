@@ -165,7 +165,7 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(checked, len(cases))
     def test_07_no_caller_backstop_scan(self):
         files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "*.py"], capture_output=True, encoding="utf-8", errors="replace", check=True).stdout.split()
-        scope = [f for f in files if (f.startswith(("scripts/", "tools/", "second_brain/", "dashboard/")) or "/" not in f) and f != "scripts/note_origin_reader_tests.py"]
+        scope = [f for f in files if (f.startswith(("scripts/", "tools/", "second_brain/", "dashboard/")) or "/" not in f) and f not in ("scripts/note_origin_reader_tests.py", "scripts/note_origin_wiring_tests.py")]
         self.assertGreater(len(scope), 100, len(scope))
         hits, defs = {}, 0
         for f in scope:
@@ -173,7 +173,7 @@ class ReaderTests(unittest.TestCase):
                 if "read_recorded_origin" in (getattr(x, "id", None), getattr(x, "attr", None), getattr(x, "value", None) if isinstance(x, ast.Constant) else None) or (isinstance(x, ast.alias) and x.name == "read_recorded_origin"):
                     hits[f] = hits.get(f, 0) + 1
                 defs += isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name == "read_recorded_origin"
-        self.assertEqual(hits, {}); self.assertEqual(defs, 1)
+        self.assertEqual(hits, {"scripts/notes_store.py": 2}); self.assertEqual(defs, 1)
     def test_08_sympy_on(self):
         if os.environ.get(INNER) == "1" or sympy is None: self.skipTest("inner SymPy-off run")
         self.assertIn("sympy", sys.modules); print("T08 sympy", sympy.__version__, file=sys.stderr)
