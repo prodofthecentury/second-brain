@@ -64,6 +64,7 @@ jobs:
           git cat-file -e "$BASE_SHA:scripts/ci_fastpath_classify.py" || full
           uv python install --no-config "${{ matrix.python-version }}"
           PY_BIN="$(uv python find --no-config --no-project "${{ matrix.python-version }}")"
+          PY_BIN="${PY_BIN%$'\r'}"; if command -v cygpath >/dev/null 2>&1; then PY_BIN="$(cygpath -u "$PY_BIN")"; RUNNER_TEMP="$(cygpath -u "${RUNNER_TEMP:-/tmp}")"; fi
           REPO_ROOT="$(pwd -P)"; [ -n "$PY_BIN" ] || full 1
           PY_REAL="$(cd "$(dirname "$PY_BIN")" && pwd -P)/$(basename "$PY_BIN")"
           case "$PY_REAL" in "$REPO_ROOT"|"$REPO_ROOT"/*) full 1 ;; esac

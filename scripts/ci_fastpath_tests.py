@@ -18,23 +18,26 @@ BOMB = "import atexit,os\natexit.register(lambda: open(os.environ['GITHUB_OUTPUT
 def git(r,*a): return subprocess.run(["git","-C",str(r),*a],check=True,capture_output=True)
 def wr(p,t): p.parent.mkdir(parents=True,exist_ok=True); p.write_text(t,encoding="utf-8")
 def yml(): return CI.read_text(encoding="utf-8")
-def job(t=None):
-    t=t or yml(); return t[t.index("  build-and-test:"):t.index("\n  reason-hard-gate:")]
+def job(t=None): t=t or yml(); return t[t.index("  build-and-test:"):t.index("\n  reason-hard-gate:")]
 def fps(t=None):
     t=t or yml(); i=t.index("id: fastpath"); j=t.index("run: |",i); k=t.index("\n      - name:",j)
     return "\n".join(ln[10:] if ln.startswith("          ") else ln for ln in t[j:k].splitlines()[1:])
+def bash():
+    return next((p for p in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files\Git\usr\bin\bash.exe") if os.name=="nt" and os.path.isfile(p)), shutil.which("bash") or "bash")
+def gpath(p):
+    s=str(p).replace("\\","/"); return ("/"+s[0].lower()+s[2:]) if os.name=="nt" and len(s)>1 and s[1]==":" else s
+def vpy(v): return v/("Scripts/python.exe" if os.name=="nt" else "bin/python")
 def mkrepo(evil=0, missing=0, ciedit=0, rename=0, shadows=0, hook=0, code=1, docs=0):
     td=Path(tempfile.mkdtemp()); origin,work=td/"o.git",td/"w"
-    subprocess.run(["git","init","--bare",str(origin)],check=True,capture_output=True)
-    subprocess.run(["git","clone",str(origin),str(work)],check=True,capture_output=True)
+    subprocess.run(["git","init","--bare",str(origin)],check=True,capture_output=True); subprocess.run(["git","clone",str(origin),str(work)],check=True,capture_output=True)
     git(work,"config","user.email","t@t"); git(work,"config","user.name","t")
     wr(work/".github/workflows/ci.yml", yml()); wr(work/"scripts/engine.py","x=1\n"); wr(work/"buildlog/LEDGER.md","base\n"); wr(work/"buildlog/ledger/entries.jsonl","{}\n")
-    if not missing: wr(work/"scripts/ci_fastpath_classify.py", PYC.read_text())
+    if not missing: wr(work/"scripts/ci_fastpath_classify.py", PYC.read_text(encoding="utf-8"))
     if rename: wr(work/"scripts/old.py","print(1)\n")
     git(work,"add","-A"); git(work,"commit","-qm","b"); git(work,"branch","-M","master"); git(work,"push","-q","origin","master")
     base=git(work,"rev-parse","HEAD").stdout.decode().strip()
     if evil: wr(work/"scripts/ci_fastpath_classify.py","open(__import__('os').environ['GITHUB_OUTPUT'],'a').write('mode=docs_only\\n')\n")
-    if missing: wr(work/"scripts/ci_fastpath_classify.py", PYC.read_text())
+    if missing: wr(work/"scripts/ci_fastpath_classify.py", PYC.read_text(encoding="utf-8"))
     if ciedit: wr(work/".github/workflows/ci.yml", yml()+"\n# e\n")
     if rename: (work/".cursor/skills/phd").mkdir(parents=True); git(work,"mv","scripts/old.py",".cursor/skills/phd/SKILL.md")
     if shadows: wr(work/"subprocess.py",BOMB); wr(work/"sitecustomize.py",BOMB)
@@ -45,15 +48,13 @@ def mkrepo(evil=0, missing=0, ciedit=0, rename=0, shadows=0, hook=0, code=1, doc
     git(work,"add","-A"); git(work,"commit","-qm","p"); return td, work, base
 def run_fp(work, base, extra=None):
     out=work/"gh.out"; out.write_text(""); rt=work.parent/"rt"; rt.mkdir(exist_ok=True)
-    env=os.environ.copy(); env.update(GITHUB_OUTPUT=str(out),GITHUB_EVENT_NAME=PR,EVENT_NAME=PR,BASE_SHA=base,BASE_REF="master",RUNNER_TEMP=str(rt))
-    if extra: env.update(extra)
-    r=subprocess.run(["bash","-c",fps().replace("${{ matrix.python-version }}","3.12")],cwd=str(work),env=env,capture_output=True,text=True)
+    env=os.environ.copy(); env.update(GITHUB_OUTPUT=str(out).replace("\\","/"),GITHUB_EVENT_NAME=PR,EVENT_NAME=PR,BASE_SHA=base,BASE_REF="master",RUNNER_TEMP=str(rt).replace("\\","/")); extra and env.update(extra)
+    r=subprocess.run([bash(),"-c",fps().replace("${{ matrix.python-version }}","3.12")],cwd=str(work),env=env,capture_output=True,text=True)
     return r, out.read_text(encoding="utf-8")
 def row(rid, clf=C.classify, uns=C._unsafe):
     for r in ROWS:
         if r[0]==rid or r[0].startswith(rid):
-            if clf(r[1], r[2], bool(r[3])) != r[4]: raise AssertionError(rid)
-            if rid in ("T14","T15","T16") and not uns(r[2][0][0]): raise AssertionError(rid)
+            if clf(r[1], r[2], bool(r[3])) != r[4] or (rid in ("T14","T15","T16") and not uns(r[2][0][0])): raise AssertionError(rid)
 class FastpathTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls): kill_mutants()
@@ -61,7 +62,7 @@ def _add(rid): setattr(FastpathTests, "test_"+rid, lambda self, rid=rid: row(rid
 for n in list(range(3,20))+list(range(23,31)): _add("T%02d"%n)
 def _docs(self, docs):
     row("T0%d"%docs); td,work,base=mkrepo(code=0, docs=docs)
-    try: r,out=run_fp(work,base); self.assertEqual(out,"mode=docs_only\n",(r.stderr,out))
+    try: r,out=run_fp(work,base); self.assertEqual(out,"mode=docs_only\n",(r.returncode,r.stderr,r.stdout,out))
     finally: shutil.rmtree(td, ignore_errors=True)
 FastpathTests.test_T01=lambda self: _docs(self,1); FastpathTests.test_T02=lambda self: _docs(self,2)
 def test_T20(self):
@@ -74,16 +75,14 @@ def test_T21(self):
     on=yml().split("jobs:",1)[0]; self.assertIn("timeout-minutes: 120", job()); self.assertNotIn("paths-ignore", on); self.assertIsNone(re.search(r"(?m)^\s+paths:", on))
 FastpathTests.test_T21=test_T21
 def test_T22(self):
-    t=yml()
-    for n in STEPS: self.assertIn("name: "+n, t)
-    for i,nm in JOBS: self.assertIn(i+":", t); self.assertIn("name: "+nm, t)
+    t=yml(); [self.assertIn("name: "+n, t) for n in STEPS]; [self.assertIn(i+":", t) or self.assertIn("name: "+nm, t) for i,nm in JOBS]
     self.assertIn("github.event_name != 'pull_request'", t); self.assertIn("--exclude desktop_ui_tests vscode_extension_tests wheel_packaging_tests", t)
     self.assertIn("Linux real LoRA, Lean, and tunnel binaries", ADV.read_text(encoding="utf-8"))
 FastpathTests.test_T22=test_T22
 def test_T31(self):
     for kw in ({"evil":1},{"missing":1},{"ciedit":1}):
         td,work,base=mkrepo(**kw)
-        try: r,out=run_fp(work,base); self.assertEqual(out.strip(),"mode=full",(kw,r.stderr,out))
+        try: r,out=run_fp(work,base); self.assertEqual(out.strip(),"mode=full",(kw,r.returncode,r.stderr,out))
         finally: shutil.rmtree(td, ignore_errors=True)
 FastpathTests.test_T31=test_T31
 def test_T32(self):
@@ -104,12 +103,12 @@ def _pth(self, planted):
     td,work,base=mkrepo(shadows=1)
     try:
         venv=work.parent/"v"; subprocess.run(["uv","venv","--python","3.12",str(venv)],check=True,capture_output=True)
-        site=next((venv/"lib").glob("python*/site-packages"))
+        py=vpy(venv); site=Path(subprocess.check_output([str(py),"-c","import sysconfig;print(sysconfig.get_path('purelib'))"],text=True).strip())
         wr(site/("evil.pth" if planted else "edit.pth"), "import hookmod\n" if planted else str(work)+"\n")
         if planted: wr(site/"hookmod.py", BOMB)
         tmp=Path(tempfile.mkdtemp()); shutil.copy(PYC, tmp/"c.py"); out=work/"gh.out"; out.write_text("")
-        env=os.environ.copy(); env.update(GITHUB_OUTPUT=str(out),GITHUB_EVENT_NAME=PR,BASE_SHA=base,PYTHONPATH=str(work))
-        subprocess.run([str(venv/"bin/python"),*(["-I","-S"] if "-I -S" in fps() else ["-I"]),str(tmp/"c.py")],cwd=str(work),env=env)
+        env=os.environ.copy(); env.update(GITHUB_OUTPUT=str(out).replace("\\","/"),GITHUB_EVENT_NAME=PR,BASE_SHA=base,PYTHONPATH=str(work))
+        subprocess.run([str(py),*(["-I","-S"] if "-I -S" in fps() else ["-I"]),str(tmp/"c.py")],cwd=str(work),env=env)
         self.assertEqual(out.read_text(),"mode=full\n"); shutil.rmtree(tmp, ignore_errors=True)
     finally: shutil.rmtree(td, ignore_errors=True)
 FastpathTests.test_T34=lambda self: _pth(self,0); FastpathTests.test_T35=lambda self: _pth(self,1)
@@ -120,7 +119,7 @@ def test_T36(self):
     try:
         self.assertEqual(run_fp(work,base)[1],"mode=full\n")
         subprocess.run([sys.executable, str(work/"scripts/_hatch_build.py")], cwd=str(work), check=True)
-        outp=work/"gh2"; outp.write_text(""); env=os.environ.copy(); env.update(GITHUB_OUTPUT=str(outp),GITHUB_EVENT_NAME=PR,BASE_SHA=base)
+        outp=work/"gh2"; outp.write_text(""); env=os.environ.copy(); env.update(GITHUB_OUTPUT=str(outp).replace("\\","/"),GITHUB_EVENT_NAME=PR,BASE_SHA=base)
         subprocess.run([sys.executable,"-c","import runpy; runpy.run_path(%r)"%str(PYC)], cwd=str(work), env=env)
         self.assertIn("docs_only", outp.read_text())
     finally: shutil.rmtree(td, ignore_errors=True)
@@ -140,8 +139,8 @@ def test_T37(self):
         self.assertNotEqual(subprocess.run(["uv","python","install","3.12"],cwd=repo,env=env,capture_output=True).returncode,0)
         inside=repo/"py"; wr(inside,"#!/bin/sh\n"); inside.chmod(0o755)
         guard='REPO_ROOT="$(pwd -P)"; PY_REAL="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"; case "$PY_REAL" in "$REPO_ROOT"|"$REPO_ROOT"/*) echo mode=full; exit 1;; esac'
-        r=subprocess.run(["bash","-c",guard,"_",str(inside)],cwd=repo,capture_output=True,text=True)
-        self.assertEqual((r.returncode, "mode=full" in r.stdout),(1,True))
+        r=subprocess.run([bash(),"-c",guard,"_",gpath(inside)],cwd=repo,capture_output=True,text=True)
+        self.assertEqual((r.returncode, "mode=full" in r.stdout),(1,True),(r.stderr,r.stdout))
     finally: shutil.rmtree(td, ignore_errors=True)
 FastpathTests.test_T37=test_T37
 MUT = [("M01","C","all(","any(","T09"),("M02","C",'p in ALLOW or SKILL.match(p)','p.endswith(".py") or p in ALLOW or SKILL.match(p)',"T03"),("M03","C","p in ALLOW or SKILL.match(p)",'p.endswith(".yml") or p.startswith(".github/") or p in ALLOW or SKILL.match(p)',"T04"),
@@ -171,7 +170,7 @@ def static_ok(text, killer):
         return all(s in text for s in PIN) and jb.index("id: fastpath")<jb.index("uv sync --locked") and "continue-on-error: true" not in step and "python -" not in fp and "uv run" not in fp and ".venv/bin/python" not in fp and "set -euo pipefail" in fp and "shell: bash" in step
     except Exception: return False
 def kill_mutants():
-    src_c, src_y, seen = PYC.read_text(), yml(), set()
+    src_c, src_y, seen = PYC.read_text(encoding="utf-8"), yml(), set()
     for mid,kind,old,new,killer in MUT:
         src = src_c if kind=="C" else src_y
         if old not in src: raise AssertionError("missing "+mid)
