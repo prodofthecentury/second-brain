@@ -1,11 +1,11 @@
-"""Stage 1 v2 checker PR-1a-1 tests. Partial slice: verify_certificate accepts nothing yet (DE-23)."""
+"""Stage 1 v2 checker PR-1a-1 + PR-1a-3 tests. Partial slice: verify_certificate accepts nothing yet (DE-23)."""
 import ast, io, subprocess, sys, tokenize, unittest
 from hashlib import sha256
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from stage1_v2_checker import envelope, verify_certificate
+from stage1_v2_checker import envelope, literals, verify_certificate
 
 ALLOWED = {"fractions", "hashlib", "math", "types", "datetime"}
 Q = "What is 2 + 3?"
@@ -87,6 +87,109 @@ class CheckerSliceTests(unittest.TestCase):
             with self.assertRaises(envelope.Reject):
                 envelope.check_span(question, span)
 
+    def test_08_literal_values(self):
+        F = literals.Fraction
+        cases = [("12", "int", 12), ("1,000", "int", 1000), ("01", "int", None), ("1,00", "int", None),
+                 ("2.5", "dec", F(5, 2)), (".5", "dec", F(1, 2)), ("1e3", "sci", 1000), ("1e65", "sci", None),
+                 ("3/4", "frac", F(3, 4)), ("-3/4", "frac", F(-3, 4)), ("3/0", "frac", None),
+                 ("3 / 4", "frac", None), ("50%", "pct", F(1, 2)), ("5", "hex", None), (5, "int", None)]
+        hostile = [("1_000", "int"), ("\u0661", "int"), ("\uff11\uff12", "int"), (" 12", "int"), ("12 ", "int"),
+                   ("+12", "int"), ("-12", "int"), ("", "int"), ("1,,000", "int"), ("1,0000", "int"),
+                   ("nan", "dec"), ("inf", "dec"), ("1.", "dec"), (".", "dec"), ("1.2.3", "dec"), ("1e", "sci"),
+                   ("1e1_0", "sci"), ("1e+\u0661", "sci"), ("1,0e3", "sci"), ("3/-4", "frac"), ("3/4/5", "frac"),
+                   ("-3/0", "frac"), ("3/04", "frac"), ("50 %", "pct"), ("%", "pct"), ("50%%", "pct"),
+                   ("9" * 33, "int"), ("1" * 321, "int"), (True, "int"), (1.5, "dec"), (None, "int"),
+                   (type("SubStr", (str,), {})("12"), "int"), ("12", type("SubStr", (str,), {})("int")),
+                   ("12", None), (b"12", "int")]
+        cases += [("0/1", "frac", 0), ("1/" + "1" * 318, "frac", F(1, int("1" * 318))), ("1." + "0" * 31, "dec", 1), ("1e-2", "sci", F(1, 100)),
+                  ("2.5e-1", "sci", F(1, 4)), ("1e+3", "sci", 1000), ("12.5%", "pct", F(1, 8))]
+        hostile += [("1/" + "1" * 319, "frac"), ("9" * 160 + "/" + "9" * 160, "frac"), ("1." + "0" * 32, "dec"),
+                    ("0." + "1" * 32, "dec"), ("1e01", "sci"), ("1e00", "sci"), ("1e+01", "sci"), ("1e-01", "sci"),
+                    ("01,000", "int"), ("0,000", "int"), ("0,001", "int"), ("1,000e2", "sci"), ("1,000e3", "sci"),
+                    ("+3/4", "frac"), ("+1/2", "frac"), ("-0/1", "frac"), ("-0/5", "frac"), ("1e2%", "pct"),
+                    ("1E2%", "pct"), ("3/4", "int"), ("3/4", "dec"), ("2.5", "int"), ("1e3", "int"), ("1e3", "dec"),
+                    ("12", "pct"), ("50%", "int"), ("1\u0661", "int"), ("1.\u0661", "dec"), ("1e\u0661", "sci"),
+                    ("1/\u0661", "frac"), ("\u0661/2", "frac"), ("1\u0661%", "pct"), ("1,\u06610\u06610", "int")]
+        for text, fmt, expected in cases:
+            try:
+                got = literals.literal_value(text, fmt)
+            except Exception as err:
+                got = "raised " + type(err).__name__
+            self.assertEqual(got, expected, (text, fmt))
+        for text, fmt in hostile:
+            try:
+                got = literals.literal_value(text, fmt)
+            except Exception as err:
+                got = "raised " + type(err).__name__
+            self.assertIsNone(got, (text, fmt))
+        self.assertEqual(literals.literal_value("9" * 32, "int"), F(int("9" * 32)))
+        for text, fmt in (("50%", "pct"), ("12.5%", "pct"), ("2.5", "dec"), ("1e-2", "sci"), ("3/4", "frac")):
+            self.assertIs(type(literals.literal_value(text, fmt)), F, (text, fmt))
+
+    def test_09_canonical_rationals_and_strict_compare(self):
+        self.assertEqual(literals.parse_rational("-3", "4"), literals.Fraction(-3, 4))
+        self.assertEqual(literals.parse_rational("0", "1"), 0)
+        for num, den in (("+1", "1"), ("05", "1"), (" 1", "1"), ("1 ", "1"), ("1_000", "1"), ("2", "4"), ("1", "0"),
+                         ("1", "-2"), ("1", "02"), ("-0", "1"), ("", "1"), ("1", ""), (1, "1"), ("1", 1),
+                         (True, "1"), ("1", True), (1.0, "1"), (None, "1"), ("\u0661", "1"), ("1", "\u0661"),
+                         (type("SubStr", (str,), {})("1"), "1"), ("1", type("SubStr", (str,), {})("1")),
+                         (type("SubInt", (int,), {})(1), "1"), ("1" * 321, "1"), ("1", "1" * 321),
+                         (str(2 ** 1024), "1"), ("1", str(2 ** 1024))):
+            with self.assertRaises(envelope.Reject):
+                literals.parse_rational(num, den)
+        self.assertEqual(literals.parse_rational(str(2 ** 1023), "1"), 2 ** 1023)
+        self.assertTrue(literals.literal_matches("3/4", "frac", {"type": "rat", "num": "3", "den": "4"}))
+        for out in ({"type": "rat", "num": "6", "den": "8"}, {"type": "rat", "num": 3, "den": "4"}, None,
+                    {"type": "rat", "num": "3", "den": "4", "x": 1}, ["3", "4"],
+                    type("SubDict", (dict,), {})({"type": "rat", "num": "3", "den": "4"})):
+            self.assertFalse(literals.literal_matches("3/4", "frac", out))
+        self.assertFalse(literals.literal_matches("3/0", "frac", {"type": "rat", "num": "3", "den": "0"}))
+        self.assertFalse(literals.same(True, 1))
+        self.assertFalse(literals.same(1, 1.0))
+        self.assertFalse(literals.same([1], (1,)))
+        self.assertFalse(literals.bits_ok(literals.Fraction(2 ** 1025)))
+        self.assertTrue(literals.bits_ok(literals.Fraction(2 ** 1023)))
+        with self.assertRaises(envelope.Reject):
+            literals.parse_rational(str(2 ** 1025), "1")
+        for num, den in (("9" * 4301, "1"), ("9" * 10000, "1"), ("1", "9" * 4301), ("1\u0661", "1"), ("1", "1\uff11"),
+                         ("1\u0661", "2")):
+            with self.assertRaises(envelope.Reject):
+                literals.parse_rational(num, den)
+        self.assertTrue(literals.canonical_int("9" * 320, True))
+        self.assertTrue(literals.canonical_int("-" + "9" * 319, True))
+        for text in ("9" * 321, "-" + "9" * 320, "1" * 321):
+            self.assertFalse(literals.canonical_int(text, True), len(text))
+        huge = "9" * 318 + "/1"
+        self.assertFalse(literals.bits_ok(literals.literal_value(huge, "frac")))
+        self.assertFalse(literals.literal_matches(huge, "frac", literals.rat_out(literals.literal_value(huge, "frac"))))
+        self.assertFalse(literals.literal_matches("-0/1", "frac", {"type": "rat", "num": "0", "den": "1"}))
+        self.assertTrue(literals.bits_ok(literals.Fraction(2 ** 1024 - 1)))
+        self.assertTrue(literals.bits_ok(literals.Fraction(1, 2 ** 1024 - 1)))
+        self.assertFalse(literals.bits_ok(literals.Fraction(2 ** 1024)))
+        self.assertFalse(literals.bits_ok(literals.Fraction(-2 ** 1024)))
+        self.assertFalse(literals.bits_ok(literals.Fraction(1, 2 ** 1024)))
+        sub = type("SubStr", (str,), {})
+        for out in ({"type": "rat", "num": sub("3"), "den": "4"}, {"type": "rat", "num": "3", "den": sub("4")},
+                    {"type": sub("rat"), "num": "3", "den": "4"}):
+            self.assertFalse(literals.literal_matches("3/4", "frac", out), out)
+        self.assertFalse(literals.same([1, 2], [1]))
+        self.assertFalse(literals.same([1], [1, 2]))
+        self.assertFalse(literals.same([[1, 2]], [[1]]))
+        self.assertFalse(literals.same({"a": "1"}, {"a": "1", "b": "2"}))
+        self.assertFalse(literals.same({"a": ["1", "2"]}, {"a": ["1"]}))
+        sub_dict = type("SubDict", (dict,), {})
+        self.assertFalse(literals.same(sub_dict({"a": "1"}), {"a": "1"}))
+        self.assertFalse(literals.same({"a": "1"}, sub_dict({"a": "1"})))
+        self.assertFalse(literals.same({"a": 1}, {"a": True}))
+        self.assertTrue(literals.same({"a": ["1", {"b": "2"}]}, {"a": ["1", {"b": "2"}]}))
+        deep = []
+        for _ in range(2000):
+            deep = [deep]
+        cyclic = []
+        cyclic.append(cyclic)
+        for bad in (deep, cyclic):
+            self.assertFalse(literals.literal_matches("3/4", "frac", {"type": "rat", "num": bad, "den": "4"}))
+
     def test_10_public_entry_fails_closed(self):
         given, rejected = cert(), cert()
         for args in ((Q, given, "5"), (Q, rejected, "6"), (None, None, None), (Q, [], "5"), ("", {}, "")):
@@ -133,9 +236,19 @@ class CheckerSliceTests(unittest.TestCase):
             'builtins.__import__ = guarded_import',
             'VIOLATIONS.clear()',
             'import stage1_v2_checker as c',
+            'from stage1_v2_checker import literals',
             'for call in (lambda: c.envelope.envelope_ok("What is 2 + 3?", {}, "5", ("arithmetic",)),',
             '             lambda: c.envelope.check_span("What is 2 + 3?", [8, 9]),',
-            '             lambda: c.verify_certificate("What is 2 + 3?", {}, "5")):',
+            '             lambda: c.verify_certificate("What is 2 + 3?", {}, "5"),',
+            '             lambda: literals.parse_rational("-3", "4"), lambda: literals.literal_value("3/4", "frac"),',
+            '             lambda: literals.literal_matches("3/4", "frac", {"type": "rat", "num": "3", "den": "4"}),',
+            '             lambda: literals.literal_value("12", "int"), lambda: literals.literal_value("1,000", "int"),',
+            '             lambda: literals.literal_value("2.5", "dec"), lambda: literals.literal_value("1e-3", "sci"),',
+            '             lambda: literals.literal_value("1e3", "sci"), lambda: literals.literal_value("50%", "pct"),',
+            '             lambda: literals.literal_value("3/0", "frac"), lambda: literals.literal_value("-0/1", "frac"),',
+            '             lambda: literals.literal_matches("3/4", "frac", None), lambda: literals.literal_matches("x", "int", None),',
+            '             lambda: literals.parse_rational("1", "0"), lambda: literals.parse_rational("1", "2"),',
+            '             lambda: literals.literal_value("5", "hex"), lambda: literals.literal_matches("9" * 318 + "/1", "frac", {"type": "rat", "num": "1", "den": "1"})):',
             '    try:',
             '        call()',
             '    except Exception:',
