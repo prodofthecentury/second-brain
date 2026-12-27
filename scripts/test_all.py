@@ -318,6 +318,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Note-origin A1a-2a wiring: parse_note, verify atom, interim edit rule, labels and chat origin_label, W01-W11 (scripts/note_origin_wiring_tests.py)",
         ("-m", "unittest", "scripts.note_origin_wiring_tests"),
     ),
+    (
+        "ci_windows_shard_tests",
+        "CI Windows sharding: 0b/wiring work-item partitions, fail-closed merge, isolation, and pin hygiene (scripts/ci_windows_shard_tests.py)",
+        (str(SCRIPTS_DIR / "ci_windows_shard_tests.py"),),
+    ),
 )
 
 
@@ -417,7 +422,7 @@ def main(argv: list[str] | None = None) -> int:
 
     overall_start = time.perf_counter()
     results: list[dict] = []
-    doctor_vault = tempfile.TemporaryDirectory(prefix="sb-doctor-suite-")
+    doctor_vault = tempfile.TemporaryDirectory(prefix="sb-doctor-suite-", ignore_cleanup_errors=True)
     try:
         _prepare_doctor_vault(Path(doctor_vault.name))
         doctor_env = {"BRAIN_VAULT_DIR": doctor_vault.name}
