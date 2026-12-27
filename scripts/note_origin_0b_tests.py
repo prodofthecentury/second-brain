@@ -1,11 +1,12 @@
 import contextlib, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, types, unittest
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 try: import _winapi
 except ImportError: _winapi = None
 TABLE = Path(__file__).resolve().parents[1] / "buildlog" / "measurements" / "note-origin-family-table.py"
 TABLE_SHA256 = "f587bff71791562da9ed254dd5ac0192af2c9b39e8ddb1862a8c9a498ecd6d16"
-SELF_SHA256 = "fd8129d5703472cc06a76629b45d0f31fec0158f3d3dc4e2775358b72542d738"; SRC = TABLE.read_text(encoding="utf-8")
+SELF_SHA256 = "a438cb6a9f9cd49bb066582337e35e48e1ddbd31d7cd8c62a0b904f06ee2ed75"; SRC = TABLE.read_text(encoding="utf-8")
 N = {"cases": 0, "wrong": 0, "wrong_survived": 0, "guard": 0, "guard_survived": 0, "hmutants": 0, "hguard": 0, "hguard_survived": 0, "hcheck": 0, "hcheck_survived": 0, "hfix": 0, "hfix_survived": 0}
 HARNESS = TABLE.with_name("note-origin-mutants.py"); HZ = HARNESS.read_text(encoding="utf-8")
 HARNESS_SHA256 = "8d41e7e969ff4ab5d9eba72c515053007868b5570fe92897378504ce216d70d0"
@@ -380,10 +381,128 @@ class NoteOrigin0bTableTests(unittest.TestCase):
             self.assertEqual(SRC.count(a), 1, gid); m = module(SRC.replace(a, b)); N["guard"] += 1
             survived = any(right(k, guard_env(m, cs[k])) for k in kills); N["guard_survived"] += survived
             self.assertFalse(survived, gid)
+FULL_N = {"cases": 96, "wrong": 16, "wrong_survived": 0, "guard": 13, "guard_survived": 0, "hmutants": 12, "hguard": 26, "hguard_survived": 0, "hcheck": 6, "hcheck_survived": 0, "hfix": 8, "hfix_survived": 0}
+CATALOGUE_SORT = "sorted(item_id)"  # deterministic shard order across runs/platforms (Red-team LOW d9f9a926)
+ZERO_N, GROUPS = {k: 0 for k in FULL_N}, {f"test_{i}" for i in range(1, 16)}
+def parse_shard(s):
+    m = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", str(s))
+    if not m or int(m[1]) > int(m[2]): raise ValueError("bad shard")
+    return int(m[1]), int(m[2])
+def parse_workers(w):
+    cpu = os.cpu_count() or 1; n = min(4, max(1, cpu)) if str(w) == "auto" else int(w)
+    return min(n, cpu) if n >= 1 else (_ for _ in ()).throw(ValueError("bad workers"))
+def case_execs():
+    rows = [("test_2", f"F{i:02d}") for i in range(1, 27)] + [("test_3", "C19")] + [("test_4", c) for c in ("C14", "C15")] + [("test_5", c) for c in ("N01", "N02", "N04", "N05", "N06", "N07", "N08", "N09", "N11", "N12", "N13")]
+    return rows + [("test_6", f"C{i:02d}") for i in range(19)] + [("test_6", c) for c in CASES if str(c).startswith("V4-") and c != "V4-M08"]
+def catalogue():
+    ids = [f"case:{g}:{c}" for g, c in case_execs()] + [f"guard:{n}" for n in guard_cases()[0]]
+    ids += [f"wrong:{t}:{m}" for t in sorted(WRONG) for m in sorted(PRE)] + [f"gmut:{g}" for g in (*GUARD, "P1")]
+    return sorted(ids + [f"hmut:{h}" for h in HMUT] + [f"fix:{n}" for n in (*FIX, "F-GUARD")] + ["sweep:harness_guard", "pin:layout", "pin:harness", "spy:backstop"])
+
+def item_groups(ids):
+    g, M = set(), {"guard": "test_8", "wrong": "test_7", "gmut": "test_9", "hmut": "test_12", "fix": "test_13", "sweep": "test_11"}
+    for iid in ids: q = iid.split(":"); g.update(("test_14", "test_15") if q[0] == "spy" else [q[1] if q[0] == "case" else "test_1" if q[0] == "pin" and q[1] == "layout" else "test_10" if q[0] == "pin" else M[q[0]]])
+    return g
+def contrib(iid):
+    z, k = dict(ZERO_N), iid.split(":")[0]
+    z.update({"cases": 1} if k in ("case", "guard") else {"wrong": 1} if k == "wrong" else {"guard": 1} if k == "gmut" else {"hcheck": 1} if k == "hmut" else {"hfix": 1} if k == "fix" else {"hguard": 26, "hmutants": 12} if k == "sweep" else {}); return z
+def expect_n(ids):
+    e = dict(ZERO_N)
+    for iid in ids: [e.__setitem__(k, e[k] + v) for k, v in contrib(iid).items()]
+    return e
+def assign_ids(ids, k, n): return [iid for i, iid in enumerate(ids) if i % n == k - 1]
+def merge_children(children, assigned, expect):
+    ids, merged = [], dict(ZERO_N)
+    for rc, payload in children:
+        if rc != 0 or not isinstance(payload, dict): return False
+        ids.extend(payload.get("executed_item_ids") or []); [merged.__setitem__(key, merged.get(key, 0) + val) for key, val in (payload.get("N") or {}).items()]
+    return Counter(ids) == Counter(assigned) and merged == expect and all(merged[s] == 0 for s in merged if s.endswith("survived"))
+def run_item(iid):
+    T, q = NoteOrigin0bTableTests, iid.split(":")
+    if iid == "pin:layout": return T("test_1_pins_self_pin_layout").test_1_pins_self_pin_layout()
+    if iid == "pin:harness": return T("test_10_harness_pins_self_check_empty_part").test_10_harness_pins_self_check_empty_part()
+    if iid == "spy:backstop": t = T("test_14_spy_and_new_caller"); t.test_14_spy_and_new_caller(); return t.test_15_backstop_cannot_decide_alone()
+    if iid == "sweep:harness_guard": return T("test_11_harness_guard_cases").test_11_harness_guard_cases()
+    if q[0] == "case": return T("case").case(q[2])
+    if q[0] == "guard":
+        cs, right = guard_cases(); N["cases"] += 1
+        if not right(q[1], guard_env(FT, cs[q[1]])): raise AssertionError(q[1])
+        return
+    if q[0] == "wrong":
+        a, b, cid = WRONG[q[1]]; assert SRC.count(a) == 1, q[1]; _, argvs = files(cid); assert run(argvs[0])[0] == 1, cid
+        r = subprocess.run([sys.executable, "-c", PRE[q[2]] + RUN, *argvs[0]], input=SRC.replace(a, b), text=True, capture_output=True)
+        N["wrong"] += 1; N["wrong_survived"] += r.returncode != 0; assert r.returncode == 0, q[1]; return
+    if q[0] == "gmut":
+        cs, right = guard_cases(); N["guard"] += 1
+        if q[1] == "P1":
+            L = HSRC.split("\n"); LS = [x.strip() for x in L]; assert LS.count(CLEARED_NEW) == 1 and LS.count(FAKE_NEW) == 1
+            L[LS.index(CLEARED_NEW)] = CLEARED_OLD; L[LS.index(FAKE_NEW)] = "    fake = {}"
+            M = hmodule("\n".join(L)); cs2, right2 = M.guard_cases(); survived = any(right2(k, M.guard_env(M.FT, cs2[k])) for k in ("V5-PROFILE",))
+        else:
+            a, b, kills = GUARD[q[1]]; assert SRC.count(a) == 1, q[1]; m = module(SRC.replace(a, b)); survived = any(right(k, guard_env(m, cs[k])) for k in kills)
+        N["guard_survived"] += survived; assert not survived, q[1]; return
+    if q[0] == "hmut":
+        a, b, checks = HMUT[q[1]]; assert HZ.count(a) == 1, q[1]; M = harness(HZ.replace(a, b)); N["hcheck"] += 1
+        survived = any(check(M) for check in checks); N["hcheck_survived"] += survived; assert not survived, q[1]; return
+    H = harness(); ok = fguard(H) if q[1] == "F-GUARD" else probe(H, q[1]); N["hfix"] += 1; N["hfix_survived"] += not ok; assert ok, q[1]
+def shard_setup(tmp):
+    global TMP; FT.guard(); TMP = tmp; os.makedirs(TMP, exist_ok=True)
+    for body, ok in BODIES.items(): Path(TMP, f"fixture_{body}.py").write_text(f"import unittest\nclass T(unittest.TestCase):\n    def test(self): self.assertTrue({ok})\nunittest.main()\n", encoding="utf-8")
+def take_flags(argv):
+    shard, workers, worker, wid, items, tmp_root, rest, i = "1/1", os.environ.get("NOTE_ORIGIN_0B_WORKERS", "1"), False, "0", None, None, [], 0
+    args = list(argv)
+    while i < len(args):
+        x = args[i]
+        if x == "--shard-worker": worker = True; i += 1; continue
+        if x in ("--shard", "--workers", "--worker-id", "--items", "--tmp-root") and i + 1 < len(args):
+            val = args[i + 1]; i += 2
+            shard, workers, wid, items, tmp_root = {"--shard": (val, workers, wid, items, tmp_root), "--workers": (shard, val, wid, items, tmp_root), "--worker-id": (shard, workers, val, items, tmp_root), "--items": (shard, workers, wid, val.split(",") if val else [], tmp_root)}.get(x, (shard, workers, wid, items, val)); continue
+        rest.append(x); i += 1
+    return shard, workers, worker, wid, items, tmp_root, rest
+def run_child(cmd, timeout=1800):
+    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True, **({"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if os.name == "nt" else {"start_new_session": True})}
+    p = subprocess.Popen(cmd, **kw)
+    try: out, err = p.communicate(timeout=timeout); return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True) if os.name == "nt" else None
+        try: os.killpg(p.pid, 9) if os.name != "nt" else p.kill()
+        except OSError: p.kill()
+        p.communicate(); return 1, "", "timeout"
+def worker_main(k, wid, items, tmp_root):
+    shard_setup(os.path.join(tmp_root, f"{k}-{wid}")); executed = []
+    try:
+        for iid in items: run_item(iid); executed.append(iid)
+        print("SHARD_JSON", json.dumps({"executed_item_ids": executed, "N": dict(N)}, sort_keys=True))
+        return 0 if executed == list(items) and all(N[s] == 0 for s in N if s.endswith("survived")) else 1
+    except Exception as e:
+        print("SHARD_JSON", json.dumps({"executed_item_ids": executed, "N": dict(N), "error": str(e)}, sort_keys=True)); return 1
+    finally: shutil.rmtree(TMP, ignore_errors=True)
+
+def shard_main(k, n, w):
+    setUpModule()
+    try:
+        ids = catalogue()
+        if len(case_execs()) != 70 or len(guard_cases()[0]) != 26 or expect_n(ids) != FULL_N or item_groups(ids) != GROUPS: raise AssertionError("catalogue")
+        assigned = assign_ids(ids, k, n)
+        if not assigned: return 1
+        children = []
+        for wid, chunk in enumerate(assigned[i::w] for i in range(w)):
+            if not chunk: continue
+            rc, out, err = run_child([sys.executable, str(Path(__file__).resolve()), "--shard-worker", "--shard", f"{k}/{n}", "--worker-id", str(wid), "--tmp-root", TMP, "--items", ",".join(chunk)])
+            sys.stdout.write(out); sys.stderr.write(err); line = [ln for ln in out.splitlines() if ln.startswith("SHARD_JSON ")]; children.append((rc, json.loads(line[-1][11:]) if line else {}))
+        return 0 if merge_children(children, assigned, expect_n(assigned)) else 1
+    finally: tearDownModule()
 if __name__ == "__main__":
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
-    print("GENERATED_CASES", N["cases"]); print("WRONG_TABLE_RUNS", N["wrong"], "SURVIVED", N["wrong_survived"]); print("GUARD_MUTANT_RUNS", N["guard"], "SURVIVED", N["guard_survived"])
-    print("HARNESS_GUARD_CASES", N["hguard"]); print("HARNESS_GUARD_MUTANT_RUNS", N["hmutants"], "SURVIVED", N["hguard_survived"])
-    print("HARNESS_CHECK_RUNS", N["hcheck"], "SURVIVED", N["hcheck_survived"]); print("HARNESS_FIXTURE_RUNS", N["hfix"], "SURVIVED", N["hfix_survived"])
-    ok = result.wasSuccessful() and result.testsRun == 15 and not (result.skipped or result.expectedFailures or result.unexpectedSuccesses)
-    sys.exit(0 if ok and N == {"cases": 96, "wrong": 16, "wrong_survived": 0, "guard": 13, "guard_survived": 0, "hmutants": 12, "hguard": 26, "hguard_survived": 0, "hcheck": 6, "hcheck_survived": 0, "hfix": 8, "hfix_survived": 0} else 1)
+    try:
+        shard, workers, worker, wid, items, tmp_root, rest = take_flags(sys.argv[1:]); k, n = parse_shard(shard); w = parse_workers(workers)
+        if rest: raise ValueError("argv")
+    except Exception: sys.exit(1)
+    if worker: sys.exit(worker_main(k, wid, items or [], tmp_root or tempfile.mkdtemp(prefix="note-origin-0b-worker-")))
+    if n == 1 and w == 1:
+        result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
+        print("GENERATED_CASES", N["cases"]); print("WRONG_TABLE_RUNS", N["wrong"], "SURVIVED", N["wrong_survived"]); print("GUARD_MUTANT_RUNS", N["guard"], "SURVIVED", N["guard_survived"])
+        print("HARNESS_GUARD_CASES", N["hguard"]); print("HARNESS_GUARD_MUTANT_RUNS", N["hmutants"], "SURVIVED", N["hguard_survived"])
+        print("HARNESS_CHECK_RUNS", N["hcheck"], "SURVIVED", N["hcheck_survived"]); print("HARNESS_FIXTURE_RUNS", N["hfix"], "SURVIVED", N["hfix_survived"])
+        ok = result.wasSuccessful() and result.testsRun == 15 and not (result.skipped or result.expectedFailures or result.unexpectedSuccesses)
+        sys.exit(0 if ok and N == FULL_N else 1)
+    sys.exit(shard_main(k, n, w))

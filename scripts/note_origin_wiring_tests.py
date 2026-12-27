@@ -216,7 +216,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("sympy", sys.modules); print("W09 sympy", sympy.__version__, file=sys.stderr)
     def test_w10_sympy_off_subprocess(self):
         if os.environ.get(INNER) == "1": self.skipTest("inner run")
-        env = dict(os.environ, **{INNER: "1"})
+        env = dict(os.environ, **{INNER: "1"}); env.pop("NOTE_ORIGIN_WIRING_SHARD", None)
         code = ("import sys\nsys.argv = [sys.argv[1], '-v']\nclass B:\n    def find_spec(self, n, *a):\n        if n.split('.')[0] == 'sympy': raise ImportError(n)\n"
                 "sys.meta_path.insert(0, B())\nimport runpy\nrc = 0\ntry:\n    runpy.run_path(sys.argv[0], run_name='__main__')\n"
                 "except SystemExit as e:\n    rc = e.code or 0\nprint('W10 inner: sympy_present=%s' % ('sympy' in sys.modules), file=sys.stderr)\nsys.exit(rc)\n")
@@ -230,4 +230,31 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(skipped, ["test_w09_sympy_on", "test_w10_sympy_off_subprocess"], skipped)
         self.assertIn("W10 inner: sympy_present=False", r.stderr)
         print("W10 inner: rc=0 ran=11 skipped=2 sympy_present=False")
-if __name__ == "__main__": unittest.main()
+def _wiring_shard(argv):
+    shard, out, i = "1/1", [argv[0]], 1
+    while i < len(argv):
+        if argv[i] == "--shard" and i + 1 < len(argv): shard = argv[i + 1]; i += 2; continue
+        if str(argv[i]).startswith("--shard="): shard = argv[i].split("=", 1)[1]; i += 1; continue
+        out.append(argv[i]); i += 1
+    return shard, out
+def _wiring_kn(s):
+    m = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", str(s))
+    if not m or int(m[1]) > int(m[2]): raise ValueError("bad shard")
+    return int(m[1]), int(m[2])
+if __name__ == "__main__":
+    shard, sys.argv = _wiring_shard(sys.argv)
+    if shard == "1/1": shard = os.environ.get("NOTE_ORIGIN_WIRING_SHARD") or "1/1"
+    os.environ["NOTE_ORIGIN_WIRING_SHARD"] = shard
+    try: k, n = _wiring_kn(shard)
+    except Exception: sys.exit(1)
+    methods = sorted(m for m in dir(WiringTests) if m.startswith("test_w")); assigned = [m for i, m in enumerate(methods) if i % n == k - 1]
+    if len(methods) != 11 or not assigned: sys.exit(1)
+    if n > 1:
+        for name in methods:
+            if name not in assigned: delattr(WiringTests, name)
+        seen = []
+        class _R(unittest.TextTestResult):
+            def startTest(self, test): seen.append(test._testMethodName); super().startTest(test)
+        result = unittest.TextTestRunner(verbosity=2, resultclass=_R).run(unittest.defaultTestLoader.loadTestsFromTestCase(WiringTests))
+        sys.exit(0 if result.wasSuccessful() and sorted(seen) == assigned and len(seen) == len(set(seen)) else 1)
+    unittest.main()
