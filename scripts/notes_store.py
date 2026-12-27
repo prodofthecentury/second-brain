@@ -91,6 +91,26 @@ from scripts.recall import normalize_project_tag, project_tags_match  # noqa: E4
 NOTE_ORIGINS = frozenset({"owner_note", "owner_import", "agent_capture", "web_clipper"})
 
 _NOT_OWNER_WRITTEN = ("agent_capture", "web_clipper")
+_UTF8_BOM = "\ufeff"
+_UTF8_BOM_BYTES = b"\xef\xbb\xbf"
+
+
+def _strip_leading_file_bom(text: str) -> str:
+    raw = str(text or "")
+    return raw[1:] if raw.startswith(_UTF8_BOM) else raw
+
+
+def _decode_note_bytes(raw: bytes) -> str:
+    return raw.decode("utf-8-sig")
+
+
+def _note_newline(raw: bytes) -> str:
+    return "\r\n" if b"\r\n" in raw else "\n"
+
+
+def _encode_note_text(text: str, *, bom: bool) -> bytes:
+    data = text.encode("utf-8")
+    return (_UTF8_BOM_BYTES + data) if bom else data
 
 
 def _origin_items(lines: list[str] | None) -> list[str]:
@@ -121,6 +141,7 @@ def _origin_items(lines: list[str] | None) -> list[str]:
 
 def read_recorded_origin(text: str) -> str:
     """The one reader of a note's recorded origin. Every origin value in both readings counts."""
+    text = _strip_leading_file_bom(text)
     split = split_frontmatter(text)
     seen = _origin_items(split[0] if split else None)
     lines = [ln[:-1] if ln.endswith("\r") else ln for ln in (text or "").strip().split("\n")]
@@ -279,6 +300,7 @@ def render_note(
     created: str,
     updated: str,
     source_path: str | None = None,
+    newline: str = "\n",
 ) -> str:
     safe_origin = origin if origin in NOTE_ORIGINS else "owner_import"
     safe_created = _clean_line(created, 64).lstrip("-") or _now_iso()
@@ -293,11 +315,16 @@ def render_note(
     ]
     if source_path:
         fm.append(f"source_path: {json.dumps(source_path, ensure_ascii=False)}")
-    return "---\n" + "\n".join(fm) + "\n---\n\n" + str(body or "").replace("\r\n", "\n").strip() + "\n"
+    nl = "\r\n" if newline == "\r\n" else "\n"
+    body_text = str(body or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if nl != "\n":
+        body_text = body_text.replace("\n", nl)
+    return "---" + nl + nl.join(fm) + nl + "---" + nl + nl + body_text + nl
 
 
 def parse_note(text: str, filename: str = "") -> tuple[dict[str, object], str]:
     """Return (meta, body). Plain Markdown without frontmatter is a valid note."""
+    text = _strip_leading_file_bom(text)
     parsed = split_frontmatter(text)
     if parsed is None:
         first_heading = re.search(r"^#\s+(.+)$", text or "", re.MULTILINE)
@@ -486,7 +513,9 @@ def update_note(
             raise ReviewConflictError(
                 "This note changed since you opened it (another window, editor, or sync). Reload to merge."
             )
-        meta, _ = parse_note(original.decode("utf-8"), filename)
+        had_bom = original.startswith(_UTF8_BOM_BYTES)
+        newline = _note_newline(original)
+        meta, _ = parse_note(_decode_note_bytes(original), filename)
         origin = str(meta.get("origin") or "owner_note")
         if origin not in NOTE_ORIGINS:
             origin = "owner_import"
@@ -500,7 +529,9 @@ def update_note(
             created=str(meta.get("created") or _now_iso()),
             updated=_now_iso(),
             source_path=str(meta["source_path"]).strip('"') if meta.get("source_path") else None,
-        ).encode("utf-8")
+            newline=newline,
+        )
+        rendered = _encode_note_text(rendered, bom=had_bom)
         if len(rendered) > MAX_NOTE_BYTES:
             raise NoteError("Note exceeds the maximum supported size (2 MB).")
         if rendered == original:
@@ -539,7 +570,7 @@ def get_note(filename: str, *, paths: NotePaths | None = None) -> NoteRecord:
     paths = _resolve_note_paths(paths)
     target = _resolve_note(paths, filename)
     raw = target.read_bytes()
-    return _record_from_text(filename, raw.decode("utf-8"), content_sha256(raw), include_body=True)
+    return _record_from_text(filename, _decode_note_bytes(raw), content_sha256(raw), include_body=True)
 
 
 def ensure_notes_index(paths: NotePaths | None = None) -> dict[str, object]:
@@ -720,7 +751,7 @@ def verify_note_excerpt(
                 os.close(fd)
         rel_source = Path(os.path.relpath(snap_path, paths.brain_dir)).as_posix()
         today = datetime.date.today().isoformat()
-        parent_rec = _record_from_text(filename, note_bytes.decode("utf-8"), note_sha)
+        parent_rec = _record_from_text(filename, _decode_note_bytes(note_bytes), note_sha)
         all_note_tags = _clean_tags((*parent_rec.tags, *(tags or ())))
         derived_contexts = _extract_derived_contexts(all_note_tags)
 
@@ -939,7 +970,7 @@ def _scan_file_action_items(
     except OSError:
         return []
     digest = content_sha256(raw_bytes)
-    full_text = raw_bytes.decode("utf-8", errors="replace")
+    full_text = raw_bytes.decode("utf-8-sig", errors="replace")
 
     if filename.lower().endswith(".md"):
         meta, body_for_title = parse_note(full_text, filename)
