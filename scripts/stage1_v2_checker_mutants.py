@@ -1,5 +1,5 @@
-"""PR-1a-2 + PR-1a-3 + PR-1b-2 mutant runner: envelope, isolation, literal and coverage killer mutants
-M01-M07, M09, M11-M55.
+"""PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 mutant runner: envelope, isolation, literal, coverage and alignment
+killer mutants M01-M07, M09, M11-M89.
 
 Read-only on the source tree: the checker package and its tests are copied into a fresh
 temporary directory for the baseline and for every mutant. A mutant counts as KILLED only if
@@ -24,12 +24,18 @@ IDS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M09", "M11",
        "M28", "M29", "M30", "M31", "M32", "M33", "M34", "M35",
        "M36", "M37", "M38", "M39", "M40", "M41", "M42", "M43",
        "M44", "M45", "M46", "M47", "M48", "M49", "M50", "M51",
-       "M52", "M53", "M54", "M55")
+       "M52", "M53", "M54", "M55",
+       "M56", "M57", "M58", "M59", "M60", "M61", "M62", "M63", "M64",
+       "M65", "M66", "M67", "M68", "M69", "M70", "M71", "M72", "M73",
+       "M74", "M75", "M76", "M77", "M78", "M79", "M80", "M81", "M82",
+       "M83", "M84", "M85", "M86", "M87", "M88", "M89")
 T02, T03, T04 = "test_02_envelope_types_and_keys", "test_03_schema_provenance_flag", "test_04_question_hash_answer_binding"
 T05, T06, T07 = "test_05_hostile_containers_and_caps", "test_06_question_hygiene", "test_07_span_bounds_and_non_space_edges"
 T08, T09 = "test_08_literal_values", "test_09_canonical_rationals_and_strict_compare"
 T10, T11, T12 = "test_10_public_entry_fails_closed", "test_11_ast_import_isolation", "test_12_subprocess_meta_path_isolation"
 T14, T15 = "test_14_coverage_parentheses_and_grouping", "test_15_operator_gaps_surfaces_and_precedence"
+T16 = "test_16_alignment_literals_unary_binary_and_frames"
+T17 = "test_17_alignment_functions_and_limits"
 
 MUTANTS = (
     ("M01", "envelope.py", "digest == sha256(encoded).hexdigest() and ", "", T04),
@@ -93,6 +99,74 @@ MUTANTS = (
     ("M53", "coverage.py", "type(span) is list and len(span) == 2", "isinstance(span, list) and len(span) == 2", T14),
     ("M54", "coverage.py", '"add": 1, "sub": 1, "mul": 2', '"add": 1, "sub": 2, "mul": 2', T15),
     ("M55", "coverage.py", "while index > 0 and self.question[index - 1]", "while index > 1 and self.question[index - 1]", T14),
+    ('M56', "align.py", 'require(depth <= 32 and proof.nodes <= 128 and type(node) is dict)',
+     'require(depth <= 33 and proof.nodes <= 128 and type(node) is dict)', T16),
+    ('M57', "align.py", 'proof.nodes <= 128 and',
+     'proof.nodes <= 129 and', T17),
+    ('M58', "align.py", '    proof.nodes += 1\n    require(depth',
+     '    require(depth', T16),
+    ('M59', "align.py", 'require(node.keys() == {"node", "num", "den", "raw_format", "span"})',
+     'require(True)', T16),
+    ('M60', "align.py", 'require(literal_value(question[start:end], raw_format) == parse_rational(node["num"], node["den"]))',
+     'require(True)', T16),
+    ('M61', "align.py", 'require(node.keys() == {"node", "op", "arg", "span"} and node["op"] in ("neg", "pos"))',
+     'require(node["op"] in ("neg", "pos"))', T16),
+    ('M62', "align.py", 'require(question[start] in ("-", "\\u2212") if node["op"] == "neg" else question[start] == "+")',
+     'require(True)', T16),
+    ('M63', "align.py", 'else question[start] == "+")',
+     'else True)', T16),
+    ('M64', "align.py", 'require(start < arg_start and arg_end == end)',
+     'require(start < arg_start)', T16),
+    ('M65', "align.py", 'require(is_grouped or power_arg or arg.get("node") in ("rat_lit", "func", "quantity", "var_ref"))',
+     'require(True)', T16),
+    ('M66', "align.py", 'require(node.keys() == {"node", "name", "args", "span"})',
+     'require(True)', T17),
+    ('M67', "align.py", 'require(type(name) is str and',
+     'require(isinstance(name, str) and', T17),
+    ('M68', "align.py", 'and type(args) is list)',
+     'and isinstance(args, list))', T17),
+    ('M69', "align.py", '2 <= len(args) <= 16 if',
+     '1 <= len(args) <= 16 if', T17),
+    ('M70', "align.py", '2 <= len(args) <= 16 if',
+     '2 <= len(args) <= 17 if', T17),
+    ('M71', "align.py", 'else len(args) == 1)',
+     'else len(args) >= 1)', T17),
+    ('M72', "align.py", 'require(index < end - 1 and question[index] == ",")',
+     'require(True)', T17),
+    ('M73', "align.py", 'require(kind == "binary" and node.keys() == {"node", "op", "left", "right", "span"})',
+     'require(node.keys() == {"node", "op", "left", "right", "span"})', T17),
+    ('M74', "align.py", 'require(start == left_start and end == right_end and left_end < right_start)',
+     'require(end == right_end and left_end < right_start)', T17),
+    ('M75', "align.py", 'require(start == left_start and end == right_end and left_end < right_start)',
+     'require(left_end < right_start)', T17),
+    ('M76', "align.py", 'require(right.get("node") == "rat_lit" and right.get("raw_format") == "int" and right.get("den") == "1")',
+     'require(right.get("raw_format") == "int" and right.get("den") == "1")', T16),
+    ('M77', "align.py", ' and right.get("raw_format") == "int"',
+     '', T16),
+    ('M78', "align.py", ' and right.get("den") == "1"',
+     '', T16),
+    ('M79', "align.py", 'require(right.get("num") == ("2" if word == "squared" else "3"))',
+     'require(True)', T16),
+    ('M80', "align.py", '            proof.nodes += 1\n',
+     '', T16),
+    ('M81', "align.py", '        precedence_ok(op, "left", left, grouped_left)\n',
+     '', T16),
+    ('M82', "align.py", 'CALC_LEADS = frozenset(("what is", "what\'s", "how much is", "calculate", "compute", "evaluate"))',
+     'CALC_LEADS = frozenset(("what is", "what\'s", "how much is", "calculate", "compute", "evaluate", "please"))', T16),
+    ('M83', "align.py", 'require(lead == "" or lead in leads)',
+     'require(True)', T16),
+    ('M84', "align.py", 'require(trail in ("", "?") or (trail == "." and (lead != "" or not dot_needs_lead)))',
+     'require(True)', T16),
+    ('M85', "align.py", 'trail in ("", "?")',
+     'trail in ("", "?", "!")', T16),
+    ('M86', "align.py", '(lead != "" or not dot_needs_lead)',
+     'True', T16),
+    ('M87', "align.py", 'proof.lopsided_allowed = lead != ""',
+     'proof.lopsided_allowed = True', T17),
+    ('M88', "align.py", 'require(char == " " or proof.cover[index] == 1)',
+     'require(True)', T16),
+    ('M89', "align.py", 'def check_node(proof, node, depth):\n',
+     'def check_node(proof, node, depth):\n    __import__("json")\n', T12),
 )
 
 
@@ -170,7 +244,7 @@ def self_test(scripts, expect_tests):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 mutant runner")
+    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 mutant runner")
     parser.add_argument("--scripts-dir", default=str(Path(__file__).resolve().parent))
     parser.add_argument("--expect-mutants", type=int, default=None)
     parser.add_argument("--expect-tests", type=int, default=13)
