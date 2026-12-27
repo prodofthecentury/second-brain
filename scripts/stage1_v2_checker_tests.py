@@ -5,7 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from stage1_v2_checker import coverage, envelope, literals, verify_certificate
+from stage1_v2_checker import align, coverage, envelope, literals, verify_certificate
 
 ALLOWED = {"fractions", "hashlib", "math", "types", "datetime"}
 Q = "What is 2 + 3?"
@@ -310,6 +310,136 @@ class CheckerSliceTests(unittest.TestCase):
         for parent, child in ((type("SubStr", (str,), {})("add"), lit), ("add", {"node": "binary", "op": type("SubStr", (str,), {})("mul")})):
             self.rejects(C.precedence_ok, parent, "left", child, False)
 
+    def aligned(self, q, ir, depth=1):
+        proof = coverage.Proof(q)
+        start, end = coverage.span_of(ir)
+        align.frame(proof, start, end, align.CALC_LEADS, True)
+        align.check_node(proof, ir, depth)
+        align.coverage_complete(proof)
+        return proof
+    def test_16_alignment_literals_unary_binary_and_frames(self):
+        lit = lambda num, a, b, fmt="int", den="1": {"node": "rat_lit", "num": num, "den": den, "raw_format": fmt, "span": [a, b]}
+        binary = lambda op, left, right, a, b: {"node": "binary", "op": op, "left": left, "right": right, "span": [a, b]}
+        unary = lambda op, arg, a, b: {"node": "unary", "op": op, "arg": arg, "span": [a, b]}
+        add = binary("add", lit("2", 8, 9), binary("mul", lit("3", 12, 13), lit("4", 16, 17), 12, 17), 8, 17)
+        good = [("What is 2 + 3 * 4?", add, 5),
+                ("(2 + 3) * -4", binary("mul", binary("add", lit("2", 1, 2), lit("3", 5, 6), 1, 6), unary("neg", lit("4", 11, 12), 10, 12), 1, 12), 6),
+                ("What is 3 squared?", binary("pow", lit("3", 8, 9), lit("2", 10, 17), 8, 17), 3), ("What is 2 cubed?", binary("pow", lit("2", 8, 9), lit("3", 10, 15), 8, 15), 3),
+                ("What is -2 ^ 2?", unary("neg", binary("pow", lit("2", 9, 10), lit("2", 13, 14), 9, 14), 8, 14), 4),
+                ("What is 1e3 + 1?", binary("add", lit("1000", 8, 11, "sci"), lit("1", 14, 15), 8, 15), 3),
+                ("What is 2 + 3.", binary("add", lit("2", 8, 9), lit("3", 12, 13), 8, 13), 3), ("+5", unary("pos", lit("5", 1, 2), 0, 2), 2),
+                ("Calculate 5 - -3", binary("sub", lit("5", 10, 11), unary("neg", lit("3", 15, 16), 14, 16), 10, 16), 4),
+                ("What is 5 \u2212 3?", binary("sub", lit("5", 8, 9), lit("3", 12, 13), 8, 13), 3), ("-(2 + 3)", unary("neg", binary("add", lit("2", 2, 3), lit("3", 6, 7), 2, 7), 0, 7), 4)]
+        for q, ir, nodes in good:
+            self.assertEqual(self.aligned(q, ir).nodes, nodes, q)
+        plain = binary("add", lit("2", 0, 1), lit("3", 4, 5), 0, 5)
+        bad = [("2 + 4", plain), ("2 + 3 4", plain), ("2 + 3 x", plain), ("2 - 3", plain), ("please 2 + 3", plain),
+               ("2 +  3", binary("add", lit("2", 0, 1), lit("3", 5, 6), 0, 5)),
+               ("2 + 3 * 4", binary("mul", binary("add", lit("2", 0, 1), lit("3", 4, 5), 0, 5), lit("4", 8, 9), 0, 9))]
+        for change in ({"num": "3"}, {"raw_format": "hex"}, {"raw_format": 5}, {"raw_format": True}, {"extra": 1}, {"den": "0"}, {"num": "02"}):
+            bad.append(("2", dict(lit("2", 0, 1), **change)))
+        for kind in ("var_ref", "quantity", "other", None):
+            bad.append(("2", dict(lit("2", 0, 1), node=kind)))
+        for ir in (None, [], lit("2", True, 1), lit("2", 0, 3), lit("2", 0, 0), lit("2", 1, 0)):
+            bad.append(("2", ir))
+        neg = unary("neg", lit("4", 1, 2), 0, 2)
+        bad += [("-4", dict(neg, op="pos")), ("-4", dict(neg, op="neg", extra=1)), ("-4", dict(neg, op="minus")),
+                ("-4x", unary("neg", binary("add", lit("4", 1, 2), lit("1", 3, 4), 1, 4), 0, 4)), ("-(-4)", unary("neg", unary("neg", lit("4", 3, 4), 2, 4), 0, 5)),
+                ("-4", unary("neg", lit("4", 1, 2), 0, 1)), ("-4+1", unary("neg", binary("add", lit("4", 1, 2), lit("1", 3, 4), 1, 4), 0, 4)),
+                ("-4", unary("neg", lit("4", 0, 2), 0, 2))]
+        sq = binary("pow", lit("3", 0, 1), lit("2", 2, 9), 0, 9)
+        for change in ({"num": "3"}, {"den": "2"}, {"raw_format": "dec"}, {"node": "unary"}):
+            bad.append(("3 squared", dict(sq, right=dict(lit("2", 2, 9), **change))))
+        bad += [("3 squared 4", binary("pow", lit("3", 0, 1), lit("2", 2, 9), 0, 11)), ("2 + 3", dict(plain, left=lit("2", 1, 2))),
+                ("2 + 3", dict(plain, op="plus")), ("2 + 3", dict(plain, right=[lit("3", 4, 5)]))]
+        for q, ir in bad:
+            with self.subTest(q=q, ir=ir):
+                self.rejects(self.aligned, q, ir)
+        self.aligned("3 SQUARED", sq)
+        self.assertEqual(self.aligned("2", lit("2", 0, 1), 32).nodes, 1)
+        self.rejects(self.aligned, "2", lit("2", 0, 1), 33)
+        proof = coverage.Proof("What is 2")
+        self.assertEqual(align.frame(proof, 8, 9, align.CALC_LEADS, True), 9)
+        for q, s, e, dot in (("Please 2", 7, 8, True), ("2.", 0, 1, True), ("2!", 0, 1, True), ("What is 2 x", 8, 9, True)):
+            self.rejects(align.frame, coverage.Proof(q), s, e, align.CALC_LEADS, dot)
+        self.assertEqual(align.frame(coverage.Proof("2."), 0, 1, align.CALC_LEADS, False), 1)
+        self.assertEqual(align.frame(coverage.Proof("(2)"), 1, 2, align.CALC_LEADS, True), 3)
+        proof = coverage.Proof("2 3")
+        proof.mark(0, 1)
+        self.rejects(align.coverage_complete, proof)
+        proof.mark(2, 3)
+        self.assertIsNone(align.coverage_complete(proof))
+
+    def test_17_alignment_functions_and_limits(self):
+        lit = lambda num, a, b, fmt="int", den="1": {"node": "rat_lit", "num": num, "den": den, "raw_format": fmt, "span": [a, b]}
+        func = lambda name, args, a, b: {"node": "func", "name": name, "args": args, "span": [a, b]}
+        unary = lambda op, arg, a, b: {"node": "unary", "op": op, "arg": arg, "span": [a, b]}
+        good = [("sqrt(16) + abs(-3)", {"node": "binary", "op": "add", "span": [0, 18], "left": func("sqrt", [lit("16", 5, 7)], 0, 8),
+                 "right": func("abs", [unary("neg", lit("3", 16, 17), 15, 17)], 11, 18)}, 6),
+                ("min(3, 1, 2) * 2", {"node": "binary", "op": "mul", "span": [0, 16], "right": lit("2", 15, 16),
+                 "left": func("min", [lit("3", 4, 5), lit("1", 7, 8), lit("2", 10, 11)], 0, 12)}, 6),
+                ("max(1, 2) - min(5, 3)", {"node": "binary", "op": "sub", "span": [0, 21], "left": func("max", [lit("1", 4, 5), lit("2", 7, 8)], 0, 9),
+                 "right": func("min", [lit("5", 16, 17), lit("3", 19, 20)], 12, 21)}, 7),
+                ("floor(2.5) + ceil(2.5)", {"node": "binary", "op": "add", "span": [0, 22], "left": func("floor", [lit("5", 6, 9, "dec", "2")], 0, 10),
+                 "right": func("ceil", [lit("5", 18, 21, "dec", "2")], 13, 22)}, 5),
+                ("ABS( (2) )", func("abs", [lit("2", 6, 7)], 0, 10), 2), ("abs((2))", func("abs", [lit("2", 5, 6)], 0, 8), 2)]
+        for q, ir, nodes in good:
+            self.assertEqual(self.aligned(q, ir).nodes, nodes, q)
+        ab = func("abs", [lit("2", 4, 5)], 0, 6)
+        bad = [("abs(2", dict(ab, span=[0, 5])), ("abs 2)", ab), ("abs(2))", dict(ab, span=[0, 7])), ("abs(2, 3)", func("abs", [lit("2", 4, 5), lit("3", 7, 8)], 0, 9)),
+               ("min(3)", func("min", [lit("3", 4, 5)], 0, 6)), ("min(3 1)", func("min", [lit("3", 4, 5), lit("1", 6, 7)], 0, 8)),
+               ("min(3, 1", func("min", [lit("3", 4, 5), lit("1", 7, 8)], 0, 8)), ("foo(2)", func("foo", [lit("2", 4, 5)], 0, 6)),
+               ("abs(2)", dict(ab, name="Abs")), ("abs(2)", dict(ab, name=5)), ("abs(2)", dict(ab, args=(lit("2", 4, 5),))),
+               ("abs(2)", dict(ab, extra=1)), ("abs(2)", dict(ab, args=[])), ("abx(2)", ab), ("abs(3)", ab),
+               ("abs(2) x", dict(ab, span=[0, 8])), ("abs(2,)", func("abs", [lit("2", 4, 5)], 0, 7))]
+        plain = {"node": "binary", "op": "add", "left": lit("2", 0, 1), "right": lit("3", 4, 5), "span": [0, 5]}
+        SS, SL = type("SS", (str,), {}), type("SL", (list,), {})
+        pins = [("-(2x3)", unary("neg", {"node": "binary", "op": "add", "left": lit("2", 2, 3), "right": lit("3", 4, 5), "span": [2, 5]}, 0, 5)),
+                ("abs(2)", dict(ab, name=SS("abs"))), ("abs(2)", dict(ab, args=SL(ab["args"]))),
+                ("min(1,2,)", func("min", [lit("1", 4, 5), lit("2", 6, 7)], 0, 9)), ("min(1,2)x", func("min", [lit("1", 4, 5), lit("2", 6, 7)], 0, 9)),
+                ("min(1 2)", func("min", [lit("1", 4, 5), lit("2", 6, 7)], 0, 8)), ("min(1,x2)", func("min", [lit("1", 4, 5), lit("2", 7, 8)], 0, 9)),
+                ("abs(2", func("abs", [lit("2", 4, 5)], 0, 5)), ("2 + 3", dict(plain, span=[0, 4])), ("2 + 3", dict(plain, span=[1, 5])),
+                ("2 + 3", dict({k: v for k, v in plain.items() if k != "op"}, node="other")),
+                ("2 + 3", dict(plain, node="other")), ("min(1- 2)", func("min", [lit("1", 4, 5), lit("2", 7, 8)], 0, 9)),
+                ("Compute 7 * (3 - 5)", {"node": "binary", "op": "mul", "span": [7, 18], "left": lit("7", 8, 9),
+                 "right": {"node": "binary", "op": "sub", "left": lit("3", 13, 14), "right": lit("5", 17, 18), "span": [13, 18]}})]
+        bad += pins
+        for q, ir in bad:
+            with self.subTest(q=q, ir=ir):
+                self.rejects(self.aligned, q, ir)
+        q = "min(" + ",".join(["1"] * 17) + ")"
+        args = [lit("1", 4 + 2 * i, 5 + 2 * i) for i in range(17)]
+        self.rejects(self.aligned, q, func("min", args, 0, len(q)))
+        q = "min(" + ",".join(["1"] * 16) + ")"
+        self.aligned(q, func("min", [lit("1", 4 + 2 * i, 5 + 2 * i) for i in range(16)], 0, len(q)))
+        proof = coverage.Proof("1")
+        proof.nodes = 127
+        align.check_node(proof, lit("1", 0, 1), 1)
+        self.assertEqual(proof.nodes, 128)
+        proof = coverage.Proof("1")
+        proof.nodes = 128
+        self.rejects(align.check_node, proof, lit("1", 0, 1), 1)
+        deep = unary("neg", lit("4", 1, 2), 0, 2)
+        fdeep = func("abs", [lit("2", 4, 5)], 0, 6)
+        for node_q, node, ok_depth, bad_depth in (("-4", deep, 31, 32), ("abs(2)", fdeep, 31, 32), ("2 + 3 * 4", {"node": "binary", "op": "add", "left": lit("2", 0, 1), "span": [0, 9],
+                                                  "right": {"node": "binary", "op": "mul", "left": lit("3", 4, 5), "right": lit("4", 8, 9), "span": [4, 9]}}, 30, 31),
+                                                 ("min(3, 1, 2) * 2", {"node": "binary", "op": "mul", "span": [0, 16], "right": lit("2", 15, 16),
+                                                  "left": func("min", [lit("3", 4, 5), lit("1", 7, 8), lit("2", 10, 11)], 0, 12)}, 30, 31)):
+            self.aligned(node_q, node, ok_depth)
+            self.rejects(self.aligned, node_q, node, bad_depth)
+        sq = {"node": "binary", "op": "pow", "left": lit("3", 0, 1), "right": lit("2", 2, 9), "span": [0, 9]}
+        self.aligned("3 squared", sq, 31)
+        self.rejects(self.aligned, "3 squared", sq, 32)
+        proof = self.aligned("What is 2 + 3 * 4?", {"node": "binary", "op": "add", "left": lit("2", 8, 9), "span": [8, 17],
+                             "right": {"node": "binary", "op": "mul", "left": lit("3", 12, 13), "right": lit("4", 16, 17), "span": [12, 17]}})
+        self.assertEqual((bytes(proof.cover), proof.lopsided_allowed), (b"\x01\x01\x01\x01\x00\x01\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x01", True))
+        proof = self.aligned("(2)", lit("2", 1, 2))
+        self.assertIs(proof.lopsided_allowed, False)
+        self.aligned("What is ((2 + 3))?", {"node": "binary", "op": "add", "left": lit("2", 10, 11), "right": lit("3", 14, 15), "span": [10, 15]})
+        self.aligned("((2))", lit("2", 2, 3))
+        proof = self.aligned("What's 7 * 8? ", {"node": "binary", "op": "mul", "left": lit("7", 7, 8), "right": lit("8", 11, 12), "span": [7, 12]})
+        self.assertEqual(bytes(proof.cover), b"\x01\x01\x01\x01\x01\x01\x00\x01\x00\x01\x00\x01\x01\x00")
+
     def test_10_public_entry_fails_closed(self):
         given, rejected = cert(), cert()
         for args in ((Q, given, "5"), (Q, rejected, "6"), (None, None, None), (Q, [], "5"), ("", {}, "")):
@@ -356,7 +486,7 @@ class CheckerSliceTests(unittest.TestCase):
             'builtins.__import__ = guarded_import',
             'VIOLATIONS.clear()',
             'import stage1_v2_checker as c',
-            'from stage1_v2_checker import coverage, literals',
+            'from stage1_v2_checker import align, coverage, literals',
             'LP = coverage.Proof("what is 2 -3")\nLP.lopsided_allowed = True',
             'for call in (lambda: c.envelope.envelope_ok("What is 2 + 3?", {}, "5", ("arithmetic",)),',
             '             lambda: c.envelope.check_span("What is 2 + 3?", [8, 9]),',
@@ -399,6 +529,21 @@ class CheckerSliceTests(unittest.TestCase):
             '        call()',
             '    except Exception:',
             '        pass',
+            'L = lambda num, a, b: {"node": "rat_lit", "num": num, "den": "1", "raw_format": "int", "span": [a, b]}\nB = lambda op, left, right, a, b: {"node": "binary", "op": op, "left": left, "right": right, "span": [a, b]}',
+            'U = lambda op, arg, a, b: {"node": "unary", "op": op, "arg": arg, "span": [a, b]}\nF = lambda name, args, a, b: {"node": "func", "name": name, "args": args, "span": [a, b]}\ndef aligned(q, ir, depth=1):',
+            '    proof = coverage.Proof(q)\n    start, end = coverage.span_of(ir)\n    align.frame(proof, start, end, align.CALC_LEADS, True)\n    align.check_node(proof, ir, depth)\n    align.coverage_complete(proof)',
+            'for q, ir in (("What is 2 + 3 * 4?", B("add", L("2", 8, 9), B("mul", L("3", 12, 13), L("4", 16, 17), 12, 17), 8, 17)),',
+            '              ("(2 + 3) * -4", B("mul", B("add", L("2", 1, 2), L("3", 5, 6), 1, 6), U("neg", L("4", 11, 12), 10, 12), 1, 12)),',
+            '              ("What is 3 squared?", B("pow", L("3", 8, 9), L("2", 10, 17), 8, 17)), ("What is 2 cubed?", B("pow", L("2", 8, 9), L("3", 10, 15), 8, 15)),',
+            '              ("What is -2 ^ 2?", U("neg", B("pow", L("2", 9, 10), L("2", 13, 14), 9, 14), 8, 14)), ("+5", U("pos", L("5", 1, 2), 0, 2)),',
+            '              ("-(2 + 3)", U("neg", B("add", L("2", 2, 3), L("3", 6, 7), 2, 7), 0, 7)), ("Calculate 5 - -3", B("sub", L("5", 10, 11), U("neg", L("3", 15, 16), 14, 16), 10, 16)),',
+            '              ("sqrt(16) + abs(-3)", B("add", F("sqrt", [L("16", 5, 7)], 0, 8), F("abs", [U("neg", L("3", 16, 17), 15, 17)], 11, 18), 0, 18)),',
+            '              ("min(3, 1, 2) * 2", B("mul", F("min", [L("3", 4, 5), L("1", 7, 8), L("2", 10, 11)], 0, 12), L("2", 15, 16), 0, 16)),',
+            '              ("floor(2.5) + ceil(2.5)", B("add", F("floor", [dict(L("5", 6, 9), den="2", raw_format="dec")], 0, 10), F("ceil", [dict(L("5", 18, 21), den="2", raw_format="dec")], 13, 22), 0, 22)),',
+            '              ("ABS( (2) )", F("abs", [L("2", 6, 7)], 0, 10)), ("(2)", L("2", 1, 2)), ("2.", L("2", 0, 1)), ("x", {"node": "var_ref", "span": [0, 1]}),',
+            '              ("x", {"node": "quantity", "span": [0, 1]}), ("2 + 4", B("add", L("2", 0, 1), L("3", 4, 5), 0, 5)), ("abs(2", F("abs", [L("2", 4, 5)], 0, 5)),',
+            '              ("min(3)", F("min", [L("3", 4, 5)], 0, 6)), ("-4+1", U("neg", B("add", L("4", 1, 2), L("1", 3, 4), 1, 4), 0, 4)), ("please 2", L("2", 7, 8))):\n    try:\n        aligned(q, ir)\n    except Exception:\n        pass',
+            'align.frame(coverage.Proof("2."), 0, 1, align.CALC_LEADS, False)',
             'assert c.verify_certificate("What is 2 + 3?", {}, "5") is False',
             'assert VIOLATIONS == [], VIOLATIONS',
             'print("ISOLATED")',
