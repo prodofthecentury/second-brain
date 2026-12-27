@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import unicodedata
 import unittest
 from contextlib import contextmanager
 from decimal import Decimal
@@ -235,6 +236,7 @@ from scripts.reason_engine import (
     ABSTAIN,
     exact_arithmetic,
     load_config,
+    narrow_citation_span,
     reason,
     resolve_profile,
     run_deterministic_benchmark,
@@ -242,6 +244,7 @@ from scripts.reason_engine import (
     score_answer,
     try_exact_tool,
     unsupported_numbers,
+    _citation,
 )
 
 
@@ -1389,6 +1392,108 @@ class ReasonBenchmarkTests(unittest.TestCase):
         ]
         self.assertTrue(engine_models)
         self.assertTrue(all(row.get("verified") is False for row in engine_models))
+
+
+class CitationSpanNarrowingTests(unittest.TestCase):
+    def test_generated_sentence_family_does_not_leak_neighbours(self) -> None:
+        prefixes = ("Alpha holds the spare key.", "雨が止んだ。", "Ready?")
+        bodies = ("The kiln holds 1200 C.", "温度は1200です。", "Port 8501 is open!")
+        suffixes = ("Omega logs the leftover.", "次の行は無関係。", "Stop.")
+        marks = ("", "\u200b", "\u200c", "\ufeff", "\u2060")
+        seps = (" ", "\n", "\r\n")
+        leaks = 0
+        cases = 0
+        for prefix in prefixes:
+            for body in bodies:
+                for suffix in suffixes:
+                    for mark in marks:
+                        for sep in seps:
+                            source = f"{prefix}{sep}{mark}{body}{sep}{suffix}"
+                            quote = body[1:8]
+                            span = narrow_citation_span(source, quote)
+                            cases += 1
+                            if prefix in span or suffix in span:
+                                leaks += 1
+                            self.assertIn(span, source)
+                            self.assertIn(quote, span)
+                            self.assertTrue(span.endswith(body[-1]) or body[-1] in span)
+                            if mark:
+                                self.assertTrue(span.startswith(mark))
+                                self.assertNotIn(prefix, span)
+        print(f"CITATION_SPAN_CASES {cases} LEAKS {leaks}")
+        self.assertEqual(cases, 405)
+        self.assertEqual(leaks, 0)
+        self.assertLess(3 / cases, 0.01)
+
+    def test_generated_clause_family_binds_to_the_clause(self) -> None:
+        lefts = ("Keep the jig square", "左側を固定する")
+        mids = ("kiln holds 1200 C", "温度は1200")
+        rights = ("log the leftover heat", "余りは記録しない")
+        seps = ("; ", "；")
+        cases = 0
+        for left in lefts:
+            for mid in mids:
+                for right in rights:
+                    for sep in seps:
+                        source = f"{left}{sep}{mid}{sep}{right}."
+                        span = narrow_citation_span(source, mid[1:6])
+                        cases += 1
+                        self.assertIn(span, source)
+                        self.assertIn(mid, span)
+                        self.assertNotIn(left, span)
+                        self.assertNotIn(right, span)
+        print(f"CITATION_CLAUSE_CASES {cases}")
+        self.assertEqual(cases, 16)
+
+    def test_must_not_fire_decimals_versions_and_whole_quotes(self) -> None:
+        decimal = "Pi is 3.14 exactly. Next sentence stays out."
+        self.assertEqual(narrow_citation_span(decimal, "3.14"), "Pi is 3.14 exactly.")
+        version = "Build 1.2.3 is current. Other notes follow."
+        self.assertEqual(narrow_citation_span(version, "1.2.3"), "Build 1.2.3 is current.")
+        whole = "The kiln holds 1200 C."
+        self.assertEqual(narrow_citation_span(whole, whole), whole)
+        curly = "He said “keep 1200 C.” Then the bay closed."
+        span = narrow_citation_span(curly, "1200 C")
+        self.assertIn(span, curly)
+        self.assertIn("1200 C", span)
+        self.assertNotIn("bay closed", span)
+        combining = "Cafe\u0301 opens at 7. Later note."
+        span = narrow_citation_span(combining, "opens")
+        self.assertEqual(span, "Cafe\u0301 opens at 7.")
+        self.assertFalse(unicodedata.category(span[0]) in {"Mn", "Mc", "Me"})
+
+    def test_left_edge_cf_is_kept_and_is_not_a_boundary(self) -> None:
+        for mark in ("\u200b", "\u200d", "\ufeff", "\u00ad"):
+            source = f"Prev sentence stays out.{mark}Support stays here. Next stays out."
+            span = narrow_citation_span(source, "Support")
+            self.assertTrue(span.startswith(mark), repr(span))
+            self.assertIn("Support stays here.", span)
+            self.assertNotIn("Prev sentence", span)
+            self.assertNotIn("Next stays out", span)
+            self.assertEqual(span, source[source.find(mark):source.find(" Next")])
+
+    def test_citation_detail_uses_evidence_quote_not_the_whole_claim(self) -> None:
+        item = {
+            "atom_id": "kiln.md",
+            "claim": "Unrelated first sentence. The kiln is 1200 C. Unrelated last sentence.",
+            "evidence": "The kiln is 1200 C.",
+        }
+        cited = _citation(item)
+        self.assertEqual(cited["source"], "kiln.md")
+        self.assertEqual(cited["detail"], "The kiln is 1200 C.")
+        self.assertNotIn("Unrelated first", cited["detail"])
+
+    def test_fake_temp_vault_note_span_is_windows_safe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "2-atoms" / "kiln.md"
+            note.parent.mkdir()
+            text = "Bay light is off.\r\nThe kiln holds 1200 C.\r\nSpare rods sit left.\r\n"
+            note.write_text(text, encoding="utf-8")
+            loaded = note.read_text(encoding="utf-8")
+            span = narrow_citation_span(loaded, "kiln holds")
+            self.assertEqual(span, "The kiln holds 1200 C.")
+            self.assertNotIn("Bay light", span)
+            self.assertNotIn("Spare rods", span)
 
 
 def _empty_paths():
