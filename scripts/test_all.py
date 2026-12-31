@@ -115,6 +115,11 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("-m", "unittest", str(SCRIPTS_DIR / "stage4_executable_skills_tests.py")),
     ),
     (
+        "skill_runtime_tests",
+        "Agent skill practice: closed actions do the work, opened note bodies, withheld memory steps, empty success, and depth/step/time caps (scripts/skill_runtime_tests.py)",
+        ("-m", "unittest", str(SCRIPTS_DIR / "skill_runtime_tests.py")),
+    ),
+    (
         "mobile_vault_client_tests",
         "Cross-runtime Python <-> Node WebCrypto on-device Mobile Vault Client E2EE sync, epistemic recall & offline drop suite (scripts/mobile_vault_client_tests.py)",
         ("-m", "unittest", str(SCRIPTS_DIR / "mobile_vault_client_tests.py")),
