@@ -1,0 +1,7 @@
+VERDICT: INCONCLUSIVE
+Card committed before the code: yes.
+The card `buildlog/cards/H-20261228-stage1-v2-checker-scalar-accept-pr1f-1.md` is commit `ba0c718f39c6` (31 Dec 2026, 9:15 pm NZDT). That commit contains only the card. The first program commit is `368aaf465d2c` (31 Dec 2026, 9:16 pm NZDT). Its parent is the card commit, and it edits `scripts/stage1_v2_checker/__init__.py`, `scripts/stage1_v2_checker_tests.py`, and `scripts/test_all.py`.
+Head reviewed: `368aaf465d2c85a5904c1037577d32ffe0c590ab` (PR #228).
+Slice measures on this head passed. CI on this head is not green. The card says the slice accepts scalar arithmetic only and claims ZERO Step 5 gate pass.
+Tests `--expect-tests 24` exited 0 in both SymPy modes. Mutants printed `mutants=194 killed=194 survived=0` in both modes. Self-test printed PASS. Parent-relative counted diff excluding the card is 244, under the card's 285 line and the 300 hard cap. A reconstructed guard sweep of `__init__.py`, because `mutsweep.py` is not in the checkout, ran 14 mutants: 13 died by FAIL and 1 survived, `type(spec) is dict` changed to `==`, in SymPy on and off. Three T12 plants in `__init__.py` died by FAIL on T12 in both modes. GitHub checks on this head: the five matrix legs failed. Ubuntu Python 3.11 failed `ledger_integrity_tests` because clean-copy neighbours N01-N04 did not pass. `reason hard gate` and `harness gates fb57089` succeeded.
+Not measured: the Red-team `mutsweep.py` sweep, the four blocked SymPy modes of that sweep, Windows CI suite time, laptop p95, and a green matrix.
