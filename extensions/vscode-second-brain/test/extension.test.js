@@ -546,7 +546,7 @@ function mountWebviewVm(panel) {
   };
 
   // Seed default control values matching HTML markup
-  doc.getElementById("m").value = "stream";
+  doc.getElementById("m").value = "direct";
   doc.getElementById("retrievalMode").value = "auto";
   doc.getElementById("answerView").value = "standard";
   doc.getElementById("hostId").value = "ollama_local";
@@ -2059,6 +2059,63 @@ test("8. Security file bounds (<= 4096 bytes), EPERM PID liveness, 409 Reload Re
     delete process.env.BRAIN_SECURITY_STATE_DIR;
     await fx1.close();
     await fx2.close();
+  }
+});
+
+test("9. Chat with no mode defaults to direct and explicit stream stays stream", async () => {
+  const extDir = path.resolve(__dirname, "..");
+  const { buildChatWebviewHtml } = require(path.join(extDir, "lib", "chat-webview.js"));
+  const html = buildChatWebviewHtml("dGVzdA==");
+  const modeSelect = html.split('id="m"')[1].split("</select>")[0];
+  assert.match(modeSelect, /<option value="direct"/);
+  assert.match(modeSelect, /<option value="stream"/);
+  assert.ok(modeSelect.indexOf('value="direct"') < modeSelect.indexOf('value="stream"'));
+
+  const fx = await createLoopbackFixture();
+  process.env.BRAIN_SECURITY_STATE_DIR = fx.tempSecDir;
+  const ctx = activateExtensionFresh();
+  try {
+    const panel = await vscodeMock.commands.executeCommand("secondBrain.openChat");
+    await panel.simulateReceiveMessage({
+      action: "ask",
+      query: "Where is the rollback plan?",
+    });
+    const deadline = Date.now() + 3000;
+    while (!fx.vault.requests.some((r) => r.pathname === "/v1/chat/stream")) {
+      if (Date.now() > deadline) throw new Error("Timed out waiting for chat without a mode");
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const omitted = fx.vault.requests.find((r) => r.pathname === "/v1/chat/stream");
+    assert.equal(omitted.body.mode, "direct");
+
+    await panel.simulateReceiveMessage({
+      action: "ask",
+      query: "Where is the rollback plan?",
+      mode: "stream",
+    });
+    const streamDeadline = Date.now() + 3000;
+    while (fx.vault.requests.filter((r) => r.pathname === "/v1/chat/stream").length < 2) {
+      if (Date.now() > streamDeadline) throw new Error("Timed out waiting for explicit stream chat");
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const explicit = fx.vault.requests.filter((r) => r.pathname === "/v1/chat/stream")[1];
+    assert.equal(explicit.body.mode, "stream");
+
+    await vscodeMock.commands.executeCommand("secondBrain.newChatThread", { title: "No mode" });
+    const created = fx.vault.requests.find((r) => r.pathname === "/v1/chat/threads" && r.method === "POST");
+    assert.ok(created, "new chat thread request was sent");
+    assert.equal(created.body.mode, "direct");
+
+    await vscodeMock.commands.executeCommand("secondBrain.newChatThread", {
+      title: "Stream thread",
+      mode: "stream",
+    });
+    const kept = fx.vault.requests.filter((r) => r.pathname === "/v1/chat/threads" && r.method === "POST")[1];
+    assert.equal(kept.body.mode, "stream");
+  } finally {
+    ctx.disposeAll();
+    delete process.env.BRAIN_SECURITY_STATE_DIR;
+    await fx.close();
   }
 });
 

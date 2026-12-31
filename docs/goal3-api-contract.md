@@ -14,8 +14,9 @@ Every list route supports `?limit=<1..500>&offset=<0..>` and returns
 * Env override: `BRAIN_API_PORT_FILE`.
 
 ## Chat — `POST /v1/chat/stream` (SSE `text/event-stream`, `data: <json>\n\n`)
-Body: `{query, mode: instant|verified|stream, project_scope?, model_override?, include_preferences?,
+Body: `{query, mode?: direct|instant|verified|stream|research, project_scope?, model_override?, include_preferences?,
 host_id?: "ollama_local", retrieval_mode?: auto|lexical|dense|rrf, answer_view?: standard|preference|research}`.
+Omitted or blank `mode` is `direct`. An explicit `"mode": "stream"` still streams.
 Events (`type`): `context` (`verified[]`, `preferences[]`, `notes[]`, `leads[]`, `sources[]` with
 `tier` ∈ verified|preference|note|unverified_lead and `citation_id` V#/P#/N#/L#, `retrieval_mode`,
 `answer_view`, `host_id`, `retrieval_ms`, `warning`), `research_leads` (owner + research only:

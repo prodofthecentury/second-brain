@@ -1288,6 +1288,7 @@ if nav_selection == "💬 Chat with Memory":
     st.subheader("Interactive Verifiable Recall & Grounded Synthesis")
 
     chat_mode_labels = {
+        "direct": "Direct (One owner-verified claim, no model call)",
         "stream": "⚡ Stream Synthesis ([V#]/[N#]/[P#] + Grounding Audit)",
         "instant": "⚡ Instant Source Cards (<20 ms, No Model Call)",
         "verified": "🔒 Fast Verified Claim Selection",
@@ -1360,7 +1361,7 @@ if nav_selection == "💬 Chat with Memory":
                         {
                             "role": str(turn["role"]),
                             "content": str(turn["content"]),
-                            "mode": str(_tdoc.get("mode") or "stream"),
+                            "mode": str(_tdoc.get("mode") or "direct"),
                             "sources": list(turn.get("cited_sources") or turn.get("citations") or []),
                         }
                         for turn in (_tdoc.get("turns") or [])
