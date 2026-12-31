@@ -460,7 +460,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         ("notes", "Zero-friction notes: add, search, list, tasks, reindex, verify an excerpt."),
         ("capture", "Quickly capture a working note or quarantined inbox item from the CLI."),
         ("import", "Bulk-import Markdown, Obsidian, PDF, DOCX, EPUB, HTML, or CSV files into notes."),
-        ("chat", "Chat with instant, verified, streaming, or research answers over memory and notes."),
+        ("chat", "Chat with direct, instant, verified, streaming, or research answers over memory and notes."),
         ("connect", "One-click connect Claude Code/Desktop, Cursor, Windsurf, VS Code, or Antigravity."),
         ("benchmark", "Run the corpus-scale benchmark on a synthetic isolated vault."),
         ("sota-benchmark", "Run comparative SOTA benchmarks against external RAG/memory baselines."),

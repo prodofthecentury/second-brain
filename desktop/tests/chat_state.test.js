@@ -2,12 +2,59 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
 const {
   RESEARCH_LEADS_WARNING_TITLE,
   buildChatStreamRequest,
   createChatSession,
   createStreamAbortManager,
 } = require("../renderer/chat_state");
+
+describe("Chat mode defaults", () => {
+  it("uses direct when no mode is chosen and keeps an explicit stream choice", () => {
+    const omitted = buildChatStreamRequest({ query: "Where is the rollback plan?" });
+    assert.equal(omitted.mode, "direct");
+    const blank = buildChatStreamRequest({ query: "Where is the rollback plan?", mode: "" });
+    assert.equal(blank.mode, "direct");
+    const explicit = buildChatStreamRequest({
+      query: "Where is the rollback plan?",
+      mode: "stream",
+    });
+    assert.equal(explicit.mode, "stream");
+
+    const session = createChatSession();
+    const turn = session.startTurn({ query: "Where is the rollback plan?" });
+    assert.equal(turn.mode, "direct");
+    assert.equal(session.startTurn({ query: "Stream this", mode: "stream" }).mode, "stream");
+    session.loadThreadTurns({
+      thread_id: "thr-1",
+      turns: [
+        { role: "user", content: "Where is the rollback plan?" },
+        { role: "assistant", content: "A tested rollback plan is required." },
+      ],
+    });
+    assert.equal(session.getSelectedTurn().mode, "direct");
+    session.loadThreadTurns({
+      thread_id: "thr-2",
+      mode: "stream",
+      turns: [
+        { role: "user", content: "Where is the rollback plan?" },
+        { role: "assistant", content: "Streamed synthesis." },
+      ],
+    });
+    assert.equal(session.getSelectedTurn().mode, "stream");
+
+    const html = fs.readFileSync(
+      path.join(__dirname, "..", "renderer", "index.html"),
+      "utf8"
+    );
+    const modeSelect = html.split('id="chatModeSelect"')[1].split("</select>")[0];
+    assert.match(modeSelect, /<option value="direct"/);
+    assert.match(modeSelect, /<option value="stream"/);
+    assert.ok(modeSelect.indexOf('value="direct"') < modeSelect.indexOf('value="stream"'));
+  });
+});
 
 describe("Multi-turn Chat Session & AbortController Stream Manager", () => {
   it("preserves multi-turn history, per-turn sources, grounding, latency, and UNVERIFIED LEADS block", () => {

@@ -17,7 +17,7 @@
     function buildChatStreamRequest(params = {}) {
       const payload = {
         query: String(params.query || "").trim(),
-        mode: String(params.mode || "stream"),
+        mode: String(params.mode || "direct"),
         host_id: String(params.host_id || "ollama_local"),
         retrieval_mode: String(params.retrieval_mode || "auto"),
         answer_view: String(params.answer_view || "standard"),
@@ -65,7 +65,7 @@
           const turn = {
             id,
             query: String(params.query || "").trim(),
-            mode: String(params.mode || "stream"),
+            mode: String(params.mode || "direct"),
             host_id: String(params.host_id || "ollama_local"),
             model_override: String(params.model_override || "").trim(),
             retrieval_mode: String(params.retrieval_mode || "auto"),
@@ -280,7 +280,7 @@
                 dbTurnId: item.turn_id ?? null,
                 thread_id: activeThreadId,
                 query: String(pendingUser?.content || "(continued turn)"),
-                mode: String(threadDoc?.mode || "stream"),
+                mode: String(threadDoc?.mode || "direct"),
                 host_id: String(threadDoc?.host_id || "ollama_local"),
                 model_override: "",
                 retrieval_mode: "auto",

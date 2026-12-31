@@ -5,8 +5,9 @@
 """Specification tests for direct answers.
 
 One owner-verified claim is returned with no model call. Zero owner-verified
-claims abstain. Two or more use claim-id selection. New threads and
-POST /v1/chat/stream with no mode default to direct. A file that merely claims
+claims abstain. Two or more use claim-id selection. New threads, CLI chat,
+and POST /v1/chat/stream with no mode default to direct. Desktop, VS Code,
+and dashboard use the same no-mode default. A file that merely claims
 acceptance is not owner approval.
 """
 
@@ -189,6 +190,71 @@ class DirectAnswerSpec(_DirectAnswerVault):
         self.assertEqual(kept["mode"], "verified")
         blank = create_chat_thread(title="Blank", mode="  ", brain_dir=str(self.brain))
         self.assertEqual(blank["mode"], "direct")
+
+    def test_cli_and_chat_events_without_mode_are_direct_and_explicit_stream_is_kept(self) -> None:
+        import inspect
+        import io
+        from contextlib import redirect_stdout
+
+        import streaming_chat
+
+        self.assertEqual(inspect.signature(streaming_chat.chat_events).parameters["mode"].default, "direct")
+        captured: list[str] = []
+
+        def fake_chat_events(query: str, **kwargs):
+            captured.append(str(kwargs.get("mode")))
+            yield {"type": "done", "total_ms": 0}
+
+        with patch.object(streaming_chat, "chat_events", fake_chat_events):
+            with patch.dict(os.environ, {"BRAIN_VAULT_DIR": str(self.brain)}):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(streaming_chat.main(["zephyrwindow releases"]), 0)
+                    self.assertEqual(streaming_chat.main(["zephyrwindow releases", "--mode", "stream"]), 0)
+                    self.assertEqual(streaming_chat.main(["zephyrwindow releases", "--mode", "verified"]), 0)
+        self.assertEqual(captured, ["direct", "stream", "verified"])
+
+        claim = "Zephyrwindow releases require a tested rollback plan."
+        self.approve_claim("Zephyr", f"Rule: {claim}\n", claim)
+        events, before = self.ask("zephyrwindow releases rollback")
+        answer = next(e for e in events if e["type"] == "verified_answer")
+        self.assertTrue(answer["answerable"])
+        self.assertEqual(answer["model_ms"], 0)
+        self.assertEqual(answer["claims"][0]["text"], claim)
+        self.assert_no_model()
+        self.assert_log_unchanged(before)
+
+    def test_desktop_vscode_and_dashboard_default_to_direct_when_no_mode_is_chosen(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        desktop_html = (root / "desktop" / "renderer" / "index.html").read_text(encoding="utf-8")
+        desktop_state = (root / "desktop" / "renderer" / "chat_state.js").read_text(encoding="utf-8")
+        desktop_app = (root / "desktop" / "renderer" / "app.js").read_text(encoding="utf-8")
+        vscode_ext = (root / "extensions" / "vscode-second-brain" / "extension.js").read_text(encoding="utf-8")
+        vscode_html = (root / "extensions" / "vscode-second-brain" / "lib" / "chat-webview.js").read_text(encoding="utf-8")
+        dashboard = (root / "dashboard" / "app.py").read_text(encoding="utf-8")
+
+        mode_select = desktop_html.split('id="chatModeSelect"', 1)[1].split("</select>", 1)[0]
+        self.assertIn('<option value="direct"', mode_select)
+        self.assertLess(mode_select.find('value="direct"'), mode_select.find('value="stream"'))
+        self.assertIn('<option value="stream"', mode_select)
+        self.assertIn('params.mode || "direct"', desktop_state)
+        self.assertIn('threadDoc?.mode || "direct"', desktop_state)
+        self.assertNotIn('params.mode || "stream"', desktop_state)
+        self.assertIn('chatModeSelect")?.value || "direct"', desktop_app)
+
+        self.assertIn('"direct"', vscode_ext.split("VALID_CHAT_MODES", 1)[1].split(")", 1)[0])
+        self.assertIn('VALID_CHAT_MODES.has(msg.mode) ? msg.mode : "direct"', vscode_ext)
+        self.assertIn('opts.mode || "direct"', vscode_ext)
+        vscode_select = vscode_html.split('id="m"', 1)[1].split("</select>", 1)[0]
+        self.assertIn('<option value="direct"', vscode_select)
+        self.assertLess(vscode_select.find('value="direct"'), vscode_select.find('value="stream"'))
+        self.assertIn('<option value="stream"', vscode_select)
+
+        labels = dashboard.split("chat_mode_labels = {", 1)[1].split("}", 1)[0]
+        self.assertIn('"direct"', labels)
+        self.assertLess(labels.find('"direct"'), labels.find('"stream"'))
+        self.assertIn('"stream"', labels)
+        self.assertIn('_tdoc.get("mode") or "direct"', dashboard)
+        self.assertNotIn('_tdoc.get("mode") or "stream"', dashboard)
 
     def test_one_owner_verified_claim_returns_with_no_model_call(self) -> None:
         claim = "Zephyrwindow releases require a tested rollback plan."

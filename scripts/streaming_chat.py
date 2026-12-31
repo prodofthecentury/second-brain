@@ -962,7 +962,7 @@ def _prepare_outbound_prompt(
 def chat_events(
     query: str,
     *,
-    mode: str = "stream",
+    mode: str = "direct",
     paths: ChatPaths | None = None,
     project_scope: str | None = None,
     stream_fn: StreamFn | None = None,
@@ -1537,9 +1537,9 @@ def chat_events(
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Chat with your Second Brain (streaming / verified / research).")
+    parser = argparse.ArgumentParser(description="Chat with your Second Brain (direct / streaming / verified / research).")
     parser.add_argument("query", nargs="?", default="", help="Chat question (optional when --list-threads is set).")
-    parser.add_argument("--mode", choices=CHAT_MODES, default="stream")
+    parser.add_argument("--mode", choices=CHAT_MODES, default="direct")
     parser.add_argument("--retrieval-mode", "--retrieval", dest="retrieval_mode", choices=RETRIEVAL_MODES, default="lexical")
     parser.add_argument("--host-id", "--host", dest="host_id", default="ollama_local", help="Host policy id (default ollama_local).")
     parser.add_argument("--view", dest="answer_view", choices=ANSWER_VIEWS, default="standard", help="Answer view (standard/preference/research).")

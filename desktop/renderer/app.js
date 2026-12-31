@@ -1863,7 +1863,7 @@ if (chatNewThreadBtnEl) {
   chatNewThreadBtnEl.addEventListener("click", async () => {
     const scope = document.getElementById("chatScopeInput")?.value.trim() || undefined;
     const host_id = document.getElementById("chatHostSelect")?.value || "ollama_local";
-    const mode = document.getElementById("chatModeSelect")?.value || "stream";
+    const mode = document.getElementById("chatModeSelect")?.value || "direct";
     const res = await window.secondBrain.request("POST", "/v1/chat/threads", {
       title: "",
       project_scope: scope,
