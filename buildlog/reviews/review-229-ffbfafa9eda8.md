@@ -1,0 +1,7 @@
+VERDICT: FAILED
+Card committed before the code: yes.
+The card `buildlog/cards/H-20261228-stage1-v2-checker-mutants-pr1f-2.md` is commit `11ebb8529a87` (31 Dec 2026, 9:20 pm NZDT). That commit contains only the card. The first program commit is `ffbfafa9eda8` (31 Dec 2026, 9:20 pm NZDT). Its parent is the card commit, and it edits `scripts/stage1_v2_checker_mutants.py` and `scripts/test_all.py`. The two commits share a timestamp. The parent link is what decides the order.
+Head reviewed: `ffbfafa9eda839f35be1a0c80f688f1d811eabd8` (PR #229).
+Reproduction on this head failed the card's box runtime gate. The card says the mutants run stays under 60 s on the box, and the slice claims ZERO Step 5 gate pass.
+Tests `--expect-tests 24` exited 0 in both SymPy modes. Mutants printed `mutants=221 killed=221 survived=0` in both modes. Self-test printed PASS. FAIL-only classification of M197-M223 passed 27/27 in SymPy on plain, off plain, on blocked, and off blocked. Parent-relative counted diff excluding the card is 43, under the card's 285 line. The mutants command `uv run --frozen python scripts/stage1_v2_checker_mutants.py --expect-mutants 221 --expect-tests 24` took 72.8 s with SymPy on and 72.3 s with SymPy off. A second SymPy-on run took 72.5 s. All three runs are over 60 s. GitHub checks on this head: the five matrix legs failed. `reason hard gate` and `harness gates fb57089` succeeded.
+Not measured: Windows CI suite time, and laptop p95.
