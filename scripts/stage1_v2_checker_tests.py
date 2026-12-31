@@ -1,4 +1,4 @@
-"""Stage 1 v2 checker PR-1a-1 + PR-1a-3 tests. Partial slice: verify_certificate accepts nothing yet (DE-23)."""
+"""Stage 1 v2 checker tests. verify_certificate accepts scalar arithmetic certificates only (DE-23)."""
 import ast, io, subprocess, sys, tokenize, unittest
 from hashlib import sha256
 from pathlib import Path
@@ -17,6 +17,58 @@ def cert(question=Q, answer="5", **changes):
            "query_kind": "arithmetic", "ir": [], "steps": [], "result": {}, "format_spec": {}, "answer": answer}
     out.update(changes)
     return out
+
+
+def rat(text):
+    num, _, den = text.partition("/")
+    return {"type": "rat", "num": num, "den": den or "1"}
+
+
+def lit(text, start, end, raw="int"):
+    value = rat(text)
+    return {"node": "rat_lit", "num": value["num"], "den": value["den"], "raw_format": raw, "span": [start, end]}
+
+
+def binary(op, left, right):
+    return {"node": "binary", "op": op, "left": left, "right": right, "span": [left["span"][0], right["span"][1]]}
+
+
+def unary(op, arg, start):
+    return {"node": "unary", "op": op, "arg": arg, "span": [start, arg["span"][1]]}
+
+
+def func(name, args, start, end):
+    return {"node": "func", "name": name, "args": args, "span": [start, end]}
+
+
+def scalar(question, ir, outs, answer, decimal=False, **changes):
+    steps = []
+
+    def walk(node, path):
+        kind = node["node"]
+        if kind == "rat_lit":
+            op, inputs = "lit_rat", []
+        elif kind == "unary":
+            op, inputs = "unary_" + node["op"], [walk(node["arg"], path + ".arg")]
+        elif kind == "func":
+            op = "func_" + node["name"]
+            inputs = [walk(arg, "%s.args[%d]" % (path, j)) for j, arg in enumerate(node["args"])]
+        else:
+            op, inputs = node["op"], [walk(node["left"], path + ".left"), walk(node["right"], path + ".right")]
+        name = "s%d" % len(steps)
+        steps.append({"id": name, "ir_path": path, "op": op, "inputs": inputs, "params": {}, "out": rat(outs[len(steps)])})
+        return name
+
+    walk(ir, "$")
+    spec = {"style": "bare_number", "prefer_decimal": decimal, "force_decimal": False,
+            "unit_display": None, "rounding_mode": None, "rounding_places": None}
+    out = cert(question, answer, ir=ir, steps=steps, result=rat(outs[-1]), format_spec=spec)
+    out.update(changes)
+    return out
+
+
+def five(**changes):
+    return dict(scalar(Q, binary("add", lit("2", 8, 9), lit("3", 12, 13)), ["2", "3", "5"], "5"), **changes)
 
 
 class CheckerSliceTests(unittest.TestCase):
@@ -656,10 +708,161 @@ class CheckerSliceTests(unittest.TestCase):
         for prefer, want in ((1, "0.5"), (0, "1/2"), (None, "1/2"), ("yes", "0.5")):
             self.assertEqual(self.shown(fmt.format_rational, F(1, 2), prefer), want)
 
+    def verdict(self, question, certificate, answer):
+        space, lines = verify_certificate.__globals__, [0]
+        inner = space.get("format_rational")
+
+        def count(frame, event, arg):
+            if event == "line":
+                lines[0] += 1
+                if lines[0] > 5000:
+                    raise RuntimeError("format.py ran over 5000 lines")
+            return count
+
+        def bounded(*args):
+            before = sys.gettrace()
+            sys.settrace(count)
+            try:
+                return inner(*args)
+            finally:
+                sys.settrace(before)
+
+        space["format_rational"] = bounded
+        try:
+            result = verify_certificate(question, certificate, answer)
+        except Exception as err:
+            self.fail("verify_certificate raised %s" % type(err).__name__)
+        finally:
+            space["format_rational"] = inner
+        if lines[0] > 5000:
+            self.fail("format.py ran over 5000 lines")
+        self.assertIs(type(result), bool)
+        return result
+
+    def accepts(self, certificate):
+        self.assertIs(self.verdict(certificate["question"], certificate, certificate["answer"]), True, certificate["question"])
+
+    def declines(self, certificate):
+        self.assertIs(self.verdict(certificate["question"], certificate, certificate["answer"]), False, certificate["question"])
+
+    def test_22_scalar_certificates_accepted(self):
+        half = lit("1/2", 0, 3, "dec")
+        cases = [
+            (Q, binary("add", lit("2", 8, 9), lit("3", 12, 13)), ["2", "3", "5"], "5", False),
+            ("7", lit("7", 0, 1), ["7"], "7", False),
+            ("0.5", half, ["1/2"], "0.5", True),
+            ("25%", lit("1/4", 0, 3, "pct"), ["1/4"], "0.25", True),
+            ("1e3", lit("1000", 0, 3, "sci"), ["1000"], "1000", False),
+            ("1 / 4", binary("div", lit("1", 0, 1), lit("4", 4, 5)), ["1", "4", "1/4"], "1/4", False),
+            ("-0.5", unary("neg", lit("1/2", 1, 4, "dec"), 0), ["1/2", "-1/2"], "-0.5", True),
+            ("-1 / 3", binary("div", unary("neg", lit("1", 1, 2), 0), lit("3", 5, 6)), ["1", "-1", "3", "-1/3"], "-1/3", False),
+            ("+5", unary("pos", lit("5", 1, 2), 0), ["5", "5"], "5", False),
+            ("2 - 5", binary("sub", lit("2", 0, 1), lit("5", 4, 5)), ["2", "5", "-3"], "-3", False),
+            ("3 * 4", binary("mul", lit("3", 0, 1), lit("4", 4, 5)), ["3", "4", "12"], "12", False),
+            ("2 ^ 10", binary("pow", lit("2", 0, 1), lit("10", 4, 6)), ["2", "10", "1024"], "1024", False),
+            ("10 % 3", binary("mod", lit("10", 0, 2), lit("3", 5, 6)), ["10", "3", "1"], "1", False),
+            ("sqrt(16)", func("sqrt", [lit("16", 5, 7)], 0, 8), ["16", "4"], "4", False),
+            ("max(1, 2)", func("max", [lit("1", 4, 5), lit("2", 7, 8)], 0, 9), ["1", "2", "2"], "2", False),
+            ("What is 2 + 3 * 4?", binary("add", lit("2", 8, 9), binary("mul", lit("3", 12, 13), lit("4", 16, 17))),
+             ["2", "3", "4", "12", "14"], "14", False),
+            ("(2 + 3) * -4", binary("mul", binary("add", lit("2", 1, 2), lit("3", 5, 6)), unary("neg", lit("4", 11, 12), 10)),
+             ["2", "3", "5", "4", "-4", "-20"], "-20", False),
+            ("1.5 / 3", binary("div", lit("3/2", 0, 3, "dec"), lit("3", 6, 7)), ["3/2", "3", "1/2"], "0.5", True),
+            ("0.5 / 3", binary("div", half, lit("3", 6, 7)), ["1/2", "3", "1/6"], "1/6", True),
+            ("3 squared", binary("pow", lit("3", 0, 1), lit("2", 2, 9)), ["3", "2", "9"], "9", False),
+        ]
+        for question, ir, outs, answer, decimal in cases:
+            with self.subTest(question=question):
+                self.accepts(scalar(question, ir, outs, answer, decimal))
+        for lead in ("What is", "What's", "How much is", "Calculate", "Compute", "Evaluate"):
+            start = len(lead) + 1
+            with self.subTest(lead=lead):
+                self.accepts(scalar(lead + " 4.", lit("4", start, start + 1), ["4"], "4"))
+        self.accepts(scalar("What is 5 -3", binary("sub", lit("5", 8, 9), lit("3", 11, 12)), ["5", "3", "2"], "2"))
+        given = five()
+        self.accepts(given)
+        self.assertEqual(given, five())
+
+    def test_23_scalar_rejections_fail_closed(self):
+        for key, value in (("schema_version", "stage1_v2.cert.v0"), ("provenance", "model"), ("verifier_required", 1),
+                           ("question_sha256", "0" * 64), ("answer", "6"), ("extra", 1)):
+            with self.subTest(key=key):
+                self.assertIs(self.verdict(Q, five(**{key: value}), "5"), False)
+        for kind in ("unit_convert", "percent", "let_program", "date_diff", "date_offset", "weekday", "Arithmetic", None):
+            with self.subTest(kind=kind):
+                self.declines(five(query_kind=kind))
+        self.declines(scalar("2", lit("3", 0, 1), ["3"], "3"))
+        self.declines(scalar("3/4", lit("3/4", 0, 3, "frac"), ["3/4"], "3/4"))
+        self.declines(scalar("(2", lit("2", 1, 2), ["2"], "2"))
+        self.declines(scalar("Please 2", lit("2", 7, 8), ["2"], "2"))
+        self.declines(scalar("2.", lit("2", 0, 1), ["2"], "2"))
+        self.declines(scalar("2 + 3 please", binary("add", lit("2", 0, 1), lit("3", 4, 5)), ["2", "3", "5"], "5"))
+        self.declines(scalar("2 - 3", binary("add", lit("2", 0, 1), lit("3", 4, 5)), ["2", "3", "5"], "5"))
+        self.declines(scalar("2 + 3 * 4", binary("mul", binary("add", lit("2", 0, 1), lit("3", 4, 5)), lit("4", 8, 9)),
+                             ["2", "3", "5", "4", "20"], "20"))
+        self.declines(scalar("1 / 0", binary("div", lit("1", 0, 1), lit("0", 4, 5)), ["1", "0", "0"], "0"))
+        self.declines(scalar("sqrt(2)", func("sqrt", [lit("2", 5, 6)], 0, 7), ["2", "1"], "1"))
+        self.declines(five(steps=five()["steps"][:2]))
+        self.declines(scalar(Q, five()["ir"], ["2", "3", "6"], "5", result=rat("5")))
+        for result in (rat("6"), rat("5/2"), dict(rat("5"), type="int"), dict(rat("5"), den=1), {}, None, ["5"]):
+            with self.subTest(result=result):
+                self.declines(five(result=result))
+        spec = five()["format_spec"]
+        for key, value in (("style", "decimal"), ("prefer_decimal", True), ("prefer_decimal", 0), ("force_decimal", True),
+                           ("force_decimal", 0), ("unit_display", "m"), ("rounding_mode", "half_up"), ("rounding_places", 2),
+                           ("extra", None)):
+            with self.subTest(key=key, value=value):
+                self.declines(five(format_spec=dict(spec, **{key: value})))
+        for key in spec:
+            self.declines(five(format_spec={k: v for k, v in spec.items() if k != key}))
+        for bad in (None, [], "bare_number", {}, 0, False):
+            with self.subTest(spec=bad):
+                self.declines(five(format_spec=bad))
+        self.declines(scalar("0.5", lit("1/2", 0, 3, "dec"), ["1/2"], "1/2", False))
+        self.declines(scalar("1 / 2", binary("div", lit("1", 0, 1), lit("2", 4, 5)), ["1", "2", "1/2"], "0.5", True))
+        for answer in ("6", "4", "5.0", "05", " 5", "5 ", "+5", "5/1", "50"):
+            with self.subTest(answer=answer):
+                self.declines(five(answer=answer))
+        self.declines(scalar("0.5", lit("1/2", 0, 3, "dec"), ["1/2"], "1/2", True))
+
+    def test_24_scalar_depth_hostile_inputs_and_errors(self):
+        for depth, want in ((32, True), (33, False)):
+            count = depth - 1
+            question = "+(" * count + "1" + ")" * count
+            node = lit("1", 2 * count, 2 * count + 1)
+            for level in range(count):
+                node = unary("pos", node, 2 * (count - 1 - level))
+            with self.subTest(depth=depth):
+                self.assertIs(self.verdict(question, scalar(question, node, ["1"] * depth, "1"), "1"), want)
+        sub_str, sub_dict = type("SubStr", (str,), {}), type("SubDict", (dict,), {})
+        hostile = [(None, five(), "5"), (5, five(), "5"), (Q.encode(), five(), "5"), (sub_str(Q), five(), "5"),
+                   (Q, None, "5"), (Q, [five()], "5"), (Q, sub_dict(five()), "5"), (Q, {}, "5"),
+                   (Q, five(), None), (Q, five(), 5), (Q, five(), b"5"), (Q, five(), sub_str("5")),
+                   (Q, five(ir=None), "5"), (Q, five(ir=[]), "5"), (Q, five(steps=None), "5"), (Q, five(ir={"span": [8, 13]}), "5")]
+        for args in hostile:
+            with self.subTest(args=repr(args)[:60]):
+                self.assertIs(self.verdict(*args), False)
+        space = verify_certificate.__globals__
+        for name in ("Proof", "span_of", "frame", "check_node", "coverage_complete", "replay_steps", "rat_out", "same",
+                     "has_decimal", "format_rational"):
+            for error in (envelope.Reject, RuntimeError, RecursionError, MemoryError):
+                def boom(*args, error=error):
+                    raise error
+                self.assertIn(name, space)
+                saved = space[name]
+                space[name] = boom
+                try:
+                    result = self.verdict(Q, five(), "5")
+                finally:
+                    space[name] = saved
+                with self.subTest(name=name, error=error.__name__):
+                    self.assertIs(result, False)
+        self.accepts(five())
+
     def test_10_public_entry_fails_closed(self):
         given, rejected = cert(), cert()
         for args in ((Q, given, "5"), (Q, rejected, "6"), (None, None, None), (Q, [], "5"), ("", {}, "")):
-            self.assertIs(verify_certificate(*args), False)
+            self.assertIs(self.verdict(*args), False)
         self.assertEqual((given, rejected), (cert(), cert()))
 
     def test_11_ast_import_isolation(self):
@@ -781,7 +984,9 @@ class CheckerSliceTests(unittest.TestCase):
             'FMT_FILE, FMT_N = fmt.has_decimal.__code__.co_filename, [0]\n' 'def fmt_trace(frame, event, arg):\n' '    if event == "line" and frame.f_code.co_filename == FMT_FILE:\n' '        FMT_N[0] += 1\n' '        if FMT_N[0] > 5000:\n' '            raise RuntimeError("format.py ran over 5000 lines")\n' '    return fmt_trace\n' 'FMT_N[0] = 0\n' 'sys.settrace(fmt_trace)',
             'for node in ({"node": "rat_lit", "raw_format": "dec"}, [{"node": "rat_lit", "raw_format": "pct"}], {"a": {"b": [{"raw_format": "dec", "node": "rat_lit"}]}}, "dec", 5, None):\n    try:\n        fmt.has_decimal(node)\n    except Exception:\n        sys.settrace(fmt_trace)\nFMT_N[0] = 0\nsys.settrace(fmt_trace)',
             'for v, p in ((literals.Fraction(1, 2), True), (literals.Fraction(-5, 4), True), (literals.Fraction(2, 5), True), (literals.Fraction(1, 3), True),\n' '             (literals.Fraction(1, 2), False), (literals.Fraction(7), True), (literals.Fraction(1, 2 ** 24), True), (literals.Fraction(1, 5 ** 25), True)):\n' '    try:\n' '        fmt.format_rational(v, p)\n' '    except Exception:\n' '        sys.settrace(fmt_trace)\nsys.settrace(None)',
-            'assert c.verify_certificate("What is 2 + 3?", {}, "5") is False',
+            "GOOD = " + repr(scalar("0.5", lit("1/2", 0, 3, "dec"), ["1/2"], "0.5", True)),
+            'FMT_N[0] = 0\nsys.settrace(fmt_trace)\ntry:\n    c.verify_certificate("0.5", GOOD, "0.5")\nexcept Exception:\n    pass\nsys.settrace(None)',
+            'try:\n    BAD = c.verify_certificate("What is 2 + 3?", {}, "5")\nexcept Exception:\n    BAD = None\nassert BAD is False',
             'assert VIOLATIONS == [], VIOLATIONS',
             'print("ISOLATED")',
         ))
