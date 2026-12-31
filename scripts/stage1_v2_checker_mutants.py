@@ -1,5 +1,5 @@
-"""PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 + PR-1e-2 mutant runner: envelope, isolation, literal, coverage,
-alignment, replay and format killer mutants M01-M07, M09, M11-M196.
+"""PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 + PR-1e-2 + PR-1f-2 mutant runner: envelope, isolation, literal, coverage,
+alignment, replay, format and scalar accepting killer mutants M01-M07, M09, M11-M223.
 
 Read-only on the source tree: the checker package and its tests are copied into a fresh
 temporary directory for the baseline and for every mutant. A mutant counts as KILLED only if
@@ -40,7 +40,10 @@ IDS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M09", "M11",
        'M164', 'M165', 'M166', 'M167', 'M168', 'M169', 'M170', 'M171', 'M172', 'M173',
        'M174', 'M175', 'M176', 'M177', 'M178', 'M179', 'M180', 'M181', 'M182', 'M183',
        'M184', 'M185', 'M186', 'M187', 'M188', 'M189', 'M190', 'M191', 'M192', 'M193',
-       'M194', 'M195', 'M196')
+       'M194', 'M195', 'M196',
+       'M197', 'M198', 'M199', 'M200', 'M201', 'M202', 'M203', 'M204', 'M205', 'M206',
+       'M207', 'M208', 'M209', 'M210', 'M211', 'M212', 'M213', 'M214', 'M215', 'M216',
+       'M217', 'M218', 'M219', 'M220', 'M221', 'M222', 'M223')
 T02, T03, T04 = "test_02_envelope_types_and_keys", "test_03_schema_provenance_flag", "test_04_question_hash_answer_binding"
 T05, T06, T07 = "test_05_hostile_containers_and_caps", "test_06_question_hygiene", "test_07_span_bounds_and_non_space_edges"
 T08, T09 = "test_08_literal_values", "test_09_canonical_rationals_and_strict_compare"
@@ -52,6 +55,9 @@ T18 = "test_18_replay_postorder_steps_and_binary_ops"
 T19 = "test_19_replay_functions_and_other_kinds"
 T20 = "test_20_format_decimal_detection"
 T21 = "test_21_format_rational_text"
+T22 = "test_22_scalar_certificates_accepted"
+T23 = "test_23_scalar_rejections_fail_closed"
+T24 = "test_24_scalar_depth_hostile_inputs_and_errors"
 
 MUTANTS = (
     ("M01", "envelope.py", "digest == sha256(encoded).hexdigest() and ", "", T04),
@@ -294,6 +300,33 @@ MUTANTS = (
     ('M194', "format.py", '            return ("-" if value < 0 else "") + digits[:-places] + ("." + frac if frac else "")', '            return ("-" if value > 0 else "") + digits[:-places] + ("." + frac if frac else "")', T21),
     ('M195', "format.py", '            return ("-" if value < 0 else "") + digits[:-places] + ("." + frac if frac else "")', '            return ("-" if value < 1 else "") + digits[:-places] + ("." + frac if frac else "")', T21),
     ('M196', "format.py", '    return str(value.numerator) + "/" + str(value.denominator)', '    return str(value.numerator) + ":" + str(value.denominator)', T21),
+    ('M197', "__init__.py", 'FORMAT_KEYS = frozenset(("style", "prefer_decimal", "force_decimal", "unit_display", "rounding_mode", "rounding_places"))\n', 'FORMAT_KEYS = frozenset(("style", "prefer_decimal", "force_decimal", "unit_display", "rounding_mode"))\n', T22),
+    ('M198', "__init__.py", '        envelope.envelope_ok(question, certificate, answer, ("arithmetic",))\n', '        pass\n', T23),
+    ('M199', "__init__.py", '        envelope.envelope_ok(question, certificate, answer, ("arithmetic",))\n', '        envelope.envelope_ok(question, certificate, answer, ("arithmetic", "percent"))\n', T23),
+    ('M200', "__init__.py", '        ir = certificate["ir"]\n', '        ir = certificate["steps"]\n', T22),
+    ('M201', "__init__.py", '        proof = Proof(question)\n', '        proof = Proof("")\n', T22),
+    ('M202', "__init__.py", '        start, end = span_of(ir)\n', '        start, end = 0, len(question)\n', T22),
+    ('M203', "__init__.py", '        frame(proof, start, end, CALC_LEADS, True)\n', '        pass\n', T22),
+    ('M204', "__init__.py", '        frame(proof, start, end, CALC_LEADS, True)\n', '        frame(proof, start, end, CALC_LEADS, False)\n', T23),
+    ('M205', "__init__.py", '        check_node(proof, ir, 1)\n', '        pass\n', T22),
+    ('M206', "__init__.py", '        check_node(proof, ir, 1)\n', '        check_node(proof, ir, 2)\n', T24),
+    ('M207', "__init__.py", '        coverage_complete(proof)\n', '        pass\n', T24),
+    ('M208', "__init__.py", '        value = replay_steps(ir, certificate["steps"])\n', '        pass\n', T22),
+    ('M209', "__init__.py", '        require(same(certificate["result"], rat_out(value)))\n', '        pass\n', T23),
+    ('M210', "__init__.py", '        spec = certificate["format_spec"]\n', '        spec = certificate["result"]\n', T22),
+    ('M211', "__init__.py", '            "style": "bare_number", "prefer_decimal": has_decimal(ir), "force_decimal": False,\n', '            "style": "decimal", "prefer_decimal": has_decimal(ir), "force_decimal": False,\n', T22),
+    ('M212', "__init__.py", '            "style": "bare_number", "prefer_decimal": has_decimal(ir), "force_decimal": False,\n', '            "style": "bare_number", "prefer_decimal": not has_decimal(ir), "force_decimal": False,\n', T22),
+    ('M213', "__init__.py", '            "style": "bare_number", "prefer_decimal": has_decimal(ir), "force_decimal": False,\n', '            "style": "bare_number", "prefer_decimal": has_decimal(ir), "force_decimal": True,\n', T22),
+    ('M214', "__init__.py", '            "unit_display": None, "rounding_mode": None, "rounding_places": None,\n', '            "unit_display": "m", "rounding_mode": None, "rounding_places": None,\n', T22),
+    ('M215', "__init__.py", '            "unit_display": None, "rounding_mode": None, "rounding_places": None,\n', '            "unit_display": None, "rounding_mode": "half_up", "rounding_places": None,\n', T22),
+    ('M216', "__init__.py", '            "unit_display": None, "rounding_mode": None, "rounding_places": None,\n', '            "unit_display": None, "rounding_mode": None, "rounding_places": 2,\n', T22),
+    ('M217', "__init__.py", '        require(type(spec) is dict and spec.keys() == FORMAT_KEYS and same(spec, expected))\n', '        pass\n', T23),
+    ('M218', "__init__.py", '        require(type(spec) is dict and spec.keys() == FORMAT_KEYS and same(spec, expected))\n', '        require(type(spec) is dict and spec.keys() == FORMAT_KEYS and spec == expected)\n', T23),
+    ('M219', "__init__.py", '        return format_rational(value, spec["prefer_decimal"]) == answer\n', '        return format_rational(value, spec["prefer_decimal"]) != answer\n', T22),
+    ('M220', "__init__.py", '        return format_rational(value, spec["prefer_decimal"]) == answer\n', '        return False\n', T22),
+    ('M221', "__init__.py", '        return format_rational(value, spec["prefer_decimal"]) == answer\n', '        return format_rational(value, not spec["prefer_decimal"]) == answer\n', T22),
+    ('M222', "__init__.py", '    except Exception:\n', '    except Reject:\n', T24),
+    ('M223', "__init__.py", '        pass\n', '        return True\n', T24),
 )
 
 
@@ -371,7 +404,7 @@ def self_test(scripts, expect_tests):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 + PR-1e-2 mutant runner")
+    parser = argparse.ArgumentParser(description="Stage 1 v2 checker PR-1a-2 + PR-1a-3 + PR-1b-2 + PR-1c-2 + PR-1d-2 + PR-1e-2 + PR-1f-2 mutant runner")
     parser.add_argument("--scripts-dir", default=str(Path(__file__).resolve().parent))
     parser.add_argument("--expect-mutants", type=int, default=None)
     parser.add_argument("--expect-tests", type=int, default=13)

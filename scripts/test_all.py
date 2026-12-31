@@ -326,7 +326,7 @@ SUITES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "stage1_v2_checker_mutants",
         "Stage 1 v2 independent checker PR-1a-2 v2: 18 killer mutants against envelope & AST/runtime stdlib isolation (scripts/stage1_v2_checker_mutants.py)",
-        ("scripts/stage1_v2_checker_mutants.py", "--expect-tests", "24", "--expect-mutants", "194"),
+        ("scripts/stage1_v2_checker_mutants.py", "--expect-tests", "24", "--expect-mutants", "221"),
     ),
 )
 
